@@ -166,13 +166,16 @@ def overrides():
 
 
 @contextlib.contextmanager
-def override_layer(pairs):
+def override_layer(pairs, reset=False):
     """`with override_layer(["a.b=1"])`：整块进出，跨库调用（generate_html）时用它。
 
     用入口把 CLI 的 --set 记进覆写层是另一条路（run.py 那种一个进程跑完的）。
     两条路口径只能有一份实现，所以 both 最终都落到 `_OVERRIDES`。
+    CLI 同进程重复调用时 reset=True，避免上一回的 --set 漏进下一回严格生成。
     """
-    saved = dict(_OVERRIDES)
+    saved = {} if reset else dict(_OVERRIDES)
+    if reset:
+        _OVERRIDES.clear()
     try:
         for pair in pairs or ():
             put_override(pair)

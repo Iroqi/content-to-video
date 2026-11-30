@@ -398,11 +398,18 @@ class TestGateIsolation(unittest.TestCase):
                 # 被复用（复用逻辑见 run_gate）——用它在逻辑上等价于 --frames。
                 fdir = os.path.join(tmp, "out", "frames")
                 os.makedirs(fdir)
-                for t in P.sample_times(man["segments"])["seg1"]:
+                times = sorted({t for ts in P.sample_times(man["segments"]).values()
+                                for t in ts})
+                for t in times:
                     # run_gate 在读像素前就会因缺 Pillow 返回 error；占位字节足够。
                     with open(os.path.join(fdir, f"frame-00-at-{t:.2f}s.png"),
                               "wb") as fh:
                         fh.write(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+                key = P._frame_cache_key("", man, times, os.path.join(tmp, "out"),
+                                         P.hyperframes_command())
+                with open(os.path.join(tmp, "out", "frames.sha256"), "w",
+                          encoding="utf-8") as fh:
+                    fh.write(key + "\n")
                 r = P.run_gate("", man, os.path.join(tmp, "out"))
             finally:
                 builtins.__import__ = real
@@ -427,6 +434,51 @@ class TestGateIsolation(unittest.TestCase):
         finally:
             import shutil
             shutil.rmtree(os.path.dirname(old), ignore_errors=True)
+
+
+class FrameCacheTracksProjectContent(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="perc-cache-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.project = os.path.join(self.tmp, "project")
+        self.out = os.path.join(self.project, "perceptual")
+        os.makedirs(self.project)
+        self.html = os.path.join(self.project, "index.html")
+        with open(self.html, "w", encoding="utf-8") as fh:
+            fh.write("<html>first</html>")
+        self.manifest = {"segments": [{"id": "seg1", "layout": None,
+                                       "sentences": [{"start_time": 0.0,
+                                                      "duration": 4.0}]}]}
+
+    def _run(self):
+        def snapshot(_project, times, frames_dir, _command):
+            os.makedirs(frames_dir, exist_ok=True)
+            pairs = []
+            for i, t in enumerate(times):
+                path = os.path.join(frames_dir, f"frame-{i}-at-{t:.2f}s.png")
+                with open(path, "wb") as fh:
+                    fh.write(b"frame")
+                pairs.append((t, path))
+            return pairs
+
+        with mock.patch.object(P, "_snapshot", side_effect=snapshot) as take, \
+                mock.patch.object(P, "analyze", return_value={
+                    "issues": [], "segs": [], "changes": []}), \
+                mock.patch.object(P, "contact_sheet", return_value="sheet.jpg"):
+            result = P.run_gate(self.project, self.manifest, self.out,
+                                command=["npx", "hyperframes@1"])
+        self.assertNotIn("error", result)
+        return take.call_count
+
+    def test_unchanged_project_reuses_frames(self):
+        self.assertEqual(self._run(), 1)
+        self.assertEqual(self._run(), 0)
+
+    def test_changed_html_invalidates_same_timestamp_frames(self):
+        self.assertEqual(self._run(), 1)
+        with open(self.html, "w", encoding="utf-8") as fh:
+            fh.write("<html>second</html>")
+        self.assertEqual(self._run(), 1)
 
 
 @unittest.skipUnless(HAS_PIL, "观感门禁要吃像素，缺 Pillow 跑不了")

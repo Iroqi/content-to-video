@@ -130,6 +130,21 @@ class Render(unittest.TestCase):
         self.assertNotIn("<b>&<", html)
 
 
+class TurnVoiceStyleContract(unittest.TestCase):
+    def test_explicit_empty_style_is_not_dropped(self):
+        from build_from_structured import build_parts
+        import pipeline as P
+        src = H.sample_dialogue_source()
+        src["speakers"]["host"]["voice_style"] = ""
+        _sentences, segments = build_parts(src)
+        turn = next(t for seg in segments for t in seg.get("turns", [])
+                    if t["speaker"] == "host")
+        self.assertIn("voice_style", turn)
+        self.assertEqual(turn["voice_style"], "")
+        self.assertNotEqual(P._sentence_hash("你好。", "茉莉", "", "m", "u"),
+                            P._sentence_hash("你好。", "茉莉", "全局风格", "m", "u"))
+
+
 class LabelContract(unittest.TestCase):
     """label 现在是上墙文字，所以也受上墙那三道管。"""
 

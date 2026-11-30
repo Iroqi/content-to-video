@@ -261,7 +261,8 @@ def _segments_from_blocks(blocks):
                     "start": start + t["start"], "end": start + t["end"],
                     "speaker": t["speaker"], "label": t["label"],
                     **({"voice_id": t["voice_id"]} if t["voice_id"] else {}),
-                    **({"voice_style": t["voice_style"]} if t["voice_style"] else {}),
+                    **({"voice_style": t["voice_style"]}
+                       if t["voice_style"] is not None else {}),
                 }
                 for t in blk.turns
             ]

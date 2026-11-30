@@ -64,6 +64,7 @@ SVG 源码里的坐标。这三四道加起来仍然回答不了一个最简单�
 `references/rendering.md`「官方校验命令」——本模块只是把它的产物变成判词。
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -74,6 +75,7 @@ import sys
 # 版式判据的唯一真源在 _segments（scripts/ 已由 run_gate 的调用方放进
 # sys.path）；这里只借用"哪些版式是满幅图"这一件事，不另抄一份 ("canvas","plate")。
 from _segments import FULL_BLEED_LAYOUTS, is_full_bleed  # noqa: E402
+from _script_utils import remove_if_exists  # noqa: E402
 # 取帧命令的构造与渲染侧同一份：包名回落、npx 定位、Windows .cmd shim 处理
 # 都只在 _render_backend 里写过一遍，这里不另抄（抄的那版已经在 Windows 上
 # 拉不起 npx，且 CTV_HYPERFRAMES_PACKAGE 设成空串时会把 "" 传给 npx）。
@@ -571,6 +573,32 @@ def _snapshot(project, times, outdir, command):
     return pairs
 
 
+def _frame_cache_key(project, manifest, times, out_dir, command):
+    digest = hashlib.sha256()
+    digest.update(json.dumps(manifest, sort_keys=True, ensure_ascii=False,
+                             default=str).encode("utf-8"))
+    digest.update(repr(list(times)).encode("utf-8"))
+    digest.update(repr(list(command)).encode("utf-8"))
+    root = os.path.realpath(project) if project else ""
+    digest.update(root.encode("utf-8", "surrogateescape"))
+    excluded = os.path.realpath(out_dir)
+    if root and os.path.isdir(root):
+        for current, dirs, files in os.walk(root):
+            dirs[:] = sorted(d for d in dirs
+                             if os.path.realpath(os.path.join(current, d)) != excluded)
+            for name in sorted(files):
+                path = os.path.join(current, name)
+                rel = os.path.relpath(path, root)
+                digest.update(rel.encode("utf-8", "surrogateescape"))
+                with open(path, "rb") as src:
+                    while True:
+                        chunk = src.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+    return digest.hexdigest()
+
+
 def run_gate(project, manifest, out_dir, aspect="portrait", command=None):
     """给编排层用的入口：取帧 → 判词 → 写报告与拼图。**不阻断**、不 sys.exit。
 
@@ -590,16 +618,31 @@ def run_gate(project, manifest, out_dir, aspect="portrait", command=None):
         return {"error": f"manifest 里读不出时间段：{e}"}
     all_t = sorted({t for ts in times.values() for t in ts})
     frames_dir = os.path.join(out_dir, "frames")
+    cache_path = os.path.join(out_dir, "frames.sha256")
     os.makedirs(out_dir, exist_ok=True)
-    # 复用上一次的帧：同一份 HTML 再判一遍不该再付一次取帧的钱（十几秒到一分钟）。
-    # 判据还是当场的判据，所以"改判据→重判"这条迭代路仍然走得通。
+    cmd = command or hyperframes_command()
+    try:
+        cache_key = _frame_cache_key(project, manifest, all_t, out_dir, cmd)
+        with open(cache_path, encoding="utf-8") as cached:
+            cached_key = cached.read().strip()
+    except FileNotFoundError:
+        cached_key = ""
+    except OSError as e:
+        return {"error": f"无法生成本次取帧缓存指纹：{e}"}
+    # 复用必须连内容一起证明：采样时刻相同不代表 HTML、素材或取帧命令没变。
     pairs = _scan_frames(frames_dir) if os.path.isdir(frames_dir) else []
-    if [round(t, 2) for t, _ in pairs] != [round(t, 2) for t in all_t]:
-        cmd = command or hyperframes_command()
+    if (cached_key != cache_key
+            or [round(t, 2) for t, _ in pairs] != [round(t, 2) for t in all_t]):
         try:
+            remove_if_exists(cache_path)
             pairs = _snapshot(project, all_t, frames_dir, cmd)
         except RuntimeError as e:
             return {"error": str(e)}
+        try:
+            with open(cache_path, "w", encoding="utf-8") as cached:
+                cached.write(cache_key + "\n")
+        except OSError as e:
+            return {"error": f"无法写入取帧缓存指纹：{e}"}
     frames = [{"t": t, "path": p} for t, p in pairs]
     try:
         result = analyze(frames, manifest["segments"], aspect=aspect)

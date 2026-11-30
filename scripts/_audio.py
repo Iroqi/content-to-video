@@ -154,12 +154,15 @@ def generate_silence(ffmpeg_path, duration, out_path):
     sample_rate = DEFAULT_SAMPLE_RATE
     # lavfi 卡死 30s（_run_ff 超时返回 None）的 ffmpeg 写不出比 Python wave
     # 更好的静音——超时与失败一并落 wave 兜底。
-    result = _run_ff([
-        ffmpeg_path, "-y", "-f", "lavfi",
-        "-i", "anullsrc=r={0}:cl=mono".format(sample_rate),
-        "-t", str(duration), "-ar", str(sample_rate), "-ac", "1",
-        out_path
-    ], 30)
+    try:
+        result = _run_ff([
+            ffmpeg_path, "-y", "-f", "lavfi",
+            "-i", "anullsrc=r={0}:cl=mono".format(sample_rate),
+            "-t", str(duration), "-ar", str(sample_rate), "-ac", "1",
+            out_path
+        ], 30)
+    except OSError:
+        result = None
     if (result is not None and result.returncode == 0
             # 必须确有数据帧：0 帧 WAV 若算成功，这句会以 0 样本混进 concat，
             # 整条时间轴悄悄前移，要靠拼接对账才兜得住。不能用尺寸 >44 判

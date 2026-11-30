@@ -244,6 +244,20 @@ class TestDeterminism(unittest.TestCase):
         self.assertEqual(_extensions._canonical(_extensions.assert_deterministic(ext, spec, {})),
                          _extensions._canonical(_extensions.compile_extension(ext, spec, {})))
 
+    def test_process_dependent_builtins_are_unavailable(self):
+        builtins = _extensions._restricted_builtins()
+        self.assertNotIn("hash", builtins)
+        self.assertNotIn("id", builtins)
+        for name in ("hash", "id"):
+            d = _temp_extension(
+                _manifest(),
+                "def compile(spec, ctx):\n    return {'svg': %s('x')}\n" % name)
+            try:
+                with self.subTest(name=name), self.assertRaises(NameError):
+                    _extensions.compile_extension(_extensions.load_extension(d), {})
+            finally:
+                shutil.rmtree(d)
+
     def test_三档preset都能编译且产出合法SVG(self):
         for preset in ("sketch", "rough", "pixel"):
             out = _compile(preset)

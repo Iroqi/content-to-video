@@ -68,7 +68,7 @@ python scripts/run.py --source S -o OUT --until check    # 只过官方门禁，
 python scripts/run.py --source S -o OUT                  # 定稿：TTS → 配图 → HTML → render
 ```
 
-常用参数只认一处真源：`python scripts/run.py --help`（调参与逃生口在 `--help-all`）。唯一容易误解的一条：`--workers` 在 `run.py` 里是**渲染抓帧**并行度，在 `pipeline.py` 里是 **TTS 并发**数。
+常用参数只认一处真源：`python scripts/run.py --help`（调参与逃生口在 `--help-all`）。唯一容易误解的一条：`--render-workers` 在 `run.py` 里是**渲染抓帧**并行度（`--workers` 仅为兼容别名），在 `pipeline.py` 里是 **TTS 并发**数。
 
 ## 4. 每一步的坑
 
@@ -159,7 +159,7 @@ tests/       契约测试 ＋ 六道检查脚本
 | 第 4 步预览、渲染、调性能、官方门禁 | [`references/rendering.md`](references/rendering.md) |
 | 第 4 步版式、动画落地、字幕怎么跟着念 | [`references/look.md`](references/look.md) |
 | 画面空 / 不动 / 换页没东西 | [`references/troubleshooting.md`](references/troubleshooting.md) |
-| 能不能交付（四道验收）、"这一页在屏幕上到底有没有东西" | [`look.md`](references/look.md)「交付前四道」 |
+| 能不能交付（四道验收）、"这一页在屏幕上到底有没有东西" | [`references/look.md`](references/look.md)「交付前四道」 |
 
 `SKILL.md` 是给 agent 的入口与核心规则，不是给人读的教程。
 

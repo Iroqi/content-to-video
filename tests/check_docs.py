@@ -223,6 +223,30 @@ def _gate_invocations(text):
     return found
 
 
+def _ci_gate_blocks_with_multiple_commands(text):
+    lines = text.splitlines()
+    blocks = []
+    i = 0
+    while i < len(lines):
+        match = re.match(r"^([ ]*)run:\s*\|\s*$", lines[i])
+        if not match:
+            i += 1
+            continue
+        indent = len(match.group(1))
+        body = []
+        i += 1
+        while i < len(lines):
+            line = lines[i]
+            if line.strip() and len(line) - len(line.lstrip(" ")) <= indent:
+                break
+            body.append(line)
+            i += 1
+        commands = _gate_invocations("\n".join(body))
+        if len(commands) > 1:
+            blocks.append(sorted(commands))
+    return blocks
+
+
 def gate_lists(ci_text=None, readme_text=None, files=None):
     """三方对账 + 目录节道数，返回差异说明（[] = 一致）。
 
@@ -234,6 +258,11 @@ def gate_lists(ci_text=None, readme_text=None, files=None):
     ci = _read(GATE_CI) if ci_text is None else ci_text
     readme = _read(GATE_DOC) if readme_text is None else readme_text
     problems = []
+
+    for commands in _ci_gate_blocks_with_multiple_commands(ci):
+        problems.append((GATE_CI, "CI 失败传播", "、".join(commands),
+                         "多道检查不能共用 run 块：Windows pwsh 会覆盖前一条的退出码，"
+                         "请拆成独立步骤"))
 
     verify = readme
     if GATE_VERIFY[0] in readme:

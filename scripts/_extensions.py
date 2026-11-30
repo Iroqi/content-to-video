@@ -325,9 +325,10 @@ def _restricted_builtins():
 
 
 _SAFE_BUILTINS = (
+    # hash()/id() depend on process state and break cross-process reproducibility.
     "abs", "all", "any", "ascii", "bin", "bool", "bytearray", "bytes", "callable",
     "chr", "classmethod", "complex", "dict", "divmod", "enumerate", "filter",
-    "float", "format", "frozenset", "hash", "hex", "id", "int", "isinstance",
+    "float", "format", "frozenset", "hex", "int", "isinstance",
     "issubclass", "iter", "len", "list", "map", "max", "min", "oct", "ord", "pow",
     "print", "property", "range", "repr", "reversed", "round", "set", "slice",
     "sorted", "staticmethod", "str", "sum", "super", "tuple", "type", "zip",

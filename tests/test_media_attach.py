@@ -160,6 +160,15 @@ class AttachContract(unittest.TestCase):
         with open(self.path, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["seg2"], animated)
 
+    @unittest.skipUnless(os.name == "nt", "WinError 5 只会在 Windows 出现")
+    def test_transient_windows_replace_conflict_is_retried(self):
+        with mock.patch.object(M.os, "replace",
+                               side_effect=[PermissionError("busy"), None]) as replace, \
+                mock.patch.object(M.time, "sleep") as sleep:
+            M.attach(self.path, "seg3", M.build_video_entry("images/new.mp4"))
+        self.assertEqual(replace.call_count, 2)
+        sleep.assert_called_once()
+
     def test_output_guard_resolves_directory_symlinks(self):
         with tempfile.TemporaryDirectory(prefix="ctv-media-link-") as d:
             link = os.path.join(d, "skill-link")

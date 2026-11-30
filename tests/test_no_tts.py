@@ -144,6 +144,20 @@ class NoTtsRun(unittest.TestCase):
                                                           P._FAILED_SUFFIX))],
                          f"边车没清干净：{left}")
 
+    def test_missing_ffmpeg_still_writes_playable_wave_silence(self):
+        import wave
+        with mock.patch.object(P, "get_ffmpeg", return_value="missing-ffmpeg"), \
+                mock.patch("_audio.subprocess.run",
+                           side_effect=FileNotFoundError("ffmpeg")):
+            self._run(silence=P.generate_silence)
+        tm = self._manifest()
+        paths = [os.path.join(self.out, "sentences", "s%03d.wav" % (i + 1))
+                 for i in range(len(tm["sentences"]))]
+        paths.append(tm["combined_audio"])
+        for path in paths:
+            with self.subTest(path=path), wave.open(path, "rb") as wav:
+                self.assertGreater(wav.getnframes(), 0)
+
     def test_requires_a_source(self):
         """缺 --source 时由 argparse 的必填项统一拦下（exit 2，带用法）。"""
         argv = ["pipeline.py", "-o", self.out, "--no-tts"]

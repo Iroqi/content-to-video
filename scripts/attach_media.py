@@ -34,10 +34,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _images_schema import (MEDIA_VIDEO_EXTS,  # noqa: E402
                              classify_media_path, validate_images_json,
                              validate_relative_project_path)
+from _script_utils import is_inside  # noqa: E402
 from _segments import is_valid_sid  # noqa: E402
 from _validate import is_finite_number  # noqa: E402
 
-SKILL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILL_ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # 条目里能通过契约层的可选键：布尔 / 数值 / 字符串三组分开，避免任一组的
 # 形态校验漏到另一组。type 不写（auto 按扩展名判定），animate 永不生成。
@@ -48,12 +49,8 @@ _STR_KEYS = ("poster", "provider", "source_url", "attribution", "license")
 
 def _guard_output(path, where):
     """产物不许落进技能目录：那是源码，不是制作产物（同 extension.py 口径）。"""
-    ap = os.path.abspath(path)
-    try:
-        common = os.path.commonpath([ap, SKILL_ROOT])
-    except ValueError:
-        common = None  # Windows 不同盘符，天然不落在技能目录
-    if common == SKILL_ROOT:
+    ap = os.path.realpath(path)
+    if is_inside(ap, SKILL_ROOT):
         raise ValueError("%s 落在技能目录内：%s。先 cd 到项目目录再跑，"
                          "产物和源码不能共用一个目录" % (where, ap))
     parent = os.path.dirname(ap)

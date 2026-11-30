@@ -56,6 +56,32 @@ class OverrideContract(unittest.TestCase):
             T.put_override('typography.titleWeight="600"')  # 字符串进数字位
         T.put_override("subtitle.relay.from=0")  # 数字写 0 是合法的
 
+    def test_cli_state_is_reset_after_each_call_even_on_exit(self):
+        import gen_hyperframes as G
+        import _ease as E
+        import _images_schema as I
+        seen = []
+
+        def probe(argv):
+            seen.append((E._ALLOW_EXTRA["on"], I._ALLOW_INFINITE["on"],
+                         T.overrides()))
+            if "--draft" in argv:
+                raise SystemExit(1)
+
+        from unittest import mock
+        T.put_override("animation.animate.duration=0.9")
+        E._ALLOW_EXTRA["on"] = True
+        I._ALLOW_INFINITE["on"] = True
+        with mock.patch.object(G, "_main", side_effect=probe):
+            with self.assertRaises(SystemExit):
+                G.main(["--draft"])
+            G.main([])
+        self.assertEqual(seen[0], (False, False, {}))
+        self.assertEqual(seen[1], (False, False, {}))
+        self.assertEqual(T.overrides(), {})
+        self.assertFalse(E._ALLOW_EXTRA["on"])
+        self.assertFalse(I._ALLOW_INFINITE["on"])
+
     def test_layer_is_scoped(self):
         with T.override_layer(["animation.animate.duration=0.7"]):
             self.assertEqual(T.load_template()["animation"]["animate"]["duration"], 0.7)

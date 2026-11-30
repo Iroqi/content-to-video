@@ -144,7 +144,7 @@ def ensure_local_gsap(project_dir):
 sys.dont_write_bytecode = True  # 导入同目录模块别往 scripts/__pycache__ 落 .pyc（技能目录不留制作残渣）
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _template import (MIN_READABLE_FONT_PX, get_canvas, get_image_box,  # noqa: E402
-                       load_template, put_override, same_aspect)
+                       load_template, override_layer, put_override, same_aspect)
 from _ease import allow_extra as ease_allow_extra  # noqa: E402  宽松档的开关只有一份
 from _manifest_schema import load_timing_manifest  # noqa: E402
 from _animate import animate_of, check_animate  # noqa: E402  编排的唯一入口
@@ -1817,6 +1817,18 @@ def _epilog():
 
 
 def main(argv=None):
+    """每次调用都是一次独立生成，宽松开关与 --set 不得跨调用残留。"""
+    with override_layer((), reset=True):
+        ease_allow_extra(False)
+        infinite_loop_allow(False)
+        try:
+            return _main(argv)
+        finally:
+            ease_allow_extra(False)
+            infinite_loop_allow(False)
+
+
+def _main(argv=None):
     """argv=None 走 sys.argv；run.py 进程内直调时传入参数列表，
     参数校验只有本文件这一份 parser，run.py 不再复制。"""
     setup_stdio()

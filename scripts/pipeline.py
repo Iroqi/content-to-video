@@ -15,6 +15,7 @@ import os
 import random
 import shlex
 import sys
+import threading
 from urllib.parse import unquote
 import time
 
@@ -276,7 +277,7 @@ def _log_label(text, sentence_label=None):
 
 def synth_sentence(client, text, voice_id, voice_style, out_path,
                    ffmpeg_path, speed, model, api_timeout,
-                   max_retries=3, sentence_label=""):
+                   max_retries=3, sentence_label="", cancel_event=None):
     """Synthesize one sentence through the provider protocol (_tts.py).
     Returns (ok, speed_applied).
 
@@ -294,10 +295,14 @@ def synth_sentence(client, text, voice_id, voice_style, out_path,
     只有"本次写了一半"的那种文件，而那一种只在写盘异常里出现。
     """
     for attempt in range(max_retries):
+        if cancel_event is not None and cancel_event.is_set():
+            return False, False
         try:
             audio_bytes = client.synthesize(text, voice_id, voice_style,
                                             model, api_timeout)
         except Exception as e:
+            if cancel_event is not None and cancel_event.is_set():
+                return False, False
             label = _log_label(text, sentence_label)
             if is_non_retryable(e):
                 print(f"    [{label}][fatal] {e}（确定性失败，不重试）",
@@ -314,8 +319,14 @@ def synth_sentence(client, text, voice_id, voice_style, out_path,
             if attempt < max_retries - 1:
                 # 线性退避 + 随机抖动：多 worker 在 429 下若同步休眠同步
                 # 唤醒，会一起撞上限流窗口反复踩踏；抖动把重试时间打散
-                time.sleep(2 * (attempt + 1) + random.uniform(0.0, 1.0))
+                delay = 2 * (attempt + 1) + random.uniform(0.0, 1.0)
+                if cancel_event is None:
+                    time.sleep(delay)
+                elif cancel_event.wait(delay):
+                    return False, False
             continue
+        if cancel_event is not None and cancel_event.is_set():
+            return False, False
         # 落盘在重试循环之外：API 已成功，磁盘满/路径错误这类 OSError 重试
         # 救不回来，只会再发起 billable 调用白烧 2 次额度——按确定性失败处理。
         try:
@@ -333,6 +344,8 @@ def synth_sentence(client, text, voice_id, voice_style, out_path,
     else:
         return False, False
 
+    if cancel_event is not None and cancel_event.is_set():
+        return False, False
     # 新合成 = 全新内容：先清上一轮残留 sidecar（.sha 由调用方在 synth 成功后
     # 重写，不在此处动，理由见 _clear_stale_sidecars docstring）。清理失败时不能
     # 继续 apply_speed：残留的旧 .orig.wav 会被当作原速源做变速，新音频被整体
@@ -349,6 +362,8 @@ def synth_sentence(client, text, voice_id, voice_style, out_path,
     # 这一步在 API 重试循环之外——重新调 TTS 只会白烧额度；变速失败保留原速
     # 音频即可，时长由 pipeline 实测，字幕时间轴仍然准确。
     speed_applied = True
+    if cancel_event is not None and cancel_event.is_set():
+        return True, False
     if needs_speed_change(speed):
         try:
             speed_applied = apply_speed(ffmpeg_path, out_path, speed)
@@ -588,13 +603,14 @@ def _observe_resume_state(out_path, ffmpeg_path, text, voice_id, voice_style,
         failed_marker_exists=os.path.exists(out_path + _FAILED_SUFFIX),
     )
 
-def _tts_worker(task, client, ffmpeg_path, model, api_timeout):
+def _tts_worker(task, client, ffmpeg_path, model, api_timeout,
+                cancel_event=None):
     """线程池 worker：合成一个句子并返回任务与结果。"""
     ok, speed_applied = synth_sentence(
         client, task["text_tts"], task["voice_id"], task["voice_style"],
         task["out_path"], ffmpeg_path, task["speed"],
         sentence_label=task["label"], model=model,
-        api_timeout=api_timeout,
+        api_timeout=api_timeout, cancel_event=cancel_event,
     )
     return task, ok, speed_applied
 
@@ -1444,9 +1460,11 @@ def main(argv=None):
         # cancel_futures=True 撤掉还没开始的任务（cancel_futures 需要 3.9+，
         # 与 SKILL.md 声明的下限一致），正在跑的那几句放弃等待、随中断一起退出。
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=args.workers)
+        cancel_event = threading.Event()
         try:
             futures = {executor.submit(_tts_worker, t, client, ffmpeg_path,
-                                       model, args.api_timeout): t
+                                       model, args.api_timeout,
+                                       cancel_event): t
                        for t in pending_tasks}
             done_count = 0
             for future in concurrent.futures.as_completed(futures):
@@ -1604,10 +1622,9 @@ def main(argv=None):
                 print(f"[TTS {done_count}/{pending_count}] {label} "
                       f"{preview} [FAILED]", flush=True)
         finally:
-            # Ctrl-C / 任何异常离开上面的循环时，先撤掉排队中的 future，
-            # 再不等它们跑完（wait=False）。否则已提交的句子会在用户以为
-            # 已退出之后继续合成并计费。cancel_futures 在 3.9+ 可用
-            #（与本技能声明的 Python 下限一致）。
+            # 先通知在途 worker，再撤掉排队中的 future。正在等待 HTTP 的调用
+            # 无法被强行中断，但返回后会停止重试、变速与写盘。
+            cancel_event.set()
             executor.shutdown(wait=False, cancel_futures=True)
 
     # 合并结果并按原始 index 排序，保证 sentence_data 顺序正确

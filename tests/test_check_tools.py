@@ -1075,6 +1075,18 @@ class GateListChecker(unittest.TestCase):
             "check_docs.py", "check_numbers.py", "check_examples.py",
             "check_test_budget.py"})
 
+    def test_ci_checks_cannot_share_a_failure_masking_run_block(self):
+        D = check_docs
+        bad = "\n".join([
+            "run: |",
+            "  python tests/check_docs.py",
+            "  python tests/check_numbers.py",
+        ])
+        problems = D._ci_gate_blocks_with_multiple_commands(bad)
+        self.assertEqual(problems, [["check_docs.py", "check_numbers.py"]])
+        self.assertEqual(D._ci_gate_blocks_with_multiple_commands(
+            "run: python tests/check_docs.py\n"), [])
+
     def test_checker_catches_every_kind_of_drift(self):
         D = check_docs
         ci = D._read(D.GATE_CI)

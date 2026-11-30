@@ -5,6 +5,9 @@ on:
     branches: [main, feature]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   # 快档：单元测试 + 文档契约（7 秒级）。它是"改坏了哪条判据"的速查表，
   # 但它**不能**证明这条链路能出片——所以它不是唯一的 job。
@@ -32,10 +35,12 @@ jobs:
       # 里必须跑，见下方 CTV_E2E_REQUIRED。
       CTV_SKIP_E2E: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python }}
 
@@ -52,19 +57,26 @@ jobs:
         timeout-minutes: 5
 
       # 四道文档契约检查（cross-refs · numbers · examples · image-snippets）
-      # 都是"文档与代码是否还诚实"的同一件事，并成一步；本地维护者跑法相同：
+      # 都是"文档与代码是否还诚实"的同一件事，但必须分成独立步骤：
+      # Windows 默认 pwsh 不保证前一条原生命令失败就终止，合成一个 run 块会让
+      # 前面的失败被最后一条成功覆盖。本地维护者跑法相同：
       #   check_docs   ——「指向哪」：章节交叉引用有没有悬空、文档有没有重新膨胀
       #   check_numbers——「是几」：文档里的数字必须等于代码常量（决策阈值最小集）
       #   check_examples——「能不能跑」：文档示例退化成"看起来对"的那天，读者要
       #                    自己再撞一遍当初试错撞出来的坑
       #   check_image_snippets——「抄得进去吗」：文档里的 images.json 片段必须过
       #                    契约层；它曾在示例搬家后静默失败而无人发现
-      - name: Doc contracts
-        run: |
-          python tests/check_docs.py
-          python tests/check_numbers.py
-          python tests/check_examples.py
-          python tests/check_image_snippets.py
+      - name: Doc cross-references
+        run: python tests/check_docs.py
+
+      - name: Doc numbers
+        run: python tests/check_numbers.py
+
+      - name: Doc examples
+        run: python tests/check_examples.py
+
+      - name: Doc image snippets
+        run: python tests/check_image_snippets.py
 
       # 测试套件的增长也要有闸，理由与上面那份文档上限同构：一份测试文件服务
       # 一个契约，按改动开文件会让"改一个模块该读哪个测试文件"答不上来。
@@ -96,15 +108,17 @@ jobs:
       # 缺依赖 = 失败，不是跳过。"悄悄跳过"正是过去全绿却从未出过片的原因。
       CTV_E2E_REQUIRED: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -134,7 +148,7 @@ jobs:
 
       - name: Upload rendered sample
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-sample
           path: |

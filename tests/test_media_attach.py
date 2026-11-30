@@ -160,6 +160,16 @@ class AttachContract(unittest.TestCase):
         with open(self.path, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["seg2"], animated)
 
+    def test_output_guard_resolves_directory_symlinks(self):
+        with tempfile.TemporaryDirectory(prefix="ctv-media-link-") as d:
+            link = os.path.join(d, "skill-link")
+            try:
+                os.symlink(M.SKILL_ROOT, link, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest("本机不能建目录软链接：%s" % exc)
+            with self.assertRaisesRegex(ValueError, "技能目录"):
+                M._guard_output(os.path.join(link, "scripts", "leak.json"), "--images")
+
     def test_cli_help_and_dry_run_do_not_write(self):
         """--help 是正经出口；--dry-run 只预览，落盘那次才写合规 JSON。"""
         with contextlib.redirect_stdout(io.StringIO()):

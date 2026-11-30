@@ -344,6 +344,34 @@ class SynthSentenceThroughProtocol(unittest.TestCase):
             self.assertFalse(ok)
             self.assertEqual(content, b"RIFFgood")
 
+    def test_cancellation_stops_retries_and_post_request_writes(self):
+        import threading
+        for phase in ("before", "response", "failure"):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as td:
+                out = os.path.join(td, "s001.wav")
+                cancel = threading.Event()
+                if phase == "before":
+                    cancel.set()
+
+                class Client:
+                    calls = 0
+
+                    def synthesize(self, *args):
+                        self.calls += 1
+                        cancel.set()
+                        if phase == "failure":
+                            raise ConnectionResetError("cancelled")
+                        return b"RIFFlate"
+
+                client = Client()
+                ok, _ = P.synth_sentence(
+                    client, "你好。", "茉莉", None, out,
+                    ffmpeg_path="ffmpeg", speed=1.5, model="m",
+                    api_timeout=30, cancel_event=cancel)
+                self.assertFalse(ok)
+                self.assertEqual(client.calls, 0 if phase == "before" else 1)
+                self.assertFalse(os.path.exists(out))
+
     def test_last_failure_logged_as_giveup_not_retry(self):
         """最后一次失败要说"放弃"，不能还打 retry 3/3。
 

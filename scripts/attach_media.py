@@ -26,6 +26,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 sys.dont_write_bytecode = True
 
@@ -182,11 +183,19 @@ def _attach_locked(ap, segment, entry, force, dry_run):
             fd = None
             json.dump(merged, f, ensure_ascii=False, indent=2)
             f.write("\n")
-        if _file_fingerprint(ap) != original:
-            raise ValueError(
-                "images.json 在读取后已被其他进程修改，本次合并没有覆盖它；"
-                "请重新运行 attach_media")
-        os.replace(tmp, ap)
+        for attempt in range(10):
+            if _file_fingerprint(ap) != original:
+                raise ValueError(
+                    "images.json 在读取后已被其他进程修改，本次合并没有覆盖它；"
+                    "请重新运行 attach_media")
+            try:
+                os.replace(tmp, ap)
+                break
+            except PermissionError:
+                # Windows 文件扫描器会短暂持有目标文件，令原子替换报 WinError 5。
+                if os.name != "nt" or attempt == 9:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
     finally:
         if fd is not None:
             try:

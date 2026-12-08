@@ -43,13 +43,18 @@ class Harness:
         # 官方门禁（每次定稿渲染前都会跑）：默认"干净通过"，个别用例注入 findings。
         self.gate_findings = []
         self.gate_calls = 0
+        # 门禁走的是缓存版（run_check_cached），拦截点跟着调用点走：patch 在
+        # `run_check` 上就等于把被调用的那个函数漏在真实 CLI 上，测试却照样绿。
+        # 这里记下它收到的 cache_path——"缓存文件落在项目目录内"是接线的一部分。
+        self.gate_cache_path = None
         # ffmpeg 环境闸的返回值：编排测试不关心宿主机 ffmpeg 版本（≥5 才放行），
         # invoke 里按这个属性打桩，接线用例改它验证"拦/不拦"两条分支。
         self.ffmpeg_gate_result = ("ok", "")
 
-    def fake_check(self, project, command=None):
+    def fake_check(self, project, command=None, cache_path=None):
         self.gate_calls += 1
-        return list(self.gate_findings), 1.0
+        self.gate_cache_path = cache_path
+        return list(self.gate_findings), 1.0, False
 
     def cleanup(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -69,9 +74,12 @@ class Harness:
         with open(html, "w", encoding="utf-8") as f:
             f.write("<html>fake</html>")
 
-    def fake_render(self, cmd, out_path, cwd=None, max_wait=None):
+    def fake_render(self, cmd, out_path, cwd=None, max_wait=None, env=None):
+        # env 记下来：默认不带（=不开分段抓帧），开了 --render-resume 才带
+        # HF_SEGMENTED_CAPTURE；这是"默认行为不变"在渲染调用点上的凭据。
         self.render_calls.append({"cmd": cmd, "out": out_path,
-                                  "cwd": cwd, "max_wait": max_wait})
+                                  "cwd": cwd, "max_wait": max_wait,
+                                  "env": env})
         with open(out_path, "wb") as f:
             f.write(b"x" * 100)
 
@@ -143,7 +151,7 @@ class Harness:
                 mock.patch.object(R.gen_hyperframes, "main", self.fake_gen),
                 mock.patch.object(R, "render_wait", self.fake_render),
                 mock.patch.object(R, "hyperframes_command", lambda: ["fakehf"]),
-                mock.patch.object(R, "run_check", self.fake_check),
+                mock.patch.object(R, "run_check_cached", self.fake_check),
                 mock.patch.object(R, "probe_video_duration", self.fake_probe),
                 # 环境闸（Node/ffmpeg 版本）不归编排测试管：node 闸在多数机器上
                 # 自然通过所以没 patch，ffmpeg 闸却随机器版本（≥5 才放行）摇摆

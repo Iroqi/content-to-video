@@ -32,7 +32,10 @@ from _manifest_schema import load_timing_manifest, MANIFEST_FILENAME  # noqa: E4
 from _images_schema import load_images_json  # noqa: E402
 from _degraded import items as degraded_items  # noqa: E402  降级注册表（词汇/人话同源）
 from _render_backend import (hyperframes_command,  # noqa: E402
-                             build_render_command, run_check,
+                             build_render_command,
+                             run_check_cached, CHECK_CACHE_FILENAME,
+                             prepare_segment_reuse, commit_segment_fingerprint,
+                             segment_env,
                              DEFAULT_MAX_WAIT, render_wait,
                              probe_video_duration, node_version_gate,
                              ffmpeg_render_gate,
@@ -229,14 +232,24 @@ def _official_gate(project, command):
     渲染一次是分钟级，check 是十秒级且本来就要人手动跑一遍；把"跑"这件事收进
     run.py，定稿路径就不再依赖"记得去跑"。判读口径（哪些 warning 是噪声）在
     `_render_backend.check_verdict`，这里只管报人话。
+
+    走 `run_check_cached`：实测 check 52.3s，而它检查的 HTML 只需 0.5s 重新
+    生成（同一份 HTML 连跑两次判词逐字段相同）。指纹覆盖整棵项目目录字节 +
+    命令 + 判读口径，命中即"输入一个字节都没变"，此时省下的是整整 52 秒；
+    改了任何东西都会重跑。缓存命中会记进制作报告，事后能对出"这次到底跑没跑"。
     """
+    cache_path = os.path.join(project, CHECK_CACHE_FILENAME)
     try:
-        findings, seconds = run_check(project, command=command)
+        findings, seconds, cached = run_check_cached(
+            project, command=command, cache_path=cache_path)
     except RuntimeError as e:
         raise SystemExit(f"[run] {e}")
     blocked = any(sev == "error" for sev, _, _ in findings)
     _REPORT["steps"].append({"name": "官方门禁 check", "ok": not blocked,
-                             "seconds": round(seconds, 1)})
+                             "seconds": round(seconds, 1), "cached": cached})
+    if cached:
+        print("[run] 官方门禁 check：项目输入与上次逐字节相同，复用上次的判词"
+              "（未重跑；改动任何文件都会重跑）", flush=True)
     if findings:
         _REPORT["gate"] = [{"severity": s_, "rule": k, "message": m}
                            for s_, k, m in findings]
@@ -356,6 +369,7 @@ _HIDDEN_OPTIONS = frozenset({
     "--allow-degraded", "--allow-best-effort", "--placeholder-missing",
     "--on-fail", "--allow-ease", "--allow-infinite-loop",
     "--voice-style", "--gap", "--check-frames", "--slot-no-image",
+    "--render-resume",
 })
 
 
@@ -371,7 +385,7 @@ def _build_parser(show_all=False):
         epilog="TTS 凭据不从本 CLI 传入，由 pipeline 从环境/用户级 .env 读取："
                "MIMO_API_KEY（必需）、MIMO_BASE_URL、MIMO_TTS_MODEL。"
                "完整取值与优先级见 pipeline.py --help 与 references/tts_pipeline.md。\n"
-               "全部 25 个参数（渲染调参 / 低配兜底 / 四个 --allow-* 逃生口）"
+               "全部 26 个参数（渲染调参 / 低配兜底 / 四个 --allow-* 逃生口）"
                "见：run.py --help-all")
     parser.add_argument("--source", required=True, help="segments_source.json 路径")
     parser.add_argument("-o", "--output", default="audio_output",
@@ -406,6 +420,19 @@ def _build_parser(show_all=False):
                              "8 之前有效、之后饱和；低配机器遇 V8 堆崩溃或配图"
                              "体积大时降到 2。--workers 是旧名，保留为 alias；"
                              "pipeline.py 的同名旗标是 TTS 并发数，两者不是一回事")
+    # 分段复用默认**关**。实测 CLI 的 `--resume` 指纹只看编译后 HTML、不看素材：
+    # 把一张配图整张换掉而 HTML 一字不改时，它 4.9s 就出一支**印着旧图**的成片
+    # （换图前后第 5 秒那帧的红色像素占比都是 1.3%，清掉分段重抓才是 45.8%）。
+    # 所以本仓库在启用复用前自己算一遍覆盖素材的指纹（prepare_segment_reuse），
+    # 指纹变了就清掉旧分段让 CLI 全量重抓。默认不开，是因为"重跑同一次渲染"
+    # 之外的场景收益为零，而每一次复用都要为那份指纹的正确性负责。
+    parser.add_argument("--render-resume", dest="render_resume",
+                        action="store_true", default=False,
+                        help="渲染输入（HTML + 素材 + 环境变量）与上次逐字节相同时，"
+                             "复用已抓好的分段（实测 155.9s → 4.4s，成片逐字节相同）。"
+                             "改动任何素材或 HTML 都会自动清掉旧分段全量重抓。"
+                             "默认关：改稿迭代零收益（改 1 句文案 22 段全部重抓），"
+                             "只对「重跑同一次渲染」有效")
     # 低内存档是官方 CLI 的旗标（--help：钉 1 worker + screenshot capture +
     # 跳过自动 worker 校准，默认按总内存 ≤8GB 自判）。低配机器非它不可——实测
     # 3.9GB/2 核机上不加就落在抓帧超时重抓。三态：不给 = 交给 CLI 自判，
@@ -916,9 +943,20 @@ def main():
         print(f"[run][warn] 已开 --allow-best-effort{_src}：媒体缺失或抓帧未就绪时"
               "渲染器照旧出片，成片可能无声或整段缺帧——这是调试档，不要拿去交付。",
               file=sys.stderr)
+    # ── 分段复用（--render-resume，默认关）─────────────────────────
+    # CLI 的 `--resume` 指纹只看编译后 HTML、不看素材：实测把一张配图整张换掉而
+    # HTML 一字不改时，它 4.9s 就出一支印着旧图的成片。所以复用与否由本仓库
+    # 自己算的完整指纹决定（prepare_segment_reuse），指纹不同就清掉旧分段。
+    _resume_ok, _resume_why = (False, "")
+    _render_env = None
+    if args.render_resume:
+        _resume_ok, _resume_why = prepare_segment_reuse(project, command=_HF_COMMAND)
+        print(f"[run] 分段复用：{_resume_why}", flush=True)
+        _render_env = segment_env()
     hf_render = build_render_command(
         out_video, args.quality, args.fps, args.render_workers, command=_HF_COMMAND,
         low_memory=args.low_memory, allow_best_effort=_best_effort,
+        resume_segments=_resume_ok,
     )
     # 渲染等待上限跟着成片时长走。实测渲染耗时约为视频时长的 1.2–3 倍
     # （162s 片 190–466s，后者是抓帧超时重抓的极端），10 倍 + 10 分钟
@@ -928,12 +966,17 @@ def main():
     _render_cap = max(DEFAULT_MAX_WAIT, float(_tm["total_duration"]) * 10 + 600)
     t0_render = time.monotonic()
     try:
-        render_wait(hf_render, out_video, cwd=project, max_wait=_render_cap)
+        render_wait(hf_render, out_video, cwd=project, max_wait=_render_cap,
+                    env=_render_env)
     except SystemExit:
         _REPORT["steps"].append({"name": "渲染", "seconds": round(time.monotonic() - t0_render, 1), "ok": False})
         _write_report(_report_path())
         raise
     _REPORT["steps"].append({"name": "渲染", "seconds": round(time.monotonic() - t0_render, 1), "ok": True})
+    # 分段指纹只在渲染**成功**之后记：中途被掐断留下的半截分段绝不能被记成
+    # "这份输入抓过了"（与 check 缓存同一条纪律）。
+    if args.render_resume:
+        commit_segment_fingerprint(project, command=_HF_COMMAND)
     # 走到这里成片必已存在且非空：_render_poll_loop 的所有 return 路径都以
     # "实测 size>0"为前提（自然退出量一次，强杀路径再过 _verify_killed_render
     # 的整容器解码），失败路径一律 SystemExit——不再补一遍 isfile/getsize。

@@ -16,6 +16,7 @@ render_wait / probe_video_duration / snapshot_frames。hyperframes_spec / resolv
 进程树清理（_try_kill_process_tree）只在本模块的失败/超时/中断路径里用，不对外。
 成片容器固定 mp4（由 -o 后缀决定），透明底/mov/webm 已从本技能移除。
 """
+import hashlib
 import json
 import os
 import re
@@ -38,12 +39,64 @@ def hyperframes_spec() -> str:
             or DEFAULT_HYPERFRAMES_SPEC)
 
 
-def hyperframes_command() -> list[str]:
-    """`npx -y <钉固 spec>` 的基命令：命令形态与项目无关（项目路径是子命令的参数）。
+def _spec_version(spec: str) -> str:
+    """从 spec 里取出钉固的版本号；不是 `<名>@<版本>` 形态时返回 None。
 
-    版本相关门禁只对 DEFAULT_HYPERFRAMES_SPEC 验证过；始终交给 npx 按 spec 解析。
+    只认最后一个 `@` 之后的部分：`@scope/pkg@1.2.3` 的版本在第二个 @ 之后。
+    """
+    name, sep, version = spec.rpartition("@")
+    if not sep or not name or not version:
+        return None
+    return version
+
+
+def _local_hyperframes_command() -> Optional[List[str]]:
+    """PATH 上已装的 hyperframes，**版本与钉固 spec 完全一致**时返回直调命令。
+
+    实测（5 核无 GPU）：`npx --yes hyperframes@0.8.185` 每次固定 1.5s，直接调
+    已装二进制 0.03s。一次出片要调 3 次（check → render → snapshot），白烧 4.5s。
+
+    **版本必须逐字符相等**，不一致就返回 None 让调用方回落 npx：这条链上所有
+    版本相关门禁（GATE_NOISE_CODES 的登记码、setts bsf 的 ffmpeg 闸、browser
+    各阶段的语义）都只对 DEFAULT_HYPERFRAMES_SPEC 验证过。拿本机一个"差不多"
+    的版本去跑，等于把这些门禁的前提悄悄换掉——而它们正是用来拦"CLI 升级后
+    新增检查被默认吞掉"的。
+
+    量不到版本也返回 None（按"查不到"处理，与 node/ffmpeg 两道闸同一条原则）：
+    没量到就当它可用，等于拿未知当已知。
+    """
+    want = _spec_version(hyperframes_spec())
+    if not want:
+        return None
+    exe = shutil.which("hyperframes")
+    if not exe:
+        return None
+    try:
+        r = subprocess.run([exe, "--version"], capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    got = ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", "replace").strip()
+    # CLI 的 `--version` 只打一行版本号；多行输出（npm notice、警告）一律不认，
+    # 宁可回落 npx——这里省的是 1.5 秒，认错版本的代价是整条门禁链失真。
+    if got != want:
+        return None
+    return [exe]
+
+
+def hyperframes_command() -> list[str]:
+    """渲染 CLI 的基命令：命令形态与项目无关（项目路径是子命令的参数）。
+
+    优先用 PATH 上版本**完全等于**钉固 spec 的 hyperframes（直调，省掉 npx 每次
+    1.5s 的解析开销）；没有、版本不一致或量不到版本时，回落到 `npx -y <钉固 spec>`
+    ——那条路永远正确，只是慢一点。
+
     不接 project：接了而不用，等于对外宣称"这条命令随项目变化"，那是假的。
     """
+    local = _local_hyperframes_command()
+    if local is not None:
+        return local
     npx = shutil.which("npx")
     return [npx or "npx", "--yes", hyperframes_spec()]
 
@@ -254,7 +307,8 @@ def resolve_command(cmd):
 def build_render_command(output: str, quality: str, fps: int, workers: int,
                          command: List[str],
                          low_memory: Optional[bool] = None,
-                         allow_best_effort: bool = False) -> List[str]:
+                         allow_best_effort: bool = False,
+                         resume_segments: bool = False) -> List[str]:
     """拼一条 `hyperframes render`。恒出 mp4，不传 `--format`。
 
     两个旗标有默认值，别去掉：
@@ -266,6 +320,10 @@ def build_render_command(output: str, quality: str, fps: int, workers: int,
     - **`low_memory` 三态**：`None` = 不提旗标，交给 CLI 按总内存自判；`True`/`False`
       显式传。低内存档会把 worker 钉成 1，与 `--workers N>1` 冲突时由 CLI 吃掉 N，
       拼命令这里不替它改（冲突由 run.py 在渲染前出声）。
+
+    `resume_segments` 默认**关**，且必须与 `HF_SEGMENTED_CAPTURE` 一起由调用方
+    通过 `prepare_segment_reuse` 准备（见那里的实测缺陷说明）。CLI 的 `--resume`
+    只在分段模式下有意义，单开它不报错也不生效。
     """
     base = list(command)
     cmd = base + ["render"]
@@ -275,9 +333,151 @@ def build_render_command(output: str, quality: str, fps: int, workers: int,
     cmd += ["--best-effort" if allow_best_effort else "--no-best-effort"]
     if low_memory is not None:
         cmd += ["--low-memory-mode" if low_memory else "--no-low-memory-mode"]
+    if resume_segments:
+        cmd += ["--resume", "--keep-segments"]
     # 参数拼齐后再解析：.cmd 兜底路径返回的是整条命令行字符串，先 resolve
     # 再加参数会把参数丢在字符串外面（等于丢进 cmd 的重解析）。
     return resolve_command(cmd)
+
+
+# ── 分段复用：CLI 的指纹不看素材，开着就会出错误成片 ─────────────────────
+# 实测（`HF_SEGMENTED_CAPTURE=true` + `--resume`，7 段 / 5192 帧 / 22 段）：
+#
+#   内容未变，重跑                155.9s → 4.4s（35 倍），成片逐字节相同
+#   改 1 句文案，重跑             159.8s，22 段全部重抓（零收益）
+#   **素材字节变了、HTML 未变**   4.9s，**成片里印的还是旧图**
+#
+# 最后一行是实测出来的真缺陷：把 images/seg-a.png 整张换成纯红、HTML 一字不改，
+# 带 --resume 重渲 4.9s 出片，取第 5 秒那帧比对——
+#
+#   换图前            均值 RGB [36.0, 43.2, 60.0]   红色占比  1.3%
+#   换图后复用        均值 RGB [36.0, 43.2, 60.0]   红色占比  1.3%  ← 与旧片相同
+#   换图后清段重抓    均值 RGB [125.4, 12.5, 15.2]  红色占比 45.8%  ← 新图才生效
+#
+# 观众看到的是一张已经被替换掉的旧图，而所有门禁全绿。根因在 CLI 里：
+#
+#   compositionHash = computeCompositionObservabilityHash(compiled.html)
+#
+# 指纹只覆盖编译后 HTML，不覆盖 images/ audio/ vendor/ 的字节。于是改 HTML 会
+# 全量重抓（正确但零收益），改素材却会静默复用旧分段。
+#
+# 本仓库改不了 CLI 的指纹算法，但可以**在启用复用前自己算一遍覆盖素材的指纹**：
+# 指纹变了就主动清掉 renders/.hf-segments/，让 CLI 老实重抓。指纹没变才放行复用。
+SEGMENT_DIR_REL = os.path.join("renders", ".hf-segments")
+SEGMENT_FINGERPRINT_FILENAME = "assets.sha256"
+
+
+def segment_fingerprint(project, command=None):
+    """渲染输入的完整指纹：整棵项目目录字节 + 命令行 + 渲染参数相关环境变量。
+
+    与 `check_cache_key` 的区别：那里排除 `.hyperframes/`，这里**不排除**——
+    渲染与 check 共用同一份项目状态，CLI 侧状态变化也该让分段失效（宁可多渲
+    一次，不拿一份来源不明的分段当交付物）。额外纳入影响分段计划的 `HF_*` /
+    `PRODUCER_*` / `HYPERFRAMES_*` 环境变量。
+
+    排除两样**由渲染自己写出**的东西，否则指纹写完即失效（实测踩过）：
+
+    - `renders/`：分段 mp4 就在里面，它是输出不是输入；
+    - 指纹文件自己（`SEGMENT_FINGERPRINT_FILENAME`）：它由 `commit_*` 写入，
+      算进指纹会让"写完指纹 → 下次指纹必变 → 永不命中"。
+
+    读不到项目目录时返回 None：调用方按"没法证明输入没变"处理，即不复用。
+    """
+    root = os.path.realpath(project) if project else ""
+    if not root or not os.path.isdir(root):
+        return None
+    fp_path = os.path.realpath(
+        os.path.join(root, SEGMENT_FINGERPRINT_FILENAME))
+    digest = hashlib.sha256()
+    try:
+        for current, dirs, files in os.walk(root):
+            # renders/ 是输出目录：分段 mp4 自己就在里面，算进指纹会自我失效。
+            dirs[:] = sorted(d for d in dirs if d != "renders")
+            for name in sorted(files):
+                path = os.path.join(current, name)
+                if os.path.realpath(path) == fp_path:
+                    continue          # 指纹文件自己不是输入
+                rel = os.path.relpath(path, root)
+                digest.update(rel.encode("utf-8", "surrogateescape"))
+                with open(path, "rb") as src:
+                    while True:
+                        chunk = src.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+    except OSError:
+        return None
+    digest.update(repr(list(command or hyperframes_command())).encode("utf-8"))
+    for key in sorted(os.environ):
+        if key.startswith(("HF_", "PRODUCER_", "HYPERFRAMES_")):
+            digest.update(f"{key}={os.environ[key]}".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def prepare_segment_reuse(project, command=None):
+    """决定这次渲染能不能复用分段，返回 (可复用?, 说明)。
+
+    可复用当且仅当：**本仓库自己算的完整指纹**与上次渲染成功时记下的相同。
+    CLI 的指纹只看 HTML，本函数额外把素材与环境变量算进去——这正是补上的那层。
+
+    指纹不同就清掉 `renders/.hf-segments/`：CLI 的 `--resume` 找不到已完成的
+    分段就会全量重抓（这正是我们要的）。不清的话，旧指纹的目录留在盘上只是
+    占空间（实测 22 段约 25 MB），但留着会让"到底复用了哪一份"无从查证。
+
+    指纹文件写不进去、读不出来，一律按"不复用"处理：多渲一次 150 秒，好过
+    拿一份来源不明的分段当交付物。
+    """
+    root = os.path.realpath(project) if project else ""
+    if not root or not os.path.isdir(root):
+        return False, "项目目录不可读，不复用分段"
+    fp_path = os.path.join(root, SEGMENT_FINGERPRINT_FILENAME)
+    seg_dir = os.path.join(root, SEGMENT_DIR_REL)
+    key = segment_fingerprint(project, command=command)
+    if key is None:
+        return False, "算不出渲染输入指纹（文件在遍历中途变了），不复用分段"
+    try:
+        with open(fp_path, encoding="utf-8") as f:
+            cached = f.read().strip()
+    except (OSError, ValueError):
+        cached = ""
+    if cached and cached == key:
+        return True, "渲染输入与上次逐字节相同，复用已抓好的分段"
+    # 指纹不同（或没有指纹）：清掉旧分段，让 CLI 全量重抓
+    try:
+        shutil.rmtree(seg_dir, ignore_errors=True)
+    except OSError:
+        pass
+    return False, "渲染输入已变化（HTML / 素材 / 环境变量任一），清掉旧分段全量重抓"
+
+
+def commit_segment_fingerprint(project, command=None):
+    """渲染**成功之后**记下指纹，供下一次 `prepare_segment_reuse` 比对。
+
+    必须在成片确认可用之后才写（与 check 缓存同一条纪律）：渲染中途被掐断
+    留下的半截分段绝不能被记成"这份输入抓过了"。
+    """
+    root = os.path.realpath(project) if project else ""
+    if not root or not os.path.isdir(root):
+        return
+    key = segment_fingerprint(project, command=command)
+    if key is None:
+        return
+    try:
+        with open(os.path.join(root, SEGMENT_FINGERPRINT_FILENAME), "w",
+                  encoding="utf-8") as f:
+            f.write(key + "\n")
+    except OSError:
+        pass
+
+
+def segment_env():
+    """开启分段抓帧所需的环境变量（交给调用方合进渲染子进程的 env）。
+
+    CLI 的 `DEFAULT_SEGMENTED_MIN_SECONDS` 是 `Infinity`——分段默认关。显式给
+    `HF_SEGMENTED_CAPTURE=true` 才开；段长 240 帧是实测过的档位（5192 帧 → 22 段，
+    复用命中时 4.4s 出片）。
+    """
+    return {"HF_SEGMENTED_CAPTURE": "true", "HF_SEGMENT_FRAMES": "240"}
 
 
 # 官方门禁（v0.8.185）已登记的 finding 码：预期噪声静默放过、明确错误保留；
@@ -421,6 +621,149 @@ def run_check(project, command=None, timeout=1800):
     return check_verdict(report), time.monotonic() - t0
 
 
+# ── 门禁判词缓存：check 比它检查的产物贵两个数量级 ──────────────────────
+# 实测（7 段 / 68 句 / 400s 时间轴，5 核无 GPU）：生成 HTML 0.5s，而
+# `hyperframes check` 52.3s——它要起 Chrome 跑 lint/runtime/layout/motion/
+# contrast/craft 六个阶段。同一份 HTML 连跑两次是 55.4s / 52.3s，判词逐字段
+# 相同（18 条 lint warning、69 条 line_unread、六阶段全 ok）。
+#
+# 于是迭代期每改一次稿就要先付 52 秒，去检查一份 0.5 秒就能重新生成的 HTML。
+# 缓存的判据只有一条：**输入一个字节都没变，判词才复用**。
+#
+# 指纹必须覆盖什么，取决于 check 实际读什么：整棵项目目录的字节内容（HTML、
+# images.json、images/*、audio/*、vendor/* 都在里面）+ 命令行本身（换 CLI
+# 版本/换包名就是换判据）。少任何一项都是"检查没跑却报通过"——那是这个仓库
+# 反复在防的那类假绿。
+#
+# 指纹必须**排除**什么，同样要实测而不是猜：check 自己会往项目里写
+# `.hyperframes/artifacts/checks/*.json` 与 `.hyperframes/video-state.json`
+# （实测两次 check 前后 find 的差异就是这两个）。把它们算进指纹，缓存永远
+# 命中不了——每次 check 都改自己的状态，下一次指纹必然不同。
+CHECK_CACHE_FILENAME = "check.sha256"
+# check 自己写进项目的状态目录：既是它的产物，也**不是**它的输入。
+_CHECK_STATE_DIRS = (".hyperframes",)
+
+
+def _iter_project_inputs(root, excluded):
+    """项目目录下参与 check 的输入文件，按相对路径排序产出 (rel, abs)。
+
+    排序是必须的：指纹要稳定，同一批文件换遍历顺序就等于换指纹。
+    `excluded` 是绝对路径集合（check 的缓存文件自己）——它由 check 写出，
+    算进指纹会让缓存自我失效。
+    """
+    for current, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs
+                         if os.path.realpath(os.path.join(current, d))
+                         not in excluded
+                         and d not in _CHECK_STATE_DIRS)
+        for name in sorted(files):
+            path = os.path.join(current, name)
+            if os.path.realpath(path) in excluded:
+                continue
+            yield os.path.relpath(path, root), path
+
+
+def check_cache_key(project, command=None, cache_path=None):
+    """本次 check 的输入指纹：项目全部输入字节 + 命令行 + 本模块判读口径版本。
+
+    口径与 `perceptual._frame_cache_key` 同构（整目录内容哈希 + 命令），但多
+    排除一样东西：check 自己写的 `.hyperframes/`（见上方常量注释）。
+
+    为什么还要把 `GATE_NOISE_CODES`/`GATE_STRICT_CODES` 算进去：判词是
+    **CLI 报告经本模块解读**的结果，解读口径变了（登记了一条新噪声、新增一条
+    严格码）而项目没变时，缓存里的旧判词就是按旧口径给的——必须重判。
+
+    读不到项目目录时返回 None：调用方按"没法证明输入没变"处理，也就是不缓存。
+    """
+    root = os.path.realpath(project) if project else ""
+    if not root or not os.path.isdir(root):
+        return None
+    excluded = set()
+    if cache_path:
+        excluded.add(os.path.realpath(cache_path))
+    digest = hashlib.sha256()
+    # 判读口径的版本：集合内容变了，指纹必须跟着变。
+    digest.update(repr(sorted(GATE_NOISE_CODES)).encode("utf-8"))
+    digest.update(repr(sorted(GATE_STRICT_CODES)).encode("utf-8"))
+    try:
+        for rel, path in _iter_project_inputs(root, excluded):
+            digest.update(rel.encode("utf-8", "surrogateescape"))
+            with open(path, "rb") as src:
+                while True:
+                    chunk = src.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+    except OSError:
+        # 竞态：遍历中途文件被删/被换。宁可不给指纹（不缓存），也不能给一个
+        # 只覆盖了半棵目录的指纹——那正是"假通过"的形状。
+        return None
+    digest.update(repr(list(command or hyperframes_command())).encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _read_check_cache(cache_path):
+    """读缓存的判词 → [(sev, code, msg)]；读不到/读不懂一律 None（不缓存）。"""
+    try:
+        with open(cache_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    key = data.get("key")
+    findings = data.get("findings")
+    if not isinstance(key, str) or not isinstance(findings, list):
+        return None
+    out = []
+    for item in findings:
+        if (not isinstance(item, list) or len(item) != 3
+                or not all(isinstance(x, str) for x in item)):
+            return None
+        out.append((item[0], item[1], item[2]))
+    return key, out
+
+
+def _write_check_cache(cache_path, key, findings):
+    """写缓存；失败只影响"下次能不能省 52 秒"，绝不影响本次判词。"""
+    try:
+        os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump({"key": key,
+                       "findings": [list(x) for x in findings]},
+                      f, ensure_ascii=False)
+    except OSError:
+        pass
+
+
+def run_check_cached(project, command=None, timeout=1800,
+                     cache_path=None):
+    """`run_check` 的缓存版：返回 (findings, 秒数, 是否命中缓存)。
+
+    命中条件是**指纹相同**，不是"上次跑过"。指纹覆盖整棵项目目录字节 + 命令 +
+    判读口径，所以"命中"等价于"输入一个字节都没变"。
+
+    缓存只写在**跑成功之后**：失败路径（RuntimeError）什么都不留，否则一次
+    渲染环境故障会被记成"这份 HTML 检查过了"。
+
+    `cache_path` 为 None 时不缓存（保持 `run_check` 的原样语义，供不需要缓存
+    的调用方与测试用）。
+    """
+    if not cache_path:
+        findings, sec = run_check(project, command=command, timeout=timeout)
+        return findings, sec, False
+    key = check_cache_key(project, command=command, cache_path=cache_path)
+    if key is None:
+        findings, sec = run_check(project, command=command, timeout=timeout)
+        return findings, sec, False
+    cached = _read_check_cache(cache_path)
+    if cached and cached[0] == key:
+        return cached[1], 0.0, True
+    findings, sec = run_check(project, command=command, timeout=timeout)
+    _write_check_cache(cache_path, key, findings)
+    return findings, sec, False
+
+
 def _adaptive_grace(size_bytes):
     return max(_EXIT_GRACE_SECONDS, min(_GRACE_CAP_SECONDS,
                               size_bytes / (1024.0 * 1024.0) * _GRACE_PER_MB))
@@ -553,8 +896,12 @@ def probe_video_duration(out_path, ffmpeg_path=None):
 DEFAULT_MAX_WAIT = 1800.0
 
 
-def render_wait(cmd, out_path, cwd=None, max_wait=DEFAULT_MAX_WAIT):
-    """启动 Hyperframes render；输出文件稳定后不再死等 Node/Chrome 退出。"""
+def render_wait(cmd, out_path, cwd=None, max_wait=DEFAULT_MAX_WAIT, env=None):
+    """启动 Hyperframes render；输出文件稳定后不再死等 Node/Chrome 退出。
+
+    `env` 是**追加**到当前环境之上的变量（分段抓帧的 `HF_*` 开关走这里）。
+    不整体替换：渲染还要用 PATH 找 ffmpeg/node、还要读 HYPERFRAMES_BROWSER_PATH。
+    """
     log_path = os.path.splitext(os.path.abspath(out_path))[0] + ".render.log"
     log_dir = os.path.dirname(log_path)
     if log_dir:
@@ -585,6 +932,8 @@ def render_wait(cmd, out_path, cwd=None, max_wait=DEFAULT_MAX_WAIT):
         popen_kwargs = {}
         if os.name == "posix":
             popen_kwargs["start_new_session"] = True
+        if env:
+            popen_kwargs["env"] = {**os.environ, **env}
         proc = subprocess.Popen(cmd, cwd=cwd,
                                 stdout=log_fh, stderr=log_fh,
                                 **popen_kwargs)

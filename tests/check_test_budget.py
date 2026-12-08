@@ -46,7 +46,18 @@ TESTS = os.path.join(ROOT, "tests")
 # 观感帧缓存内容指纹，以及 Windows 原子替换的瞬时占用。新增 10 条用例全部并进
 # 对应的既有契约文件；每处都有实际产物或调用状态作判据，不靠模拟实现本身，
 # 也没有引入第二套生产逻辑。
-TOTAL_MAX_CASES = 1936
+#
+# 1944：本轮三处能力都落在**同一处真源**（scripts/_render_backend.py），没有新增
+# 模块，也没有第二套生产逻辑——check 判词缓存（check_cache_key / run_check_cached，
+# 实测 55.2s → 2.2s）、本地二进制直调（hyperframes_command）、分段复用自算指纹
+# （segment_fingerprint / prepare_segment_reuse / commit_segment_fingerprint）。新增 9
+# 条用例全部并进既有契约文件 tests/test_render_backend.py（66 → 75，全仓最大单文件
+# 仍是 animate_timeline.py 的 116 条，未破 120）。判据都是产物级而非"实现没变"：缓存命中与否以**CLI 是否真被调用**为
+# 准（失败路径绝不落缓存）、直调与否则以 `--version` 的**逐字符相等**为准、分段
+# 复用以**指纹文件内容 + 命令行里是否出现 --resume** 为准；素材变更那条还用真实
+# e2e 复核过（换素材后拒绝复用、重抓 148.3s、新素材进成片）。先做过一轮"一条顶
+# 几条"的合并（6 条并成 3 条）才抬到这里。
+TOTAL_MAX_CASES = 1944
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

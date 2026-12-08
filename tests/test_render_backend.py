@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -761,3 +762,285 @@ class ProcessTreeCleanup(unittest.TestCase):
              contextlib.redirect_stderr(err):
             RB._try_kill_process_tree(mock.Mock(pid=123))
         self.assertEqual(err.getvalue(), "")
+
+
+class CheckVerdictCache(unittest.TestCase):
+    """门禁判词缓存：实测 check 52.3s，而它检查的 HTML 只需 0.5s 重新生成。
+
+    缓存的全部风险只有一个：**输入变了却报通过**。所以这里锁的是失效条件，
+    不是命中——命中只是省时间，失效才是正确性。
+    """
+
+    def _project(self, tmp):
+        proj = os.path.join(tmp, "proj")
+        os.makedirs(os.path.join(proj, "images"))
+        with open(os.path.join(proj, "index.html"), "w", encoding="utf-8") as f:
+            f.write("<html data-composition-id='main'></html>")
+        with open(os.path.join(proj, "images", "a.png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + b"a" * 64)
+        return proj
+
+    def test_any_input_change_invalidates_the_fingerprint(self):
+        """指纹的失效条件：HTML 字节、素材字节、命令行三者任一变化都必须失效。
+
+        合并了"稳定 / HTML 变 / 素材变 / 命令变"四条断言——它们回答的是同一个
+        问题（指纹是否只由真实输入决定），拆开只是把同一份契约读四遍。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            cache = os.path.join(proj, RB.CHECK_CACHE_FILENAME)
+            cmd = [sys.executable, "hf"]
+            k1 = RB.check_cache_key(proj, command=cmd, cache_path=cache)
+            self.assertIsNotNone(k1)
+            self.assertEqual(k1, RB.check_cache_key(proj, command=cmd,
+                                                    cache_path=cache),
+                             "输入未变时指纹必须稳定")
+
+            with open(os.path.join(proj, "index.html"), "a",
+                      encoding="utf-8") as f:
+                f.write("<!-- 改了一个字节 -->")
+            k2 = RB.check_cache_key(proj, command=cmd, cache_path=cache)
+            self.assertNotEqual(k1, k2, "HTML 改一个字节必须让指纹失效")
+
+            with open(os.path.join(proj, "images", "a.png"), "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n" + b"b" * 64)
+            self.assertNotEqual(k2, RB.check_cache_key(proj, command=cmd,
+                                                       cache_path=cache),
+                                "素材字节变了必须让指纹失效（HTML 没动）")
+
+            self.assertNotEqual(
+                RB.check_cache_key(proj, command=[sys.executable, "other"],
+                                   cache_path=cache),
+                RB.check_cache_key(proj, command=cmd, cache_path=cache),
+                "换 CLI 命令（= 换版本/包名）必须让指纹失效")
+
+    def test_non_inputs_stay_out_of_the_fingerprint(self):
+        """两类"在项目目录里但不是 check 输入"的东西不能进指纹。
+
+        - check 自己写的 `.hyperframes/`（实测两次 check 前后的差异就是它）：
+          算进去则缓存永远命中不了，每次 check 都改自己的状态。
+        - 缓存文件自己：算进去则写完即失效。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            cache = os.path.join(proj, RB.CHECK_CACHE_FILENAME)
+            cmd = [sys.executable, "hf"]
+            before = RB.check_cache_key(proj, command=cmd, cache_path=cache)
+
+            state = os.path.join(proj, ".hyperframes", "artifacts", "checks")
+            os.makedirs(state)
+            with open(os.path.join(state, "x.json"), "w", encoding="utf-8") as f:
+                f.write('{"ok": true}')
+            with open(os.path.join(proj, ".hyperframes", "video-state.json"),
+                      "w", encoding="utf-8") as f:
+                f.write("{}")
+            self.assertEqual(before, RB.check_cache_key(proj, command=cmd,
+                                                        cache_path=cache),
+                             "check 自己写的状态目录不能进指纹")
+
+            RB._write_check_cache(cache, before, [("warning", "c", "m")])
+            self.assertEqual(before, RB.check_cache_key(proj, command=cmd,
+                                                        cache_path=cache),
+                             "缓存文件自己不能进指纹")
+
+    def test_hit_skips_cli_miss_runs_it_and_never_caches_failure(self):
+        """命中不跑 CLI 且判词一致；未命中跑一次并落缓存；失败绝不落缓存。
+
+        最后一条是这套缓存最该锁的：一次环境故障（exit 7）若被记成"这份 HTML
+        检查过了"，下一次就是拿故障当通过。坏缓存一律按"没缓存"处理。
+        """
+        report = {"ok": True, "browserSkipped": False}
+        for name in V0185_STAGES:
+            report[name] = {"ok": True, "errorCount": 0, "warningCount": 0,
+                            "findings": []}
+        raw = json.dumps(report).encode()
+        calls = []
+
+        def fake_run(args, **kw):
+            calls.append(args)
+            return mock.Mock(returncode=0, stdout=raw, stderr=b"")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            cache = os.path.join(proj, RB.CHECK_CACHE_FILENAME)
+            with mock.patch.object(RB.subprocess, "run", fake_run), \
+                 mock.patch.object(RB, "build_check_command",
+                                   lambda p, command=None: _py("pass")):
+                f1, _s1, cached1 = RB.run_check_cached(
+                    proj, command=[sys.executable, "hf"], cache_path=cache)
+                self.assertFalse(cached1, "第一次必须真跑")
+                self.assertEqual(len(calls), 1)
+                f2, _s2, cached2 = RB.run_check_cached(
+                    proj, command=[sys.executable, "hf"], cache_path=cache)
+                self.assertTrue(cached2, "输入未变必须命中缓存")
+                self.assertEqual(len(calls), 1, "命中缓存时不能再起 CLI")
+                self.assertEqual(f1, f2, "复用的判词必须与真跑的一致")
+
+        # 失败路径：什么都不留
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            cache = os.path.join(proj, RB.CHECK_CACHE_FILENAME)
+            with mock.patch.object(RB.subprocess, "run",
+                                   lambda *a, **k: mock.Mock(
+                                       returncode=7, stdout=b"",
+                                       stderr=b"boom")), \
+                 mock.patch.object(RB, "build_check_command",
+                                   lambda p, command=None: _py("pass")):
+                with self.assertRaises(RuntimeError):
+                    RB.run_check_cached(proj, command=[sys.executable, "hf"],
+                                        cache_path=cache)
+            self.assertFalse(os.path.exists(cache),
+                             "check 失败时绝不能留下缓存")
+
+        # 坏缓存：截断 JSON 与结构不对都按"没缓存"处理
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            cache = os.path.join(proj, RB.CHECK_CACHE_FILENAME)
+            with open(cache, "w", encoding="utf-8") as f:
+                f.write("{ 截断的 JSON")
+            self.assertIsNone(RB._read_check_cache(cache))
+            with open(cache, "w", encoding="utf-8") as f:
+                f.write('{"key": "k", "findings": [["only_two"]]}')
+            self.assertIsNone(RB._read_check_cache(cache))
+
+
+class LocalBinaryOnlyWhenVersionMatches(unittest.TestCase):
+    """本地 hyperframes 直调：实测 npx 每次固定 1.5s（直调 0.03s），出片调 3 次。
+
+    这条捷径的全部风险是**拿一个没验证过的版本去跑**——本链上所有版本相关门禁
+    （GATE_NOISE_CODES 的登记码、setts bsf 的 ffmpeg 闸、browser 各阶段语义）都
+    只对 DEFAULT_HYPERFRAMES_SPEC 验证过。所以只认"版本逐字符相等"，其余一律
+    回落 npx：那条路永远正确，只是慢 1.5 秒。
+    """
+
+    def test_only_exact_version_match_uses_the_local_binary(self):
+        W = lambda n: "/fake/" + n
+        cases = [
+            ("版本一致", lambda c, **k: mock.Mock(returncode=0,
+                                                  stdout=b"0.8.185\n", stderr=b""),
+             True),
+            ("版本不一致", lambda c, **k: mock.Mock(returncode=0,
+                                                    stdout=b"0.9.999\n", stderr=b""),
+             False),
+            ("多行输出", lambda c, **k: mock.Mock(
+                returncode=0, stdout=b"npm notice\n0.8.185\n", stderr=b""), False),
+            ("非零退出", lambda c, **k: mock.Mock(returncode=1,
+                                                  stdout=b"0.8.185", stderr=b""),
+             False),
+            ("量不到版本", lambda c, **k: (_ for _ in ()).throw(
+                subprocess.TimeoutExpired("x", 20)), False),
+        ]
+        for label, runner, expect_local in cases:
+            with mock.patch.object(RB.shutil, "which", W), \
+                 mock.patch.object(RB.subprocess, "run", runner):
+                cmd = RB.hyperframes_command()
+            if expect_local:
+                self.assertEqual(cmd, ["/fake/hyperframes"], label)
+            else:
+                self.assertEqual(cmd, ["/fake/npx", "--yes", "hyperframes@0.8.185"],
+                                 f"{label} 必须回落 npx")
+
+        # PATH 上没有 hyperframes → 回落
+        with mock.patch.object(RB.shutil, "which",
+                               lambda n: "/fake/npx" if n == "npx" else None):
+            self.assertEqual(RB.hyperframes_command(),
+                             ["/fake/npx", "--yes", "hyperframes@0.8.185"])
+
+    def test_spec_version_parsing(self):
+        self.assertEqual(RB._spec_version("hyperframes@0.8.185"), "0.8.185")
+        self.assertEqual(RB._spec_version("@scope/pkg@1.2.3"), "1.2.3")
+        self.assertIsNone(RB._spec_version("hyperframes"),
+                          "没有 @版本 的 spec 不该被当成可直调")
+
+
+class SegmentReuseNeedsOurOwnFingerprint(unittest.TestCase):
+    """分段复用必须先过本仓库自己算的指纹——CLI 的指纹只看 HTML。
+
+    实测 CLI 缺陷：把一张配图整张换成纯红、HTML 一字不改，`--resume` 4.9s 就出
+    一支**印着旧图**的成片（换图前后第 5 秒那帧红色像素占比都是 1.3%，清掉分段
+    重抓才是 45.8%）。根因是 `compositionHash` 只覆盖编译后 HTML。
+
+    所以这里锁的是"素材变了必须拒绝复用"，以及"复用开关默认关"。
+    """
+
+    def _project(self, tmp):
+        proj = os.path.join(tmp, "proj")
+        os.makedirs(os.path.join(proj, "images"))
+        with open(os.path.join(proj, "index.html"), "w", encoding="utf-8") as f:
+            f.write("<html data-composition-id='main'></html>")
+        with open(os.path.join(proj, "images", "a.png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + b"a" * 64)
+        return proj
+
+    def test_reuse_requires_identical_input_including_assets(self):
+        cmd = ["hf"]
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            self.assertFalse(RB.prepare_segment_reuse(proj, command=cmd)[0],
+                             "没有指纹时不得复用")
+            RB.commit_segment_fingerprint(proj, command=cmd)
+            self.assertTrue(RB.prepare_segment_reuse(proj, command=cmd)[0],
+                            "输入逐字节相同时应可复用")
+
+            # 只换素材字节、HTML 一字不改 —— CLI 会复用旧分段出错误成片
+            with open(os.path.join(proj, "images", "a.png"), "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n" + b"b" * 64)
+            self.assertFalse(
+                RB.prepare_segment_reuse(proj, command=cmd)[0],
+                "素材字节变了必须拒绝复用（这正是 CLI 指纹漏掉的那条）")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            RB.commit_segment_fingerprint(proj, command=cmd)
+            with open(os.path.join(proj, "index.html"), "a",
+                      encoding="utf-8") as f:
+                f.write("<!--x-->")
+            self.assertFalse(RB.prepare_segment_reuse(proj, command=cmd)[0],
+                             "HTML 变了必须拒绝复用")
+
+        # 渲染参数相关的环境变量也是输入
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            RB.commit_segment_fingerprint(proj, command=cmd)
+            old = os.environ.get("HF_SEGMENT_FRAMES")
+            os.environ["HF_SEGMENT_FRAMES"] = "480"
+            try:
+                self.assertFalse(RB.prepare_segment_reuse(proj, command=cmd)[0],
+                                 "HF_* 环境变量变了必须拒绝复用")
+            finally:
+                if old is None:
+                    os.environ.pop("HF_SEGMENT_FRAMES", None)
+                else:
+                    os.environ["HF_SEGMENT_FRAMES"] = old
+
+    def test_fingerprint_file_and_renders_dir_are_not_inputs(self):
+        """指纹文件自己与 renders/（分段 mp4 所在）都是输出，算进指纹会自我失效。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = self._project(tmp)
+            cmd = ["hf"]
+            RB.commit_segment_fingerprint(proj, command=cmd)
+            k1 = RB.segment_fingerprint(proj, command=cmd)
+            self.assertEqual(k1, RB.segment_fingerprint(proj, command=cmd),
+                             "写完指纹后再次计算必须稳定")
+            seg = os.path.join(proj, RB.SEGMENT_DIR_REL, "abc123")
+            os.makedirs(seg)
+            with open(os.path.join(seg, "segment_00000.mp4"), "wb") as f:
+                f.write(b"\x00" * 128)
+            self.assertEqual(k1, RB.segment_fingerprint(proj, command=cmd),
+                             "renders/ 下的分段产物不能进指纹")
+
+    def test_resume_is_off_by_default_in_the_command(self):
+        cmd = RB.build_render_command("o.mp4", "draft", 30, 4,
+                                      [sys.executable, "hf"])
+        self.assertNotIn("--resume", cmd, "分段复用必须默认关")
+        self.assertNotIn("--keep-segments", cmd)
+        cmd2 = RB.build_render_command("o.mp4", "draft", 30, 4,
+                                       [sys.executable, "hf"],
+                                       resume_segments=True)
+        self.assertIn("--resume", cmd2)
+        self.assertIn("--keep-segments", cmd2)
+
+    def test_segment_env_enables_segmented_capture(self):
+        env = RB.segment_env()
+        self.assertEqual(env.get("HF_SEGMENTED_CAPTURE"), "true")
+        self.assertIn("HF_SEGMENT_FRAMES", env)

@@ -33,6 +33,16 @@ python scripts/gen_hyperframes.py -m audio_output/timing_manifest.json \
 - `quality`：五档透传，底层只有三档——`looks` = standard + CRF 16（默认），**`delivery` 就是 high**；`draft` 省约 15%。
 - **固定开销**：每调用一次约白付 8.5s，冷跑多约 6s。先 `--until html` 看够再整片渲一次。
 - **低配机器**：`--low-memory-mode` 把 worker 钉成 1（总内存 ≤8GB 自判），与 `--render-workers` 冲突时 CLI 赢。**容器读的是宿主机总内存**，小限额容器要显式 `PRODUCER_LOW_MEMORY_MODE=true`（CLI 的环境变量，取值是 `true`/`false`，写 `1` 不认）。Chrome 超时另有 `--browser-timeout` / `--protocol-timeout`（`run.py` 不透传）。
+- **8GB 机器可以关掉低内存档**（实测 6 轮交替 A/B，1080×1440 / 706 帧 / looks / 4 workers）：
+
+  | 档位 | 6 轮 `rendered in` (s) | 中位 | 均值 |
+  |---|---|---|---|
+  | 默认（CLI 按 `totalMb <= 8192` 自判为低内存） | 26.0 / 26.4 / 26.3 / 26.7 / 26.9 / 29.2 | 26.55 | 26.92 |
+  | `--no-low-memory-mode` | 24.2 / 24.0 / 25.0 / 25.3 / 23.4 / 23.9 | 24.10 | 24.30 |
+
+  nlm 快 9.7%，**6 轮无一次反转**（同配置的两次单跑能差 12%，单次测量不足以定论——务必交替多轮）。nlm 走 beginframe 流式抓帧，低内存档走 screenshot；峰值内存 3473MB，8GB 下余 4718MB。
+
+  **默认值不改**，因为 CLI 的阈值含等号：8192MB 恰好踩线，而 3.9GB/2 核机上实测不加低内存档会落在抓帧超时重抓。要拿这 9.7% 就显式加 `--no-low-memory-mode`，别指望 `run.py` 替你判——它没有、也不该复制一份 CLI 的内存自判逻辑。
 
 ## 官方校验命令
 

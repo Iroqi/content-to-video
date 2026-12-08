@@ -25,7 +25,7 @@ SVG 源码里的坐标。这三四道加起来仍然回答不了一个最简单�
 
 ## 判据
 
-四条，全部只看像素与时间轴，不看源码（源码怎么写的与屏幕上是什么无关）。
+五条，全部只看像素与时间轴，不看源码（源码怎么写的与屏幕上是什么无关）。
 **全流程覆盖率**刻意不用：模板给每一页铺了 `.bg`/`.grid` 两层，覆盖率恒在
 95% 以上，拿它判空页只会得出"每一页都有内容"的假判决（实测过）。
 
@@ -35,16 +35,22 @@ SVG 源码里的坐标。这三四道加起来仍然回答不了一个最简单�
    占约 1.5%，而 `check_svg` / `lint` / `Layout` 三道全绿——图里"没有东西"
    不是这三位能看出来的。整页画布段不看这条：它的设计就是大片留白 + 少量字，
    按同一条线判会全是误报。
-2. **空页**（画面主导的页：整页画布 / 图版）：这类页面的画面就是全部（图版只多
+2. **构图偏置**（canvas_top_gap，槽位版式）：图槽**顶部**连续空带超过图槽高的
+   `SLOT_TOP_GAP` 就报。这条量的是**分布**，上一条量的是**总量**——两者互补，
+   缺一条就漏掉一类画面：实测三棱镜与散射示意图的图槽里细节占 17.29% / 6.91%
+   （远超 `SLOT_INK`），总量判"有内容"；但主体全压在下半截，顶部 176px / 160px
+   （24% / 22%）是空的，空条上面紧挨着标题区，两块空白连成一片。同一批帧里
+   柱状图（80px = 11%）与开屏页（64px = 9%）不报。
+3. **空页**（画面主导的页：整页画布 / 图版）：这类页面的画面就是全部（图版只多
    两条窄带上的字），细节覆盖率低于 `EMPTY_COVERAGE` 判空页——观众在这十几秒里
    什么都没有。图版**不按槽位框**量稀薄：它的图铺满整幅，按 4:3 槽位框去量只会
    量到图中间那一块，比例失真。
-3. **死帧连片**：相邻两次采样之间画面几乎不动，就是一段"死帧"。连起来超过
+4. **死帧连片**：相邻两次采样之间画面几乎不动，就是一段"死帧"。连起来超过
    `DEAD_SECONDS` 就报。1.2%（`MOTION_MIN`）是"一页十几秒只有一条运镜在爬"
    的量级（实测 Ken Burns 6%/s 的推近在 2 秒间隔上只变 0.2–0.4%），比它小
-   基本等于没动。**这条才是 3b1b 差距的量化版**：视频的"视频性"= 每秒的视觉
+   基本等于没动。**这条才是 3b1b 差距的量化版**：视频的"视频性" = 每秒的视觉
    事件数，而原仓库对此没有任何测量。
-4. **换页时序**：换页（`SWITCH_RATIO` 以上像素翻新）时刻与段落口播起点的
+5. **换页时序**：换页（`SWITCH_RATIO` 以上像素翻新）时刻与段落口播起点的
    偏移超过 `SWITCH_TOLERANCE` 秒，就是"声画不同步"。原仓库只有导演拍点的
    `beat_report` 能看见这件事，而它只覆盖写了 `animate` 的段。
 
@@ -187,9 +193,33 @@ SWITCH_TOLERANCE = 0.5
 # 每段最少采样数（段很短时按段长均分，但至少要这么多点才判得动"死帧"）。
 MIN_SAMPLES_PER_SEG = 3
 
-# 判词的严重度。**全部是 error 档**：四条判据量的都是"这一页坏了"——图槽里
-# 没东西、整页是空的、一段里画面没替旁白做任何事、声画对不上；`no_frames`
-# 量的是"这一眼没看成"。
+# 图槽顶部"空带"占图槽高度的下限：超过它就是构图偏置（`canvas_top_gap`）。
+#
+# `canvas_thin` 只量**总量**——图槽里有多少细节；量不出**分布**。实测同一批真实
+# 帧里有这么一类画面：图槽 735px 高，底部 543px 塞满了三棱镜与七色光带，
+# 顶部 176~192px 一片空白。总量 17.29% 远超 `SLOT_INK`，判"有内容"；但观众
+# 看到的是"图挤在下半截，上面空出一条"，而空条上面紧挨着标题区，两块空白连成
+# 一片——这正是版式审美要抓的东西，量总量永远抓不到。
+#
+# 阈值按实测重定（逐行细节密度 < `BAND_EMPTY` 记为空行，从顶向下数连续空行）：
+#   柱状图（合格，主体居中）        80px  = 11%
+#   开屏页（合格）                  64px  =  9%
+#   三棱镜（偏置，主体压在下半截） 160~192px = 22%~26%
+# 20% 落在两侧各 1.8 倍余量处：高于合格帧最大值（11%）的两倍不到一点，低于偏置
+# 帧最小值（22%）。**只判顶部**：底部留白是示意图的常规收尾（图注、坐标轴、
+# 落款都在下面），实测同批帧底部空带最大 96px = 13%，从未接近这条线——判底部
+# 等于加一条永不触发的判据。
+SLOT_TOP_GAP = 0.20
+# 逐行量细节密度的行高（px）。16px 是一行 40px CJK 字的 0.4 倍：够细到能分辨
+# "这一条是空的"，又够粗到不让单根 1px 细线的行噪声把空带切碎。
+BAND_STEP = 16
+# 单行算"空"的细节密度上限。取 0.2%：一行 16px 里只有不到 0.2% 的像素是细节
+# （约 31 个像素/980px 宽），在手机上是看不出任何图形的一行。实测偏置帧顶部
+# 空带的行密度是 0.00%，而合格帧第一行有内容时最低 0.4%。
+BAND_EMPTY = 0.002
+# 判据的严重度。**全部是 error 档**：五条判据量的都是"这一页坏了"——图槽里
+# 没东西、图槽上半截空着、整页是空的、一段里画面没替旁白做任何事、声画对不上；
+# `no_frames` 量的是"这一眼没看成"。
 #
 # 为什么没有 warn 档，也没有预留给"节奏舒缓"的那一档（曾登记过一个
 # `temporal_budget` 却从未实现）：判据的 kind 必须**有人发射**才有意义。
@@ -201,6 +231,7 @@ ISSUE_ERROR = "error"
 ISSUE_WARN = "warn"          # 档位留给将来；当前没有任何判据用
 ISSUE_SEVERITY = {
     "canvas_thin": ISSUE_ERROR,
+    "canvas_top_gap": ISSUE_ERROR,
     "empty_page": ISSUE_ERROR,
     "dead_seconds": ISSUE_ERROR,
     "switch_skew": ISSUE_ERROR,
@@ -432,6 +463,39 @@ def _ink_in_box(img, box):
     return _ratio(d.point(lambda v: 255 if v > INK_DELTA else 0))
 
 
+def _top_gap_in_box(img, box):
+    """图槽**顶部**连续空带的高度（px），按逐行细节密度数出来。
+
+    与 `_ink_in_box` 同一套局部对比度口径，只是把读数按行摊开：先算出框内每一行
+    的细节密度（`BAND_STEP` 一档），再从顶向下数**连续**低于 `BAND_EMPTY` 的行。
+
+    返回 `None` 表示量不了（框太小），调用方按"这条判据本轮不判"处理——与
+    `_ink_in_box` 一致，不拿 0 冒充"空带为零"。
+
+    为什么只数顶部：见 `SLOT_TOP_GAP` 的实测——底部留白是示意图的常规收尾
+    （图注、坐标轴都在下面），同批真实帧底部空带最大 13%，判它等于加一条永不
+    触发的判据。
+    """
+    left, top, w, h = box
+    crop = img.crop((left, top, min(left + w, img.size[0]), min(top + h, img.size[1])))
+    W, H = crop.size
+    if W < 8 or H < 8:
+        return None
+    Image, ImageChops, ImageFilter = _load_pil()
+    gray = crop.convert("L")
+    blur = gray.filter(ImageFilter.GaussianBlur(radius=INK_BLUR_RADIUS))
+    d = ImageChops.difference(gray, blur)
+    mask = d.point(lambda v: 255 if v > INK_DELTA else 0)
+    empty_rows = 0
+    for y in range(0, H, BAND_STEP):
+        y1 = min(y + BAND_STEP, H)
+        hit = mask.crop((0, y, W, y1)).histogram()[255]
+        if hit / (W * (y1 - y)) >= BAND_EMPTY:
+            break
+        empty_rows += y1 - y
+    return empty_rows
+
+
 def _cover_detail(img):
     """整帧的**细节**覆盖率：与 `_ink_in_box` 同一套局部对比度口径，只是框是整帧。
 
@@ -469,6 +533,7 @@ def analyze(frames, segments, aspect="portrait"):
 
     cover = [_cover_detail(im) for im in imgs]
     ink = [_ink_in_box(im, box) if box else None for im in imgs]
+    gap = [_top_gap_in_box(im, box) if box else None for im in imgs]
     # 段**终点**按下一段的起点算，不是按"末句起点 + 时长"：两者之差正是句间
     # gap（默认 0.4s），按后者算会在两段之间留一条缝，缝里的换页读数就落到
     # "谁都不属"上、被判成相邻段的错。
@@ -503,14 +568,15 @@ def analyze(frames, segments, aspect="portrait"):
         return None, None
 
     per_seg = {}
-    for f, c, k in zip(frames, cover, ink):
+    for f, c, k, g in zip(frames, cover, ink, gap):
         sid, layout = owner(f["t"])
         if sid is None:
             continue
         st = per_seg.setdefault(sid, {"layout": layout, "cover": [], "ink": [],
-                                      "times": []})
+                                      "gap": [], "times": []})
         st["cover"].append(c)
         st["ink"].append(k)
+        st["gap"].append(g)
         st["times"].append(f["t"])
 
     # 1) 画布稀薄（槽位版式） / 空页（满幅版式）
@@ -545,6 +611,23 @@ def analyze(frames, segments, aspect="portrait"):
                 f"{SLOT_INK * 100:.1f}%，{len(st['times'])} 个采样点里没有一个超过）"
                 f"——图槽里基本没有东西。这一页剩下的时间只是一块空画布，观众只"
                 f"看得到标题和字幕。", ink_max=round(worst, 4)))
+            continue
+        # 构图偏置：图槽里**有**东西（上面已过 `SLOT_INK`），但压在下面，顶部空出
+        # 一条。判"最佳状态"与 `canvas_thin` 同理——取该段**最小**空带（入场补间
+        # 会让靠前的采样点整槽都还没显形，那不是构图问题）。
+        gaps = [g for g in st["gap"] if g is not None]
+        if gaps and box:
+            best = min(gaps)
+            _bh = box[3]
+            if _bh > 0 and best / _bh > SLOT_TOP_GAP:
+                issues.append(_issue(
+                    "canvas_top_gap", sid,
+                    f"图槽顶部有 {best}px（占图槽高 {best / _bh * 100:.0f}%）是空的"
+                    f"（下限 {SLOT_TOP_GAP * 100:.0f}%，{len(gaps)} 个采样点里"
+                    f"最少的也有这么多）——图槽里并不是没东西，但主体被压在下半截，"
+                    f"上面空出一条与标题区连成一片。示意图的纵向构图应当撑满图槽，"
+                    f"顶部留白是底部留白的收尾位置，不是起头位置。",
+                    top_gap_px=int(best), top_gap_ratio=round(best / _bh, 4)))
 
     # 2) 死帧连片 / 3) 换屏
     changes = []
@@ -643,6 +726,8 @@ def analyze(frames, segments, aspect="portrait"):
                        "cover_max": round(max(st["cover"]), 5),
                        "ink_min": (round(min([k for k in st["ink"] if k is not None]), 4)
                                    if any(k is not None for k in st["ink"]) else None),
+                       "top_gap_min": (min([g for g in st["gap"] if g is not None])
+                                       if any(g is not None for g in st["gap"]) else None),
                        "times": st["times"]}
                  for sid, st in per_seg.items()},
         "changes": changes,

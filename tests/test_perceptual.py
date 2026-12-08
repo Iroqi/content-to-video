@@ -722,6 +722,158 @@ class RealBackgroundIsNotContent(unittest.TestCase):
                                 f"判词随色相变，说明量的是辉光不是内容")
 
 
+class TopGapIsNotTheSameAsThin(unittest.TestCase):
+    """`canvas_top_gap` 量**分布**，`canvas_thin` 量**总量**——两者必须各判各的。
+
+    ## 为什么这一组必须存在
+
+    上一组钉住的是"图槽里有没有东西"。但实测同一批真实帧里还有一类画面是
+    **总量够、分布不对**：图槽 735px 高，底部 543px 塞满三棱镜与七色光带
+    （细节占 17.29%，远超 `SLOT_INK=2.5%`），顶部 176px 一片空白。总量判据
+    判"有内容"——完全正确，也完全没用：观众看到的是"图挤在下半截，上面空出
+    一条"，而空条紧挨着标题区，两块空白连成一片。
+
+    判据必须**只数顶部**。底部留白是示意图的常规收尾（图注、坐标轴、落款都在
+    下面），实测同批帧底部空带最大 96px = 13%，从未接近 20% 这条线——判底部
+    等于加一条永不触发的判据，而一条永不触发的判据会让读者以为那里有把尺子。
+
+    合成帧用**纯色底**（这一组测的是纵向分布，不是背景抗性；背景抗性由上面
+    `RealBackgroundIsNotContent` 那组负责）。几何按半尺寸换算：真实图槽
+    980×735，判据只看比例。
+    """
+
+    W, H = 540, 720
+    SLOT = (25, 144, 490, 368)          # 半尺寸：真实是 (50, 288, 980, 735)
+
+    def _frame(self, path, *, slot_painter=None):
+        img = Image.new("RGB", (self.W, self.H), BG)
+        d = ImageDraw.Draw(img)
+        d.text((25, 30), "标题一行", fill=FG)
+        if slot_painter:
+            slot_painter(img, d)
+        for i in range(2):
+            d.text((25, self.H - 60 + i * 13), "字幕一句在这里。", fill=(150, 175, 200))
+        img.save(path)
+        return path
+
+    def _analyze(self, frames, segs):
+        old = P.slot_rect
+        P.slot_rect = lambda aspect: (self.SLOT, (self.W, self.H))
+        try:
+            return P.analyze(frames, segs)
+        finally:
+            P.slot_rect = old
+
+    @staticmethod
+    def _segs():
+        return [{"id": "seg1", "layout": None, "sentences": [
+            {"start_time": 0.0, "duration": 2.0},
+            {"start_time": 2.4, "duration": 3.0},
+            {"start_time": 5.8, "duration": 2.0}]}]
+
+    # 主体压在下半截：顶部留 26% 空带（半尺寸 368px → 约 96px）
+    def _bottom_heavy(self, img, d):
+        x, y, w, h = self.SLOT
+        top = y + int(h * 0.26)
+        d.rectangle((x + 15, top, x + w - 15, y + h - 15), outline=FG, width=2)
+        for i in range(6):
+            yy = top + 10 + i * 40
+            d.line((x + 25, yy, x + w - 25, yy), fill=(77, 208, 225), width=3)
+            d.text((x + 30, yy + 4), f"{i}.0", fill=FG)
+
+    # 主体撑满：顶部只留 9% 空带（实测柱状图那一档）
+    def _full_height(self, img, d):
+        x, y, w, h = self.SLOT
+        top = y + int(h * 0.09)
+        d.rectangle((x + 15, top, x + w - 15, y + h - 15), outline=FG, width=2)
+        for i in range(8):
+            yy = top + 8 + i * 38
+            d.line((x + 25, yy, x + w - 25, yy), fill=(77, 208, 225), width=3)
+            d.text((x + 30, yy + 4), f"{i}.0", fill=FG)
+
+    # 主体压在**顶**部：底部留 26% 空带——不该报（判据只数顶部）
+    def _top_heavy(self, img, d):
+        x, y, w, h = self.SLOT
+        bot = y + h - int(h * 0.26)
+        d.rectangle((x + 15, y + 15, x + w - 15, bot), outline=FG, width=2)
+        for i in range(6):
+            yy = y + 25 + i * 40
+            d.line((x + 25, yy, x + w - 25, yy), fill=(77, 208, 225), width=3)
+            d.text((x + 30, yy + 4), f"{i}.0", fill=FG)
+
+    def test_bottom_heavy_composition_is_flagged(self):
+        """图槽里有东西但全压在下半截 ⇒ 必须报 canvas_top_gap，且不许报 canvas_thin。
+
+        两条同时钉住：判词类型对（是"偏置"不是"稀薄"），且总量判据确实没被
+        触发——否则这条判据就是 `canvas_thin` 的重复，两条判据说同一件事。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"),
+                                                   slot_painter=self._bottom_heavy)}
+                      for i, t in enumerate([0.6, 3.0, 5.0, 7.0])]
+            r = self._analyze(frames, self._segs())
+        kinds = {i["kind"] for i in r["issues"]}
+        self.assertIn("canvas_top_gap", kinds,
+                      f"主体压在下半截的构图必须报警，实际判词：{r['issues']}")
+        self.assertNotIn("canvas_thin", kinds,
+                         f"图槽里有东西（总量够）不该报稀薄——两条判据各判各的，"
+                         f"实际判词：{r['issues']}")
+
+    def test_full_height_composition_passes(self):
+        """反向：主体撑满图槽 ⇒ 不许报（最容易被误伤的一条）。
+
+        实测真实柱状图那一帧顶部空带 80px = 11%，低于 20% 下限。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"),
+                                                   slot_painter=self._full_height)}
+                      for i, t in enumerate([0.6, 3.0, 5.0, 7.0])]
+            r = self._analyze(frames, self._segs())
+        self.assertNotIn("canvas_top_gap", {i["kind"] for i in r["issues"]},
+                         f"撑满图槽的合格构图被误报了：{r['issues']}")
+
+    def test_bottom_whitespace_is_not_flagged(self):
+        """底部留白不判：主体压在顶部、下面空 26% ⇒ 不许报 canvas_top_gap。
+
+        这条钉住"只数顶部"。底部留白是示意图的常规收尾（图注、坐标轴都在下面），
+        实测同批真实帧底部空带最大 13%，从未接近 20%——判底部等于加一条永不
+        触发的判据，而永不触发的判据会让读者以为那里有把尺子。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"),
+                                                   slot_painter=self._top_heavy)}
+                      for i, t in enumerate([0.6, 3.0, 5.0, 7.0])]
+            r = self._analyze(frames, self._segs())
+        self.assertNotIn("canvas_top_gap", {i["kind"] for i in r["issues"]},
+                         f"底部留白被当成了构图偏置：{r['issues']}")
+
+    def test_empty_slot_reports_thin_not_top_gap(self):
+        """空图槽只报 canvas_thin，不叠加 canvas_top_gap。
+
+        空槽的顶部空带是 100%，两个判据都会触发——但那是同一个画面说两遍：
+        "图槽里没东西"已经完整描述了它，再加一条"顶部空着"只会让读者以为
+        存在两种不同的坏法。判据之间不能对同一画面重复报警。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"))}
+                      for i, t in enumerate([0.6, 3.0, 5.0, 7.0])]
+            r = self._analyze(frames, self._segs())
+        kinds = {i["kind"] for i in r["issues"]}
+        self.assertIn("canvas_thin", kinds, r["issues"])
+        self.assertNotIn("canvas_top_gap", kinds,
+                         f"空图槽同时报了稀薄与偏置——同一个画面说两遍：{r['issues']}")
+
+    def test_top_gap_reads_zero_on_a_tiny_box(self):
+        """框小到量不了 ⇒ 返回 None，不拿 0 冒充"空带为零"。
+
+        `_ink_in_box` 的约定：量不了就返回 None，让调用方按"本轮不判"处理。
+        拿 0 冒充会让"量不了"与"量出来是零"混成一件事——排查时看到的是"没报"，
+        而不是"报不了"。
+        """
+        img = Image.new("RGB", (self.W, self.H), BG)
+        self.assertIsNone(P._top_gap_in_box(img, (0, 0, 4, 4)))
+
+
 class MultiSentenceSegmentSpansItsWholeDuration(unittest.TestCase):
     """段的区间必须覆盖整段，不能只到第二句开头。
 

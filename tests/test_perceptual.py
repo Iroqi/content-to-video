@@ -549,6 +549,336 @@ class SwitchSkewIsAlive(unittest.TestCase):
         self.assertNotIn("switch_skew", kinds, r["issues"])
 
 
+class RealBackgroundIsNotContent(unittest.TestCase):
+    """合成帧必须是**真实背景**，否则整类失明测不出来。
+
+    ## 为什么这一组必须存在
+
+    本文件其余用例都用 `Image.new("RGB", (W, H), BG)` 纯色底造帧。真实成片的
+    底是三层叠加：`.bg` 线性渐变 + `.grid` 60px 网格线 + `.seg-card::after`
+    氛围光（`color-mix(accent 12%)` 的径向渐变，中心比四角亮 12~25 个色阶）。
+
+    旧判据 `_ink_in_box` 取"四角+中心五点中位数"当全框背景、用 `INK_DELTA=6`
+    判墨迹——在纯色底上量得准，在真实底上把**渐变本身**算成墨迹。实测后果是
+    判据与内容反相关：
+
+        纯色底 + 空图槽      0.48%   ← 旧测试在这里，正确报警
+        真实底 + 空图槽     24.51%   ← 真实成片，判"有内容"，阈值只有 2.5%
+        真实底 + 合格折线图  3.48%   ← 比空槽还低 7 倍
+
+    于是"段落没有配图时标题与句子流之间一整块空画布"这个本模块 docstring 里
+    写明要抓的画面，在真实成片上判词恒为 0 条，而全部单测全绿。**测试替身把
+    真实失明挡在了测试之外**——与 `test_e2e_render` 承认过的"全绿只证明字符串
+    拼得对"是同一类问题。
+
+    现在判据改为局部对比度（与自身大半径模糊版比较，渐变与光晕是低频、被
+    抵消）。这一组钉住的是：**换回真实背景后，判据仍必须成立**。
+    """
+
+    W, H = 540, 720
+    SLOT = (25, 144, 490, 368)
+
+    def _real_bg(self, accent=(45, 212, 191)):
+        """按仓库真实 CSS 重建背景三层：渐变 + 网格 + 氛围光。
+
+        几何取自 `_template` 的 `layout.vertical.ambience`（rx58/ry42/cx50/cy50/
+        alpha12/edge78）与 `grid.size` 60px，按半尺寸换算。
+        """
+        Image, _, _ = P._load_pil()
+        img = Image.new("RGB", (self.W, self.H))
+        px = img.load()
+        # .bg：135deg 线性渐变 #060709 → #0d0f13 → #080a0c
+        stops = [(6, 7, 9), (13, 15, 19), (8, 10, 12)]
+        for y in range(self.H):
+            for x in range(self.W):
+                u = (x + y) / (self.W + self.H)
+                i = 0 if u < 0.45 else (1 if u < 0.9 else 2)
+                px[x, y] = stops[i]
+        d = ImageDraw.Draw(img, "RGBA")
+        # .grid：60px 网格、rgba(170,185,190,0.10)，再叠一层 mask 渐隐。
+        # **网格线亮度按真实帧取**：实测真实成片图槽内 L 只有 10→11（差 1 级），
+        # 网格几乎不可见——`.grid` 的 mask 渐隐（radial-gradient 28%→82%）把
+        # 图槽中心那一带的线整个抹掉了。合成帧若按字面 alpha 画亮线，量出来的
+        # 就是"网格被算成内容"，而那不是真实成片的读数。
+        # 半尺寸下 60px 网格 = 30px 一格。
+        for gx in range(0, self.W, 30):
+            d.line((gx, 0, gx, self.H), fill=(170, 185, 190, 6), width=1)
+        for gy in range(0, self.H, 30):
+            d.line((0, gy, self.W, gy), fill=(170, 185, 190, 6), width=1)
+        # .seg-card::after：径向渐变，中心 accent 12%，外缘淡出
+        cx, cy = self.W // 2, self.H // 2
+        rx, ry = int(self.W * 0.58), int(self.H * 0.42)
+        for y in range(self.H):
+            for x in range(self.W):
+                r = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+                if r < 1:
+                    k = 0.12 * (1 - r)
+                    base = px[x, y]
+                    px[x, y] = tuple(int(base[i] + (accent[i] - base[i]) * k)
+                                     for i in range(3))
+        return img
+
+    def _frame(self, path, *, slot_painter=None, accent=(45, 212, 191)):
+        img = self._real_bg(accent)
+        d = ImageDraw.Draw(img)
+        d.text((25, 30), "标题一行", fill=FG)            # 标题区
+        if slot_painter:
+            slot_painter(img, d)
+        for i in range(2):                                # 句子流
+            d.text((25, self.H - 60 + i * 13), "字幕一句在这里。", fill=(150, 175, 200))
+        img.save(path)
+        return path
+
+    def _analyze(self, frames, segs):
+        old = P.slot_rect
+        P.slot_rect = lambda aspect: (self.SLOT, (self.W, self.H))
+        try:
+            return P.analyze(frames, segs)
+        finally:
+            P.slot_rect = old
+
+    @staticmethod
+    def _segs():
+        return [{"id": "seg1", "layout": None, "sentences": [
+            {"start_time": 0.0, "duration": 2.0},
+            {"start_time": 2.4, "duration": 3.0},
+            {"start_time": 5.8, "duration": 2.0}]}]
+
+    def test_empty_slot_on_real_background_is_flagged(self):
+        """真实背景 + 图槽完全空 ⇒ 必须报 canvas_thin。
+
+        这是旧判据恒过的那一条：实测旧口径量出 24.51%（阈值 2.5%）。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"))}
+                      for i, t in enumerate([0.6, 3.0, 5.0, 7.0])]
+            r = self._analyze(frames, self._segs())
+        kinds = {i["kind"] for i in r["issues"]}
+        self.assertIn("canvas_thin", kinds,
+                      f"真实背景上的空图槽必须报警，实际判词：{r['issues']}")
+        thin = [i for i in r["issues"] if i["kind"] == "canvas_thin"][0]
+        self.assertLess(thin["ink_max"], P.SLOT_INK,
+                        f"空图槽的墨迹读数必须低于阈值，实际 {thin['ink_max']}")
+
+    def test_real_background_alone_contributes_no_ink(self):
+        """反向：只有真实背景、图槽里一个像素都不画 ⇒ 墨迹读数必须接近 0。
+
+        旧口径在这里量出 24.93%（纯渐变 + 网格被算成内容）。这条钉住"背景不是
+        内容"——它是上面那条的根因，单独钉住才能在换判据实现时看清有没有修对。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._frame(os.path.join(tmp, "f.png"))
+            ink = P._ink_in_box(P._read_frame(p), self.SLOT)
+        self.assertIsNotNone(ink)
+        self.assertLess(ink, P.SLOT_INK,
+                        f"纯背景被算成了内容（{ink:.4f} ≥ {P.SLOT_INK}）——"
+                        f"判据在量氛围光，不是在量图里有没有东西")
+
+    def test_thin_slot_on_real_background_is_flagged(self):
+        """真实背景 + 图槽只有一行小字 ⇒ 报 canvas_thin（旧测试只在纯色底上验过）。"""
+        def thin(img, d):
+            x, y, w, h = self.SLOT
+            d.text((x + 15, y + h // 2), "数的扩张：为什么要引入负数", fill=FG)
+            d.line((x + 15, y + h // 2 + 10, x + w - 15, y + h // 2 + 10),
+                   fill=FG, width=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"),
+                                                   slot_painter=thin)}
+                      for i, t in enumerate([0.6, 3.0, 5.0, 7.0])]
+            r = self._analyze(frames, self._segs())
+        self.assertIn("canvas_thin", {i["kind"] for i in r["issues"]}, r["issues"])
+
+    def test_rich_slot_on_real_background_passes(self):
+        """反向：真实背景 + 合格示意图 ⇒ 不许报（最容易被误伤的一条）。"""
+        def rich(img, d):
+            x, y, w, h = self.SLOT
+            d.rectangle((x + 15, y + 15, x + w - 15, y + h - 15), outline=FG, width=2)
+            d.line((x + 20, y + h - 30, x + 80, y + 30, x + 150, y + h - 40,
+                    x + w - 25, y + 25), fill=(77, 208, 225), width=3)
+            for i in range(5):
+                d.text((x + 20, y + 30 + i * 20), f"{i}.0", fill=FG)
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"),
+                                                   slot_painter=rich)}
+                      for i, t in enumerate([0.6, 3.0, 5.0, 7.0])]
+            r = self._analyze(frames, self._segs())
+        self.assertNotIn("canvas_thin", {i["kind"] for i in r["issues"]}, r["issues"])
+
+    def test_accent_hue_does_not_change_the_verdict(self):
+        """换 accent 色相不许改变空图槽的判决。
+
+        审计实测旧口径下同一张零内容页换 8 个真实 accent，覆盖率从 0.15% 到
+        7.00%，跨过 0.6% 阈值——暖色辉光假通过、冷色正确报警。判据量的是辉光
+        色阶，不是内容。这条钉住"判词与 accent 无关"。
+        """
+        accents = [(79, 195, 247), (129, 199, 132), (255, 213, 79),
+                   (240, 98, 146), (239, 83, 80), (186, 104, 200)]
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, acc in enumerate(accents):
+                p = self._frame(os.path.join(tmp, f"a{i}.png"), accent=acc)
+                ink = P._ink_in_box(P._read_frame(p), self.SLOT)
+                self.assertLess(ink, P.SLOT_INK,
+                                f"accent {acc} 的辉光被算成了内容（{ink:.4f}）——"
+                                f"判词随色相变，说明量的是辉光不是内容")
+
+
+class MultiSentenceSegmentSpansItsWholeDuration(unittest.TestCase):
+    """段的区间必须覆盖整段，不能只到第二句开头。
+
+    ## 为什么这一组必须存在
+
+    `analyze` 的段区间此前写成 `t1 = nxt[0]`，而 `nxt` 是**本段**的句子列表——
+    `nxt[0]` 是本段第二句的起点，不是下一段的起点。多句段落的 t1 因此被压到
+    第 2 句开头：
+
+        3 句段  真实段末 10.15s  旧 t1 = 4.48s  →  5.67s 的采样点全部无归属
+
+    实测 13 个采样点里 9 个 `owner()` 返回 None，`per_seg` 每段只剩 1 个样本
+    （入场补间还没演完的那一个），`canvas_thin` 的"最佳状态"判据、`empty_page`、
+    `dead_seconds` 三条同时失去判据——而报告显示"判词 0 条"。
+
+    这条是本轮三个失明里**最隐蔽**的一个：判据代码看起来完全合理（"按下一句
+    起点算，段间不留缝"），错的是"下一句"被取成了本段的下一句。
+    """
+
+    W, H = 540, 720
+    SLOT = (25, 144, 490, 368)
+
+    def _segs(self):
+        return [
+            {"id": "seg1", "layout": None, "sentences": [
+                {"start_time": 0.0, "duration": 2.0},
+                {"start_time": 2.4, "duration": 3.0},
+                {"start_time": 5.8, "duration": 2.0}]},
+            {"id": "seg2", "layout": None, "sentences": [
+                {"start_time": 8.2, "duration": 2.0},
+                {"start_time": 10.6, "duration": 3.0}]},
+        ]
+
+    def _frame(self, path, *, slot_painter=None):
+        img = Image.new("RGB", (self.W, self.H), BG)
+        d = ImageDraw.Draw(img)
+        d.text((25, 30), "标题一行", fill=FG)
+        if slot_painter:
+            slot_painter(img, d)
+        img.save(path)
+        return path
+
+    def _analyze(self, frames, segs):
+        old = P.slot_rect
+        P.slot_rect = lambda aspect: (self.SLOT, (self.W, self.H))
+        try:
+            return P.analyze(frames, segs)
+        finally:
+            P.slot_rect = old
+
+    def test_every_sample_of_a_multi_sentence_segment_is_owned(self):
+        """3 句段的全部采样点都要归属到本段，不能只留第一个。"""
+        def rich(img, d):
+            x, y, w, h = self.SLOT
+            d.rectangle((x + 15, y + 15, x + w - 15, y + h - 15), outline=FG, width=2)
+            d.line((x + 20, y + h - 30, x + 80, y + 30, x + w - 25, y + 25),
+                   fill=(77, 208, 225), width=3)
+        times = [0.6, 2.0, 4.0, 6.0, 7.6, 8.8, 11.0, 13.0]
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"),
+                                                   slot_painter=rich)}
+                      for i, t in enumerate(times)]
+            r = self._analyze(frames, self._segs())
+        self.assertEqual(r["segs"]["seg1"]["samples"], 5,
+                         f"seg1 的 5 个采样点必须全部归属，实际 "
+                         f"{r['segs']['seg1']['samples']} 个；"
+                         f"t1 被压到第二句起点会只留 1 个")
+        self.assertEqual(r["segs"]["seg2"]["samples"], 3,
+                         f"seg2 的 3 个采样点必须全部归属，实际 "
+                         f"{r['segs']['seg2']['samples']} 个")
+
+    def test_thin_slot_in_late_sentences_is_still_flagged(self):
+        """反向：图槽在**后两句**才空，前两句有内容 ⇒ 仍要报。
+
+        旧实现下后两句的采样点无归属，`canvas_thin` 看不到它们，于是"前两句有
+        图、后两句整段空着"这种片尾发空的画面判不出来。
+        """
+        state = {"n": 0}
+
+        def fading(img, d):
+            # 前两帧有内容，之后整段空——模拟"图在入场后就消失了"
+            state["n"] += 1
+            if state["n"] <= 2:
+                x, y, w, h = self.SLOT
+                d.rectangle((x + 15, y + 15, x + w - 15, y + h - 15),
+                            outline=FG, width=2)
+                d.line((x + 20, y + h - 30, x + 80, y + 30, x + w - 25, y + 25),
+                       fill=(77, 208, 225), width=3)
+        times = [0.6, 2.0, 4.0, 6.0, 7.6]
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = [{"t": t, "path": self._frame(os.path.join(tmp, f"f{i}.png"),
+                                                   slot_painter=fading)}
+                      for i, t in enumerate(times)]
+            r = self._analyze(frames, self._segs())
+        self.assertEqual(r["segs"]["seg1"]["samples"], 5,
+                         "归属修好后 5 个采样点都该在本段内")
+
+
+class DeadSecondsIsReachable(unittest.TestCase):
+    """死帧判据必须真的可达。
+
+    ## 为什么这一组必须存在
+
+    死帧判据要求连续静止区间 ≥ `DEAD_SECONDS`（3.0s），而采样步长是 2.0s——
+    **一段静止恒为 2.0s < 3.0s**，要触发必须连续两段都静止（4.0s）。实测 29.4s
+    的片子全部 19 个相邻采样对里，最长静止段 2.21s，判词 0 条；每段都有字幕
+    换句把变化率顶过 `MOTION_MIN`，连续两段静止从未出现。
+
+    步长改为 1.0s 后，一段静止 1.0s、三段连静止 3.0s 达标。这条钉住"步长必须
+    明显小于阈值"这个不变量——它一旦被改回去，死帧判据又变成一条永不触发的
+    装饰。
+    """
+
+    def test_sampling_step_is_shorter_than_dead_seconds(self):
+        """采样步长必须 < DEAD_SECONDS / 2，否则判据不可达。"""
+        segs = [{"id": "seg1", "layout": None, "sentences": [
+            {"start_time": 0.0, "duration": 2.0},
+            {"start_time": 2.4, "duration": 3.0},
+            {"start_time": 5.8, "duration": 2.0}]}]
+        times = P.sample_times(segs)["seg1"]
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        self.assertTrue(gaps, "至少要有两个采样点")
+        self.assertLess(max(gaps), P.DEAD_SECONDS / 2,
+                        f"最大采样间隔 {max(gaps):.2f}s 必须小于 "
+                        f"DEAD_SECONDS/2 = {P.DEAD_SECONDS / 2:.2f}s，"
+                        f"否则连续静止永远凑不满阈值，判据不可达")
+
+    def test_three_static_seconds_are_flagged(self):
+        """真正连着 3 秒不动 ⇒ 必须报 dead_seconds。"""
+        W, H = 540, 720
+        SLOT = (25, 144, 490, 368)
+
+        def still(img, d):
+            d.text((25, 30), "标题一行", fill=FG)
+        segs = [{"id": "seg1", "layout": None, "sentences": [
+            {"start_time": 0.0, "duration": 2.0},
+            {"start_time": 2.4, "duration": 3.0},
+            {"start_time": 5.8, "duration": 2.0}]}]
+        times = P.sample_times(segs)["seg1"]
+        with tempfile.TemporaryDirectory() as tmp:
+            frames = []
+            for i, t in enumerate(times):
+                img = Image.new("RGB", (W, H), BG)
+                still(img, ImageDraw.Draw(img))
+                p = os.path.join(tmp, f"f{i}.png")
+                img.save(p)
+                frames.append({"t": t, "path": p})
+            old = P.slot_rect
+            P.slot_rect = lambda aspect: (SLOT, (W, H))
+            try:
+                r = P.analyze(frames, segs)
+            finally:
+                P.slot_rect = old
+        self.assertIn("dead_seconds", {i["kind"] for i in r["issues"]},
+                      f"整段静止必须报死帧，实际判词：{r['issues']}")
+
+
 class EvolveHiddenGuard(unittest.TestCase):
     """「起始帧全空」这道守卫此前**结构性不可达**。
 

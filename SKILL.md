@@ -46,7 +46,8 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 | 第 4 步预览、渲染、调性能参数；官方门禁 | `references/rendering.md` | 从不（第 4 步就要用） |
 | 第 4 步版式、动画落地、字幕怎么跟着念 | `references/look.md` | 全走默认版式时 |
 | 画面空 / 不动 / 换了页没东西 / 不知道该改哪 | `references/troubleshooting.md` | 没出问题就不用 |
-| 能不能交付（四道验收）、"这一页在屏幕上到底有没有东西" | `look.md`「交付前四道」 | 交付前必过（第 4 道要人看 contact sheet） |
+| 能不能交付（四道验收） | `look.md`「交付前四道」 | 交付前必过（第 4 道要人看 contact sheet） |
+| "这一页在屏幕上到底有没有东西"、四条判据各量什么、为什么走局部对比度 | `references/perceptual.md` | 不看判据口径时 |
 
 ## 核心规则
 

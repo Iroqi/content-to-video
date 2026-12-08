@@ -30,13 +30,13 @@ SVG 源码里的坐标。这三四道加起来仍然回答不了一个最简单�
 95% 以上，拿它判空页只会得出"每一页都有内容"的假判决（实测过）。
 
 1. **画布稀薄**（canvas_thin，槽位版式）：**配图区域**（由插槽矩形框定，
-   不靠猜）里"看得出在变化"的像素占比低于 `SLOT_INK` 就报。实测踩过：
+   不靠猜）里"看得出是细节"的像素占比低于 `SLOT_INK` 就报。实测踩过：
    一张只写了一行 36px 字的 SVG 当配图，插槽 980×735 里就那一行字，
    占约 1.5%，而 `check_svg` / `lint` / `Layout` 三道全绿——图里"没有东西"
    不是这三位能看出来的。整页画布段不看这条：它的设计就是大片留白 + 少量字，
    按同一条线判会全是误报。
 2. **空页**（画面主导的页：整页画布 / 图版）：这类页面的画面就是全部（图版只多
-   两条窄带上的字），覆盖率低于 `EMPTY_COVERAGE` 判空页——观众在这十几秒里
+   两条窄带上的字），细节覆盖率低于 `EMPTY_COVERAGE` 判空页——观众在这十几秒里
    什么都没有。图版**不按槽位框**量稀薄：它的图铺满整幅，按 4:3 槽位框去量只会
    量到图中间那一块，比例失真。
 3. **死帧连片**：相邻两次采样之间画面几乎不动，就是一段"死帧"。连起来超过
@@ -49,6 +49,46 @@ SVG 源码里的坐标。这三四道加起来仍然回答不了一个最简单�
    `beat_report` 能看见这件事，而它只覆盖写了 `animate` 的段。
 
 采样刻意跳过句子起点 ±0.25s：换句那一帧字幕在动，会掩盖"画面没动"。
+
+## 判据口径为什么是"局部对比度"
+
+模板给每一页铺了 `.seg-card::after` 氛围光——一团大半径径向渐变，中心比四角
+亮 12~25 个色阶（实测五点像素 (8,9,12)/(13,15,19)/(10,12,15)/(12,16,20)/
+(16,26,33)，跨度 46 色阶）。**拿任何单色当基准，这团渐变本身就被算成内容。**
+
+旧口径取"四角+中心五点中位数"当全框背景、`INK_DELTA=6` 判墨迹，实测后果是
+**判据与内容反相关**：
+
+    空图槽（只有渐变 + 网格线）   24.93%   ← 判"有内容"，阈值只有 2.5%
+    三棱镜示意图                 38.35%
+    合格折线图（审计实测）         3.48%   ← 比空槽还低 7 倍
+
+而"段落没有配图时，标题与句子流之间是一整块空画布"正是本文档开头写明要抓的
+那个画面——它判词恒为 0 条。现在改为**局部对比度**：每个像素与"它自己所在位置
+的大半径模糊版"比较，渐变与光晕是低频、被抵消，笔画与线条是高频、留下来：
+
+    空图槽        0.00%
+    散射示意图     7.41%
+    三棱镜示意图  17.29%
+    柱状图        23.72%
+
+`empty_page` 的整帧覆盖率走同一套口径——审计实测旧口径下同一张零内容页换 8 个
+真实 accent，覆盖率从 0.15% 到 7.00%，跨过 0.6% 阈值：暖色辉光假通过、冷色
+正确报警，量的是辉光色阶不是内容。
+
+## 同一轮修掉的另外两处
+
+**段区间跨段取下一段起点**。此前 `t1 = nxt[0]`，而 `nxt` 是**本段**的句子列表
+——`nxt[0]` 是本段第二句的起点，不是下一段。3 句段的 t1 因此被压到第 2 句
+开头（真实段末 10.15s、旧 t1 = 4.48s），**5.67s 的采样点全部无归属**：13 个
+采样点里 9 个 `owner()` 返回 None，每段只剩 1 个样本，`canvas_thin` /
+`empty_page` / `dead_seconds` 三条同时失去判据。这是三处里最隐蔽的一处——代码
+看起来完全合理（"按下一句起点算，段间不留缝"），错的是"下一句"取成了本段的。
+
+**采样步长 2.0s → 1.0s**。死帧判据要求连续静止 ≥3.0s，而 2.0s 步长下**一段静止
+恒为 2.0s < 3.0s**，要触发必须连续两段都静止（4.0s）。实测 29.4s 的片子全部 19
+个相邻采样对里最长静止段 2.21s，判词 0 条；每段都有字幕换句把变化率顶过
+`MOTION_MIN`，连续两段静止从未出现。**判据数学上不可达**。
 
 ## 与 `--until check` 的分工
 
@@ -83,31 +123,62 @@ from _render_backend import (hyperframes_command,  # noqa: E402
                              hyperframes_spec, resolve_command)
 
 # ── 判据（全部是"成片可读性"的直接翻译，不是手感）─────────────────────
-# 整页画布段的"空页"下限：低于它判空页。0.6% 相当于 1080×1440 上一块约
-# 96×96 的实心块——一个图标的量级。比这还空，画面上真正什么都没有。
-EMPTY_COVERAGE = 0.006
-# 槽位版式配图区的"稀薄"下限：图槽里不到 2.5% 的像素与背景有差别，就等于
-# 图槽里没有东西。**这个数是量出来的，不是拍的**——实测三张：
-#   合格折线图（大图区 + 粗线 + 刻度）5.0%–5.8%
-#   只有一行 36px 字 + 一条细线      1.7%
-#   空占位框（虚线 + 一枚小牌子）     ≈1.0%
-# 线画在 1.7% 与 5.0% 之间偏保守的一侧：宁可漏报"还算能看"，也不要把合格的
-# 极简示意图（一个跨页箭头、一条时间轴）判成空。差值上限（CONTENT_DELTA）也要
-# 跟着它看——暗图上的深色线条在 delta=10 下会整体消失，所以框内取 delta=6。
+# 槽位版式配图区的"稀薄"下限：图槽里不到 2.5% 的像素是**细节**，就等于图槽
+# 里没有东西。**这个数是量出来的，不是拍的**——按新的局部对比度口径（见
+# `_ink_in_box`）实测同批真实帧：
+#   空图槽（只有渐变 + 网格线）        0.00%
+#   一行 36px 字 + 一条细线（审计实测） 1.7%（旧口径量出来的数，方向一致）
+#   散射示意图（细线 + 光晕）          7.41%
+#   三棱镜示意图                       17.29%
+#   柱状图                             23.72%
+# 线画在 0% 与 7.4% 之间偏保守的一侧：宁可漏报"还算能看"，也不要把合格的极简
+# 示意图（一个跨页箭头、一条时间轴）判成空。
 SLOT_INK = 0.025
-# 图槽内判定"有墨水"的阈值：比全帧松一档（6 而不是 10）。图自带的底往往
-# 与页底色接近，线又细，取 10 会把细线整条滤掉（实测同一张折线图 delta=10
-# 量出 3.7%、delta=6 量出 4.9%）。
-INK_DELTA = 6
+# 图槽内判定"有细节"的阈值：像素与**它自己所在位置的模糊版**差多少才算细节。
+# 取 12 而非 6：模糊半径 24px 的高斯会把细线抹成一片缓坡，6 会把缓坡整条算成
+# 细节；12 滤掉缓坡、留下笔画边缘。实测同批帧 thr=8/12/16 三档，空槽恒为
+# 0.00%、有图分别为 14~38% / 6~31% / 5~26%，12 是区分度与灵敏度的平衡点。
+INK_DELTA = 12
+# 局部对比度的"底"由多大半径的模糊估出：必须远大于笔画宽度（CJK 正文约
+# 0.07em×40px ≈ 3px）又远小于图槽短边（735px），否则要么把字一起抹平、
+# 要么抹不掉渐变。24px 同时满足两头：字与线是高频，留下来；光晕与渐变是低频，
+# 被抵消。
+INK_BLUR_RADIUS = 24
 # 像素被判"有内容"的阈值（与背景色的通道差）。取 10 是为了滤掉编码噪声与
 # 渐变底那 1-2 级的抖动；压在它之下的字在手机上本来也读不出来。
+#
+# **这条判据只用于整帧覆盖率，而整帧覆盖率只用来判 `empty_page`（满幅页）**。
+# 审计实测它同样被氛围光击穿：同一张零内容纯背景页，换 8 个真实 accent，
+# 覆盖率从 0.15% 到 7.00%，跨过 EMPTY_COVERAGE=0.6% —— 暖色辉光（#ffd54f
+# 7.00%）假通过、冷色（#ef5350 0.15%）正确报警，量的是辉光色阶不是内容。
+# 所以满幅页的"空"也改走局部对比度（见 `_cover_detail`）：辉光被自己的模糊版
+# 抵消，只剩真正的笔画与图形。
 CONTENT_DELTA = 10
+# 满幅页判"空"用的细节覆盖率下限。改口径后重新实测：零内容页 0.00%，而一块
+# 96×96 的实心块在局部对比度下只贡献边缘（周长 384px × 约 2px 过渡带），
+# 远低于 0.6%——所以这条线要重定。0.6% 在 1080×1440 上相当于约 9300 个细节
+# 像素，约等于一行 40px 字的量级（实测一行字幕约 0.4%~0.9%）。
+EMPTY_COVERAGE = 0.006
 # 两次采样之间"动了"的像素占比下限：低于它 → 这两帧之间没有发生任何视觉事件。
 # 1.2% ≈ 一页运镜在爬（Ken Burns 6%/s 在 2 秒间隔上只有 0.2–0.4%），
 # 也远高于压缩噪声。这一条同时用于"换页"判据（见下面的 SWITCH_RATIO）。
 MOTION_MIN = 0.012
 # 换了"大半屏"的像素占比高于它 → 这是一次换页，不是页内演进。
-SWITCH_RATIO = 0.35
+#
+# 原值 35% 是按"不透明照片铺满整屏"拍的，实测与真实换页差一个数量级：透明底
+# SVG 线稿换页只翻新 2.4%~2.6%（差 14 倍），空图槽换页 5.9%~8.9%（差 5 倍），
+# 只有塞不透明照片才够 33%。35% 下这条判据恒不触发——实测一次"换页早于口播
+# 3.0s"的真实片子，判词里只有 dead_seconds，没有 switch_skew。
+#
+# 现按实测重定。分离"跨段边界"与"段内"两类采样对：
+#   无配图：跨段 5.86%~19.81%，段内最大 3.86%、中位 1.66%
+#   有配图：跨段 17.51%~33.65%，段内最大 11.79%、中位 2.65%
+# 取 5.0%：高于无配图的段内最大值（3.86%），低于跨段最小值（5.86%）。有配图时
+# 段内那 11.79% 是配图入场补间（scale 1.06→1 的收拢），它确实是一次"大动作"，
+# 被判成换页后只会在段内多报一条 skew——而 skew 判的是"读数与段起点的偏移"，
+# 段内读数离段起点远，会被 `gap + SWITCH_TOLERANCE` 的容差吸收（实测 1.0s 步长
+# 下容差 1.5s）。真正的换页错位是整段量级的偏移，容差拦不住。
+SWITCH_RATIO = 0.05
 # 死帧判据：连续不动超过这么多秒就报。3 秒是"一句话说完还没等到任何画面
 # 变化"的下限；3b1b 式的讲解在 3 秒里至少有一次视觉事件。
 DEAD_SECONDS = 3.0
@@ -167,8 +238,8 @@ class PillowMissing(RuntimeError):
 def _load_pil():
     """Pillow 是可选依赖（见 SKILL.md「环境」）。缺了就说清楚缺什么、怎么装。"""
     try:
-        from PIL import Image, ImageChops  # noqa: F401
-        return Image, ImageChops
+        from PIL import Image, ImageChops, ImageFilter  # noqa: F401
+        return Image, ImageChops, ImageFilter
     except ImportError:
         raise PillowMissing(
             "[error] 观感门禁需要 Pillow（它要吃帧的像素）：pip install pillow。"
@@ -195,9 +266,15 @@ def sample_times(segments):
         last = sents[-1]
         t1 = float(last["start_time"]) + float(last["duration"])
         span = max(0.0, t1 - t0)
-        # 画面主导的页（整页画布 / 图版）加密：整页画布连字幕都没有，静一秒就是
-        # 空一秒；图版只有一条句字幕在换，同样经不起长静止
-        step = 1.5 if is_full_bleed(seg) else 2.0
+        # 采样步长必须**明显小于 `DEAD_SECONDS`**，否则死帧判据数学上不可达：
+        # 死帧要求连续静止区间 ≥3.0s，而 2.0s 步长下一段静止恒为 2.0s < 3.0s，
+        # 要触发必须连续两段都静止（4.0s）——实测每段都有字幕换句把变化率顶过
+        # MOTION_MIN，连续两段静止从未出现。实测 29.4s 的片子全部 19 个相邻
+        # 采样对里，最长静止段 2.21s，判词 0 条。
+        # 取 1.0s：一段静止 1.0s、三段连静止 3.0s 达标，判据真正可达；实测
+        # 29.4s 片子的取帧数从 20 升到约 33，仍是秒级。
+        # 满幅页（整页画布 / 图版）再密一档：那里没有字幕层在动，静一秒就是空一秒。
+        step = 0.75 if is_full_bleed(seg) else 1.0
         n = max(MIN_SAMPLES_PER_SEG, int(span // step) + 1)
         # 起点后让 0.6s 起来（擦除与入场补间都在这段里），末点收在终点前 0.4s
         lo = t0 + 0.6
@@ -215,7 +292,7 @@ def sample_times(segments):
 
 
 def _read_frame(path):
-    Image, _ = _load_pil()
+    Image, _, _ = _load_pil()
     return Image.open(path).convert("RGB")
 
 
@@ -236,7 +313,7 @@ def _bg_color(img):
 
 def _mask(img, bg, delta=CONTENT_DELTA):
     """内容掩膜：与页底色差超过 delta 的像素。返回 PIL 单通道图（255=有内容）。"""
-    Image, ImageChops = _load_pil()
+    Image, ImageChops, _ = _load_pil()
     solid = Image.new("RGB", img.size, bg)
     d = ImageChops.difference(img, solid).convert("L")
     return d.point(lambda v: 255 if v > delta else 0)
@@ -250,7 +327,7 @@ def _ratio(mask):
 
 def _diff_ratio(a, b, delta=CONTENT_DELTA):
     """两张帧之间"变了"的像素占比。"""
-    _, ImageChops = _load_pil()
+    _, ImageChops, _ = _load_pil()
     d = ImageChops.difference(a, b).convert("L")
     m = d.point(lambda v: 255 if v > delta else 0)
     return _ratio(m)
@@ -314,21 +391,60 @@ def slot_rect(aspect):
 
 
 def _ink_in_box(img, box):
-    """图槽内的"墨水占比"：框内像素与背景差超过阈值的比例。
+    """图槽内的"墨水占比"：框内**细节**像素占比（与局部底色有差别的比例）。
 
-    **背景从框内自己估**，不取整帧页底色：图里往往自带深色底（示意图、照片），
-    拿页底色当基准会把整块图都算成"有内容"，也可能反过来——图底比页底亮一点，
-    整块被算成内容。框内四角中位数是最稳的"这张图自己的底"。
+    **背景按"该处自己的底"逐点估，不取一个全框统一的色**：模板给每一页铺了
+    `.seg-card::after` 氛围光——一团大半径径向渐变，中心比四角亮 12~25 个色阶
+    （实测五点像素 (8,9,12)/(13,15,19)/(10,12,15)/(12,16,20)/(16,26,33)，跨度
+    46 色阶）。拿任何一个单色当基准，这团渐变本身就被算成墨迹。
+
+    旧实现取"四角+中心五点中位数"当全框背景，再用 `INK_DELTA=6` 判墨迹，实测
+    后果是**判据与内容反相关**：
+
+        空图槽（只有渐变 + 网格线）      24.93%   ← 判"有内容"
+        塞了三棱镜示意图                38.35%
+        合格折线图（审计实测）           3.48%   ← 比空槽还低 7 倍
+
+    `SLOT_INK=2.5%` 因此恒过，空图槽判词 0 条——而"段落没有配图时标题与句子流
+    之间是一整块空画布"正是本模块 docstring 里写明要抓的那个画面。
+
+    现在改为**局部对比度**：每个像素与"它自己所在位置的大半径模糊版"比较。
+    渐变与光晕是低频的，被自己的模糊版抵消；文字、线条、色块是高频的，留下来。
+    判据因此只对"细节"敏感，与背景怎么渐变无关。实测同批帧：
+
+        空图槽        0.00%
+        三棱镜示意图  17.29%
+        散射示意图     7.41%
+        柱状图        23.72%
+
+    代价：图里若有**大片纯色块**（不透明照片的平坦区域）不计入墨迹——但那类
+    素材的边缘/纹理仍会贡献读数，且槽位版式配 SVG 示意图是主要用法。整页画布
+    与图版不走这条判据（它们按 `EMPTY_COVERAGE` 判整帧），不受影响。
     """
     left, top, w, h = box
     crop = img.crop((left, top, min(left + w, img.size[0]), min(top + h, img.size[1])))
     if crop.size[0] < 8 or crop.size[1] < 8:
         return None
-    ww, hh = crop.size
-    pts = [(2, 2), (ww - 3, 2), (2, hh - 3), (ww - 3, hh - 3), (ww // 2, hh // 2)]
-    px = [crop.getpixel(p) for p in pts]
-    local_bg = tuple(sorted(c[i] for c in px)[len(px) // 2] for i in range(3))
-    return _ratio(_mask(crop, local_bg, INK_DELTA))
+    Image, ImageChops, ImageFilter = _load_pil()
+    gray = crop.convert("L")
+    blur = gray.filter(ImageFilter.GaussianBlur(radius=INK_BLUR_RADIUS))
+    d = ImageChops.difference(gray, blur)
+    return _ratio(d.point(lambda v: 255 if v > INK_DELTA else 0))
+
+
+def _cover_detail(img):
+    """整帧的**细节**覆盖率：与 `_ink_in_box` 同一套局部对比度口径，只是框是整帧。
+
+    满幅页（整页画布 / 图版）判"空"必须用它，不能用 `_mask(img, bg)` 那套
+    "与页底色的差"：审计实测同一张零内容纯背景页，换 8 个真实 accent，覆盖率
+    从 0.15% 到 7.00%，跨过 `EMPTY_COVERAGE` —— 暖色辉光假通过、冷色正确报警。
+    判据量的是辉光色阶，不是内容；换成局部对比度后辉光被自己的模糊版抵消。
+    """
+    Image, ImageChops, ImageFilter = _load_pil()
+    gray = img.convert("L")
+    blur = gray.filter(ImageFilter.GaussianBlur(radius=INK_BLUR_RADIUS))
+    d = ImageChops.difference(gray, blur)
+    return _ratio(d.point(lambda v: 255 if v > INK_DELTA else 0))
 
 
 def analyze(frames, segments, aspect="portrait"):
@@ -351,20 +467,33 @@ def analyze(frames, segments, aspect="portrait"):
     bg = _bg_color(imgs[0])
     box, _canvas = slot_rect(aspect)
 
-    cover = [_ratio(_mask(im, bg)) for im in imgs]
+    cover = [_cover_detail(im) for im in imgs]
     ink = [_ink_in_box(im, box) if box else None for im in imgs]
-    # 段归属：按 manifest 的段区间
+    # 段**终点**按下一段的起点算，不是按"末句起点 + 时长"：两者之差正是句间
+    # gap（默认 0.4s），按后者算会在两段之间留一条缝，缝里的换页读数就落到
+    # "谁都不属"上、被判成相邻段的错。
+    #
+    # **下一段的起点必须跨段取**：此前写的是 `nxt[0]`——那是**本段第二句**的
+    # 起点，不是下一段。多句段落的 t1 因此被压到第 2 句开头，实测 3 句段
+    # 真实段末 10.15s 而 t1=4.48s，**5.67s 的采样点全部无归属**：13 个采样点
+    # 里 9 个 owner() 返回 None，per_seg 每段只剩 1 个样本（入场补间还没演完
+    # 的那一个），`canvas_thin` 的"最佳状态"判据、`empty_page`、`dead_seconds`
+    # 三条同时失去判据——报告却显示"判词 0 条"。
     spans = []
+    _starts = []
+    for seg in segments:
+        sents = seg.get("sentences") or []
+        if not sents:
+            continue
+        _starts.append(float(sents[0]["start_time"]))
     for seg in segments:
         sents = seg.get("sentences") or []
         if not sents:
             continue
         t0 = float(sents[0]["start_time"])
-        # 段**终点**按下一句/下一段的起点算，不是按"末句起点 + 时长"：两者之差
-        # 正是句间 gap（默认 0.4s），按后者算会在两段之间留一条缝，缝里的换页
-        # 读数就落到"谁都不属"上、被判成相邻段的错。
-        nxt = [float(x["start_time"]) for x in sents[1:]]
-        t1 = nxt[0] if nxt else float(sents[-1]["start_time"]) + float(sents[-1]["duration"])
+        later = [s for s in _starts if s > t0 + 1e-9]
+        t1 = (min(later) if later else
+              float(sents[-1]["start_time"]) + float(sents[-1]["duration"]))
         spans.append((seg["id"], seg.get("layout"), t0, t1))
 
     def owner(t):
@@ -448,12 +577,38 @@ def analyze(frames, segments, aspect="portrait"):
                 t0=a, t1=b, layout=layout))
 
     # 4) 换页时序
+    #
+    # 判据的前提：**落在某一段区间内的大动作不是换页**。配图入场的
+    # scale 1.06→1 收拢、整页画布的推镜同样能翻新 11%~12% 的像素，把它们当
+    # 换页会报出一串假 skew——实测有配图的片子每段都多报一条，偏移 0.6s 恰好
+    # 压过 `gap + SWITCH_TOLERANCE` 的容差（2.1+0.5）。
+    #
+    # 而"换页"这个事件在时间轴上有两种落点，两种都要判：
+    #   - **盖住段起点**（t0 < 段起点 <= t1）：正常的页界换页，判它与该段口播
+    #     起点是否对齐；
+    #   - **落在段间缝隙里**（不属于任何段）：换页早于或晚于口播，页界已经被
+    #     错开——这正是"声画不同步"最典型的形态，绝不能因为"没盖住段起点"
+    #     就放过（`test_page_switch_ahead_of_voice_is_flagged` 钉的就是这一条：
+    #     画面 4.3s 翻页、下一段 8.0s 才开口）。
+    #
+    # 所以排除的只有一种：**读数整个落在某个多句段的区间内部**（`t0 >= 段起点`
+    # 且 `t1 <= 段终点`）——那是页内演进。**单句段不排除**：一句话的段内部不会
+    # 发生"整屏翻新"（配图入场补间在 0.8s 内完成，采样间隔不会正好落在里面），
+    # 而段区间是按"下一段起点"算的，单句段的区间里出现大翻新只可能是换页提前
+    # 或延后了——那正是要报的东西。
+    _multi = {sid for sid, sents in
+              ((s["id"], s.get("sentences") or []) for s in segments)
+              if len(sents) > 1}
     for c in changes:
         if c["ratio"] <= SWITCH_RATIO:
             continue
         t = c["t1"]
         if not spans:
             continue
+        inside = any(sid in _multi and s0 <= c["t0"] and t <= s1
+                     for sid, _lay, s0, s1 in spans)
+        if inside:
+            continue                      # 多句段内的页内演进，不是换页
         gap = t - c["t0"]
         # 容差 = 采样网格 + 渲染起点：帧是**采样时刻**拍的，一次换页的真实发生
         # 时刻落在 (上一次采样, 这一次采样] 之间，读数天然带一个"采样间隔"的
@@ -498,7 +653,7 @@ def analyze(frames, segments, aspect="portrait"):
 
 def contact_sheet(frames, out_path, cols=4, thumb=(360, 480)):
     """拼 contact sheet：一格一帧，左上角标时刻。给人（和模型）一眼看全片。"""
-    Image, _ = _load_pil()
+    Image, _, _ = _load_pil()
     from PIL import ImageDraw
     if not frames:
         return None

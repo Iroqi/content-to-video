@@ -134,43 +134,9 @@ opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海�
 
 **放行开关不是验收开关**：`--best-effort`（缺帧也出片）、`--draft`（占位 / ease / 缺 src 降级）都是"让链子别停"的逃生口，一次全开、report 记 `draft: true`。`run.py` 默认 `--no-best-effort`（CLI 自带的那面默认开，会出无声成片）。**交付档一定不带旗标跑一遍**；能不能交付看四道结果，不看"跑完没报错"。
 
-## 观感门禁：这一页在屏幕上到底有没有东西
-
-这一段管**画面里有没有东西、有没有替旁白动过、换页对不对得上**。判词指向内容决策而不是参数——`dead_seconds` 连成一片就给该段写 `animate`（`motion.md`「一条判据：写字还是不写」）或拆页；`canvas_thin` 重画（`canvas.md`「整页画布的密度与层次」）或撤配图；`switch_skew` 先查 manifest 有没有被手改。判词只证明**没有明显坏**，好不好看仍只能翻 contact sheet。
-
-### 怎么跑
-
-```bash
-# 编排层（推荐）：渲染完顺带跑，判词进 production_report 的 perceptual 字段
-python scripts/run.py --source S -o OUT --perceptual
-
-# 迭代期：刚出 HTML 就跑，量的是编排本身（没有编码损失）
-python scripts/run.py --source S -o OUT --until html --perceptual
-
-# 单跑：复用已有帧（CI 缓存），或当场取帧
-python scripts/perceptual.py -m OUT/timing_manifest.json --frames hf-project/perceptual/frames
-python scripts/perceptual.py -m OUT/timing_manifest.json --project hf-project --aspect portrait
-```
-
-需要 Node + Chrome（取帧）+ Pillow（读像素）。产物两份，在 `<project>/perceptual/`：
-
-- `contact-sheet.jpg` —— 每段若干帧拼一张，**这张要人看**；
-- `perceptual_report.json` —— 每段的采样数、覆盖率区间、图槽墨水占比，加逐条判词。
-
-**只报不拦**：默认退出 0，`--strict` 才以退出码 5 结束（CI 交付档）。现行四条判据全是 error 档，所以 `--strict` 下"有判词"即"非零退出"；severity 只认 error。加 warn 档必须连同**实现**一起加——登记一个没人发射的 kind，读者会以为那里有判据。
-
-取帧层面的失败（没取到帧、snapshot 非 0、缺 Pillow）一律走 `{"error": ...}` 与退出码 6，**不会**把已渲完的成片判成失败；取回帧数少于采样点时另打 warn——判词变少不等于通过。
-
-### 四条判据
-
-阈值都在 `scripts/perceptual.py` 顶部：
-
-| 判词 | 量什么 | 阈值 | 典型成因 |
-| --- | --- | --- | --- |
-| `canvas_thin` | 槽位版式**图槽**内"算得上内容"的像素占比（框内取色差 6），取这一段的**最高值** | < 2.5% | 配图只有一行字 + 一条细线（实测 1.7%）；合格折线图 5.0%–5.8%。`check_svg`/`Layout` 都判不出"图里没有东西" |
-| `empty_page` | 整页画布段的整帧覆盖率 | < 0.6% | 画布页没有内容，或占位图留在交付路径上 |
-| `dead_seconds` | 相邻采样之间的变化率，连成区间 | < 1.2% 且 ≥ 3s | 旁白讲了三件事，画面一件都没变（配图只在入场时动，之后是静止的） |
-| `switch_skew` | 换页读数与段落口播起点的偏移，**已扣掉采样间隔** | > 0.5s | manifest 时间轴被手改过；重配音后 `--gap` 与旧时间轴不同步 |
+> **观感门禁（`--perceptual`）的判据、口径、证据与"两条刻意不做"**见
+> [`perceptual.md`](perceptual.md)：四条判据各量什么、为什么必须走局部对比度、
+> 同一轮修掉的三处失明、以及这一页在屏幕上到底有没有东西怎么量。
 
 ### 两条刻意不做的判据
 

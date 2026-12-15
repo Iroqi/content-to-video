@@ -291,7 +291,6 @@ _TEMPLATE_JSON = r'''
         "top": 80,
         "fontSize": 64,
         "maxLines": 2,
-        "glow": 40,
         "kicker": {
           "fontSize": 20,
           "tracking": 0.18,
@@ -355,8 +354,7 @@ _TEMPLATE_JSON = r'''
         "rowPad": 20,
         "verseMaxWidth": 936,
         "maxRows": 7,
-        "nameTrim": 20,
-        "titleGlow": 48
+        "nameTrim": 20
       }
     },
     "landscape": {
@@ -378,7 +376,6 @@ _TEMPLATE_JSON = r'''
         "guardSize1": 54,
         "guardChars2": 22,
         "guardSize2": 48,
-        "glow": 40,
         "kicker": {
           "fontSize": 19,
           "tracking": 0.16,
@@ -446,9 +443,51 @@ _TEMPLATE_JSON = r'''
         "rowPad": 8,
         "verseMaxWidth": 900,
         "maxRows": 7,
-        "nameTrim": 26,
-        "titleGlow": 48
+        "nameTrim": 26
       }
+    }
+  },
+  "glow": {
+    "title": 18,
+    "tagline": 12,
+    "agendaTitle": 30,
+    "image": 64,
+    "imageAccentMix": 34,
+    "accentMix": 34
+  },
+  "frame": {
+    "title": {
+      "barHeight": 4,
+      "barMix": 78,
+      "underlineMix": 46
+    },
+    "image": {
+      "ringMix": 34,
+      "ringInset": 1,
+      "topSheen": 10,
+      "bottomShade": 42,
+      "shadowBlur": 56,
+      "shadowY": 26,
+      "shadowMix": 30
+    },
+    "agenda": {
+      "rowDividerMix": 10,
+      "rowActiveMix": 26,
+      "rowActiveBar": 4,
+      "idxMix": 70,
+      "durMix": 55,
+      "hairlineMix": 24
+    },
+    "grid": {
+      "majorMix": 4,
+      "maskStart": 26,
+      "maskEnd": 80
+    },
+    "verse": {
+      "activeGlowMix": 45
+    },
+    "kicker": {
+      "ruleHeight": 2
     }
   },
   "subtitle": {

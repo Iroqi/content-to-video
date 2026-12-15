@@ -57,7 +57,9 @@ html,body{width:var(--ctv-w);height:var(--ctv-h);overflow:hidden;background:var(
 body{font-family:var(--ctv-font-family)}
 
 .bg{position:absolute;inset:0;background:var(--ctv-bg-gradient)}
-.grid{position:absolute;inset:0;background-image:linear-gradient(var(--ctv-grid-color) 1px,transparent 1px),linear-gradient(90deg,var(--ctv-grid-color) 1px,transparent 1px);background-size:var(--ctv-grid-size) var(--ctv-grid-size);-webkit-mask-image:radial-gradient(120% 95% at 50% 45%,transparent 28%,#000 82%);mask-image:radial-gradient(120% 95% at 50% 45%,transparent 28%,#000 82%)}
+/* 网格：主网格（每格）+ 每 4 格一条的粗一级细线（major）叠出图纸的层次；
+   mask 的两道衰减也走模板（--ctv-fr-grid-mask-*），中心留白、只有页缘显形。 */
+.grid{position:absolute;inset:0;background-image:linear-gradient(var(--ctv-grid-color) 1px,transparent 1px),linear-gradient(90deg,var(--ctv-grid-color) 1px,transparent 1px),linear-gradient(color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-grid-major-mix),transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-grid-major-mix),transparent) 1px,transparent 1px);background-size:var(--ctv-grid-size) var(--ctv-grid-size),var(--ctv-grid-size) var(--ctv-grid-size),calc(var(--ctv-grid-size) * 4) calc(var(--ctv-grid-size) * 4),calc(var(--ctv-grid-size) * 4) calc(var(--ctv-grid-size) * 4);-webkit-mask-image:radial-gradient(120% 95% at 50% 45%,transparent var(--ctv-fr-grid-mask-start),#000 var(--ctv-fr-grid-mask-end));mask-image:radial-gradient(120% 95% at 50% 45%,transparent var(--ctv-fr-grid-mask-start),#000 var(--ctv-fr-grid-mask-end))}
 
 /* 段落氛围光：每段把自己的 accent 稀释成一团大半径径向光垫在内容之下
    （z-index:-1 + isolation 把它压在卡片内容之上、却仍在页面背景/网格之上），
@@ -146,7 +148,7 @@ body{font-family:var(--ctv-font-family)}
 .seg-kicker{display:flex;align-items:center;gap:var(--ctv-kick-gap);font-family:var(--ctv-font-mono);font-size:var(--ctv-kick-font);line-height:1;font-weight:600;letter-spacing:var(--ctv-kick-track);text-transform:uppercase;white-space:nowrap;overflow:hidden;margin-bottom:var(--ctv-kick-mb)}
 /* 引线：一条 accent 短横，从左侧长出来（scaleX 补间，origin 在左端）。
    不用 width 补间——宽度会推着后面的字往右挪，而这一层最不该有布局副作用。 */
-.seg-kicker .kick-rule{flex:none;width:var(--ctv-kick-rule);height:2px;background:var(--seg-accent);transform-origin:left center}
+.seg-kicker .kick-rule{flex:none;width:var(--ctv-kick-rule);height:var(--ctv-fr-kick-rule-h);border-radius:var(--ctv-fr-kick-rule-h);background:var(--seg-accent);transform-origin:left center;box-shadow:0 0 10px color-mix(in srgb,var(--seg-accent) 55%,transparent)}
 [data-aspect="vertical"] .seg-kicker{position:absolute;left:var(--ctv-v-pad-left);top:var(--ctv-kick-top);margin-bottom:0;z-index:2}
 /* 横屏：kicker 是 text-col 里的一个 flex item，所以它和标题之间除了 margin 还
    吃着一份 `--ctv-l-text-gap`（那一份是给"题头组 ↔ 句子流"的纵向留白）。
@@ -154,8 +156,18 @@ body{font-family:var(--ctv-font-family)}
    把 gap 抵掉，只剩 kicker 自己的 marginBottom。写 calc 而不是硬编码 -44px：
    改列间距时这里自动跟，不会静默多出一段空白。 */
 [data-aspect="landscape"] .seg-kicker{margin-bottom:calc(var(--ctv-kick-mb) - var(--ctv-l-text-gap))}
-.seg-title{font-weight:var(--ctv-title-weight);letter-spacing:var(--ctv-title-tracking);color:var(--ctv-text-color);line-height:var(--ctv-title-lh);word-break:break-word}
-.tagline{font-size:var(--ctv-tagline-font);margin-top:var(--ctv-tagline-mt);line-height:var(--ctv-tagline-lh);font-weight:var(--ctv-tagline-weight);font-family:var(--ctv-font-mono);letter-spacing:.05em;padding-left:var(--ctv-tagline-indent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.seg-title{font-weight:var(--ctv-title-weight);letter-spacing:var(--ctv-title-tracking);color:var(--ctv-text-color);line-height:var(--ctv-title-lh);word-break:break-word;text-shadow:0 0 var(--ctv-glow-title) color-mix(in srgb,var(--seg-accent) 40%,transparent)}
+/* 标题下的强调线（编辑式「标题 → 细线 → 副标题/正文」的过渡）：挂在标题自己的
+   揭示裁窗层 `.title-reveal[id^="rev-title-"]` 上——它只在内容段标题出现（agenda
+   用的是 .agenda-head 下的同名层、tagline 是 rev-tag-），选择器按 id 前缀认，不用
+   另加类。线画在裁窗的可视区域内（bottom 贴盒底）：clip-path 补间把可视区裁成
+   标题盒本身，画在盒外的线会被裁掉（实测 bottom:-0.18em 那版整条消失）。
+   color 走 --seg-accent（段自己的强调色），两段渐隐到透明，读作「栏目线」。 */
+.title-reveal[id^="rev-title-"]::after{content:"";position:absolute;left:0;bottom:0.06em;width:min(62%,420px);height:var(--ctv-fr-title-bar-h);border-radius:var(--ctv-fr-title-bar-h);background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) var(--ctv-fr-title-bar-mix),transparent),color-mix(in srgb,var(--seg-accent) var(--ctv-fr-title-underline-mix),transparent) 70%,transparent);pointer-events:none}
+/* agenda 卡（结尾页）的标题也包在 rev-title-* 里，但它不带这条线（agenda 卡用
+   .agenda-head::after 的括线，两套层次并存会读出两条横线）。 */
+.agenda-head .title-reveal[id^="rev-title-"]::after{content:none}
+.tagline{font-size:var(--ctv-tagline-font);margin-top:var(--ctv-tagline-mt);line-height:var(--ctv-tagline-lh);font-weight:var(--ctv-tagline-weight);font-family:var(--ctv-font-mono);letter-spacing:.05em;padding-left:var(--ctv-tagline-indent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;text-shadow:0 0 var(--ctv-glow-tagline) currentColor}
 /* 内容段 tagline 左侧的 accent 刻度条（落在 indent 留白里，不推挤文字）：
    两画幅同款故无属性限定，宽度走 --ctv-tagline-tick。开屏/结尾已是纯文字
    agenda 卡，不再出现 tagline。 */
@@ -207,7 +219,7 @@ body{font-family:var(--ctv-font-family)}
 /* 槽位不铺底色，素材直接落在页面背景上。
    外发光从祖先 seg-card 注入的 --seg-accent 派生（半径走 --ctv-img-glow），
    两画幅同款、三个媒体分支共用一条，渲染器不再把颜色写进 inline style。 */
-.seg-image{position:absolute;overflow:hidden;box-shadow:0 0 var(--ctv-img-glow) color-mix(in srgb,var(--seg-accent) 25%,transparent)}
+.seg-image{position:absolute;overflow:hidden;box-shadow:0 var(--ctv-fr-img-shadow-y) var(--ctv-fr-img-shadow-blur) color-mix(in srgb,var(--seg-accent) var(--ctv-fr-img-shadow-mix),transparent),0 0 var(--ctv-glow-image) color-mix(in srgb,var(--seg-accent) var(--ctv-glow-image-mix),transparent),0 0 var(--ctv-img-glow) color-mix(in srgb,var(--seg-accent) var(--ctv-glow-accent-mix),transparent)}
 /* img 与 video 共用同一套铺满规则：槽位是定盒 + overflow:hidden，缺了这条的话
    <video> 按固有尺寸摆（16:9 素材在 4:3 槽里既不满也不 cover，右边留空、
    下边被裁）。这条是**唯一**来源：inline style 会盖过一切非 important 选择器，
@@ -221,7 +233,7 @@ body{font-family:var(--ctv-font-family)}
 .seg-image.svg-inline>svg{position:relative;z-index:1;width:100%;height:100%;display:block}
 /* 配图槽位统一的 1px accent 内描边（z 高于 img，压在图像之上收边），SVG 配图
    除外（见下面 bare-media）。两画幅同款故无属性限定；agenda 卡没有 .seg-image，不受影响。 */
-.seg-image::after{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--seg-accent) 34%,transparent)}
+.seg-image::after{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;pointer-events:none;box-shadow:inset 0 var(--ctv-fr-img-ring-inset) 0 color-mix(in srgb,var(--seg-accent) var(--ctv-fr-img-ring-mix),transparent),inset 0 calc(var(--ctv-fr-img-ring-inset) * 2) 0 -1px color-mix(in srgb,#fff 6%,transparent);background:linear-gradient(180deg,color-mix(in srgb,#fff var(--ctv-fr-img-top-sheen),transparent) 0%,transparent 18%,transparent 72%,color-mix(in srgb,var(--ctv-bg-color) var(--ctv-fr-img-bottom-shade),transparent) 100%)}
 /* 无框媒体（bare-media = SVG 配图）：撤掉上面那道内描边和外发光。画布透明时
    这两层是唯一还留着"矩形槽位"证据的东西，留着就是给一片空白画框。圆角刻意
    保留：没有底色和描边之后它只裁到图自身的留白，且省掉一条与 [data-aspect]
@@ -336,7 +348,7 @@ body{font-family:var(--ctv-font-family)}
 .verse-line.active{--ctv-line-op:1}
 /* 活动行下划线：走 currentColor（runtime 把 accent 写在行上），从实到虚
    的横向渐变收在 62% 处，像荧光笔轻扫一道，替代单纯换色的弱提示 */
-.verse-line.active::after{content:"";position:absolute;left:0;right:0;bottom:calc(var(--ctv-verse-line) * 0.4);height:var(--ctv-verse-rule);border-radius:calc(var(--ctv-verse-rule)/2);background:linear-gradient(90deg,color-mix(in srgb,currentColor 65%,transparent),transparent 62%)}
+.verse-line.active::after{content:"";position:absolute;left:0;right:0;bottom:calc(var(--ctv-verse-line) * 0.4);height:var(--ctv-verse-rule);border-radius:calc(var(--ctv-verse-rule)/2);background:linear-gradient(90deg,color-mix(in srgb,currentColor 65%,transparent),transparent 62%);box-shadow:0 0 12px color-mix(in srgb,currentColor var(--ctv-fr-verse-glow-mix),transparent)}
 /* 两档兜底都先问生成期注入的 --ctv-focus-*（真源 _template.subtitle.focus），
    最后那个字面量只在"变量全缺"时兜——不再抄第二份模板值。 */
 .verse-line.past{--ctv-line-op:var(--ctv-focus-past)}
@@ -515,7 +527,21 @@ body{font-family:var(--ctv-font-family)}
    宽度走 --ctv-ag-kern-pad（模板 opening.full.kicker 的 tracking−rest 乘
    kickerSize），不在这里按画幅分叉。 */
 .agenda-kicker[data-kern]{padding-right:var(--ctv-ag-kern-pad)}
-.agenda-head .seg-title{margin-top:var(--ctv-ag-title-mt);line-height:var(--ctv-ag-title-lh);text-wrap:balance}
+.agenda-head .seg-title{margin-top:var(--ctv-ag-title-mt);line-height:var(--ctv-ag-title-lh);text-wrap:balance;text-shadow:0 0 var(--ctv-glow-agenda-title) color-mix(in srgb,var(--seg-accent) 40%,transparent)}
+/* 题头底的分隔细线（纸面上「栏目 → 正文」的那道括线）：只有 agenda 卡有。 */
+.agenda-head::after{content:"";display:block;margin-top:calc(var(--ctv-ag-title-mt) * 0.9);height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) var(--ctv-fr-ag-hairline),transparent),transparent)}
+
+/* 首行的「当前行」标记：首行左侧竖条常亮（目录页的接读点）。 */
+.agenda-row:first-child::before{opacity:.85}
+/* cta 尾行：箭头不是序号——不占序号那列宽（52px 等宽列会把一个箭头读成"第 0 行"），
+   整行以 accent 描一条底线收尾（行动号召的落款）。 */
+.agenda-row--tail .ag-idx{min-width:0;width:auto;color:var(--seg-accent);font-weight:400}
+/* 尾行的箭头不是目录序号：把序号左侧那枚目录刻度也撤掉（留着会被读成一条竖条）。 */
+.agenda-row--tail .ag-idx::before{content:none}
+.agenda-row--tail .ag-name{font-weight:600;color:var(--seg-accent-text)}
+.agenda-row--tail::before{display:none}
+.agenda-row--tail{border-top-color:color-mix(in srgb,var(--seg-accent) 22%,transparent);
+  border-bottom-color:color-mix(in srgb,var(--seg-accent) 22%,transparent)}
 /* agenda 正文列表既是生长块也是可牺牲块：行数没吃满 maxRows 预算时，
    flex:1 把列里剩的高度收进来、交给 space-evenly 在行的上下与之间均摊
    （行距和"题头→首行"的间距一起拉开，不再把空白全堆到句子流上方）；
@@ -529,8 +555,10 @@ body{font-family:var(--ctv-font-family)}
    三条横线框成一张表格——agenda 读起来像"填空清单"而不是"目录"。压到 10% 后
    线只在两行之间留一道退到背景里的接缝，行本身浮出来成为阅读单位。仍高于
    完全消失（0% 时行与行之间没有节拍，长列表读成一整块）。 */
-.agenda-row{display:flex;align-items:baseline;gap:var(--ctv-ag-gap);padding:var(--ctv-ag-row-pad) 4px;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 10%,transparent)}
-.agenda-row:last-child{border-bottom:1px solid color-mix(in srgb,var(--ctv-text-color) 10%,transparent)}
+.agenda-row{display:flex;align-items:baseline;gap:var(--ctv-ag-gap);padding:var(--ctv-ag-row-pad) 4px;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-ag-row-div),transparent);position:relative}
+.agenda-row:last-child{border-bottom:1px solid color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-ag-row-div),transparent)}
+/* 行首高亮竖条（编辑式目录的「当前行」记认）：absolutely 定位在行首，不占布局。 */
+.agenda-row::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--ctv-fr-ag-row-bar);border-radius:calc(var(--ctv-fr-ag-row-bar) / 2);background:linear-gradient(180deg,var(--seg-accent),color-mix(in srgb,var(--seg-accent) var(--ctv-fr-ag-row-active),transparent));opacity:.0}
 .agenda-tail .agenda-row:first-child{border-top:0}
 /* 目录刻度：每行序号左侧一枚 accent 短竖，把被 space-evenly 摊到首/中/尾的几行
    在视觉上重读成"一列目录"——每段行名都从同一条看不见的竖轴起排，眼睛落点为
@@ -548,7 +576,7 @@ body{font-family:var(--ctv-font-family)}
    不写 transform，与 GSAP 补间的 .ag-idx 本体（scale/blur/opacity）不抢属性：
    补间打在元素上，刻度是它的伪元素，两套渲染各归各。 */
 .ag-idx{position:relative;font-family:var(--ctv-font-mono);font-size:var(--ctv-ag-idx);font-weight:700;min-width:var(--ctv-ag-idx-min);color:var(--seg-accent-text)}
-.ag-idx::before{content:"";position:absolute;left:-10px;top:0;height:1em;width:3px;border-radius:1.5px;background:color-mix(in srgb,var(--seg-accent) 70%,transparent)}
+.ag-idx::before{content:"";position:absolute;left:-10px;top:0;height:1em;width:3px;border-radius:1.5px;background:color-mix(in srgb,var(--seg-accent) var(--ctv-fr-ag-idx-mix),transparent)}
 /* 行名单行硬约束：折行会让行高翻倍、成倍吃掉定高列预算，超长直接省略号
    （Python 侧 nameTrim 已先按字数截断，这里兜住半角/混排的宽度偏差）。
    行高 1.4 = Noto Sans CJK Bold 实测墨迹下限（hyperframes 判 clipped_text 的
@@ -561,7 +589,7 @@ body{font-family:var(--ctv-font-family)}
    （hyperframes check 对竖屏小字判的最严一档）。48% 刚过线，取 55% 留余量，
    且仍明显弱于 100% 文字色的 16.96:1——时长是行尾次要信息，不该抢行名。
    别改回 45%，也别直接换成实色：tests/test_text_contrast.py 守着这两件事。 */
-.ag-dur{margin-left:auto;font-family:var(--ctv-font-mono);font-size:var(--ctv-ag-dur);color:color-mix(in srgb,var(--ctv-text-color) 55%,transparent)}
+.ag-dur{margin-left:auto;font-family:var(--ctv-font-mono);font-size:var(--ctv-ag-dur);color:color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-ag-dur-mix),transparent)}
 /* agenda 内的句子流随 flex 列文档流锚底：豁免竖屏钉底绝对定位，但保留
    与内容段同高的定高窗口（--ctv-verse-h）与 mask 渐隐——height:auto 会让
    长旁白按句数无限撑高、吃掉整列预算，把行列表挤出屏幕；定高窗口 +
@@ -620,6 +648,9 @@ body{font-family:var(--ctv-font-family)}
   --ctv-font-mono:ui-monospace, "SF Mono", Consolas, "Courier New", monospace;
   --ctv-grid-size:60px;--ctv-grid-color:rgba(170,185,190,0.10);
   --ctv-text-color:#eef2ee;
+  --ctv-glow-title:18px;--ctv-glow-tagline:12px;
+  --ctv-glow-agenda-title:30px;--ctv-glow-image:64px;
+  --ctv-glow-image-mix:34%;
   --ctv-img-glow:40px;
   --ctv-title-weight:900;
   --ctv-title-lh:1.45;--ctv-title-tracking:-0.02em;
@@ -648,6 +679,28 @@ body{font-family:var(--ctv-font-family)}
   --ctv-amb-cx:68%;--ctv-amb-cy:50%;
   --ctv-amb-alpha:11%;--ctv-amb-edge:78%;
   --ctv-amb-agenda-cx:50%;--ctv-amb-agenda-cy:45%;
+  --ctv-glow-accent-mix:34%;
+  --ctv-fr-title-bar-h:4px;
+  --ctv-fr-title-bar-mix:78%;
+  --ctv-fr-title-underline-mix:46%;
+  --ctv-fr-img-ring-mix:34%;
+  --ctv-fr-img-ring-inset:1px;
+  --ctv-fr-img-top-sheen:10%;
+  --ctv-fr-img-bottom-shade:42%;
+  --ctv-fr-img-shadow-blur:56px;
+  --ctv-fr-img-shadow-y:26px;
+  --ctv-fr-img-shadow-mix:30%;
+  --ctv-fr-ag-row-div:10%;
+  --ctv-fr-ag-row-active:26%;
+  --ctv-fr-ag-row-bar:4px;
+  --ctv-fr-ag-idx-mix:70%;
+  --ctv-fr-ag-dur-mix:55%;
+  --ctv-fr-ag-hairline:24%;
+  --ctv-fr-grid-major-mix:4%;
+  --ctv-fr-grid-mask-start:26%;
+  --ctv-fr-grid-mask-end:80%;
+  --ctv-fr-verse-glow-mix:45%;
+  --ctv-fr-kick-rule-h:2px;
   --ctv-camb-rx:135%;--ctv-camb-ry:85%;
   --ctv-camb-cx:50%;--ctv-camb-cy:42%;
   --ctv-camb-alpha:13%;--ctv-camb-edge:82%;
@@ -686,7 +739,7 @@ body{font-family:var(--ctv-font-family)}
     <div class="agenda-col" data-opening-anim="full">
     <div class="full-halo" id="halo-opening"></div>
     <div class="full-glow" id="glow-opening"></div>
-      <div class="agenda-head"><div class="seg-title" id="title-opening" style="font-size:96px;text-shadow:0 0 48px #2dd4bf40"><span class="t-mk"><span class="t-ch"><span class="t-in">本</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">期</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">内</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">容</span></span></span></div></div>
+      <div class="agenda-head"><div class="seg-title" id="title-opening" style="font-size:96px"><span class="t-mk"><span class="t-ch"><span class="t-in">本</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">期</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">内</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">容</span></span></span></div></div>
       <div class="agenda"><div class="agenda-row"><span class="ag-idx">01</span><span class="ag-name">第一件事</span><span class="ag-dur">0:04</span></div><div class="agenda-row"><span class="ag-idx">02</span><span class="ag-name">第二件事</span><span class="ag-dur">0:04</span></div></div>
     
     <div class="verse" id="verse-opening" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#2dd4bf" style="--ctv-verse-who-color:#2dd4bf"><div class="verse-line" data-i="0" data-t0="0.00" data-t1="2.00" data-layout-allow-overlap data-layout-allow-occlusion>大家好，今天聊两件事。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="大家好，今天聊两件事。"></div></div></div></div>
@@ -702,7 +755,7 @@ body{font-family:var(--ctv-font-family)}
     <div class="chapter-num" id="cap-seg-a">01/01</div>
     <div class="text-col">
     <div class="seg-title-wrap">
-      <div class="title-reveal" id="rev-title-seg-a"><div class="seg-title" id="title-seg-a" style="font-size:62px;text-shadow:0 0 40px #4fc3f740">第一件事</div></div>
+      <div class="title-reveal" id="rev-title-seg-a"><div class="seg-title" id="title-seg-a" style="font-size:62px">第一件事</div></div>
       <div class="title-reveal" id="rev-tag-seg-a"><div class="tagline" id="tag-seg-a" style="color:#bce8fc">背景</div></div>
     </div>
     
@@ -735,8 +788,8 @@ body{font-family:var(--ctv-font-family)}
     <div class="grid"></div>
     <i class="chapter-tick" data-ch="1" style="left:calc(0.0000% + 8.0px);width:calc(100.0000% - 16.0px)"></i>
     <div class="agenda-col">
-      <div class="agenda-head"><div class="title-reveal" id="rev-title-closing"><div class="seg-title" id="title-closing" style="font-size:96px;text-shadow:0 0 48px #2dd4bf40">小结</div></div></div>
-      <div class="agenda"><div class="agenda-row"><span class="ag-idx">01</span><span class="ag-name">记住第一件事</span></div><div class="agenda-row"><span class="ag-idx">02</span><span class="ag-name">第二件事</span></div></div><div class="agenda-tail"><div class="agenda-row"><span class="ag-idx">→</span><span class="ag-name">关注我们</span></div></div>
+      <div class="agenda-head"><div class="title-reveal" id="rev-title-closing"><div class="seg-title" id="title-closing" style="font-size:96px">小结</div></div></div>
+      <div class="agenda"><div class="agenda-row"><span class="ag-idx">01</span><span class="ag-name">记住第一件事</span></div><div class="agenda-row"><span class="ag-idx">02</span><span class="ag-name">第二件事</span></div></div><div class="agenda-tail"><div class="agenda-row agenda-row--tail"><span class="ag-idx">→</span><span class="ag-name">关注我们</span></div></div>
     
     <div class="verse" id="verse-closing" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#2dd4bf" style="--ctv-verse-who-color:#2dd4bf"><div class="verse-line" data-i="5" data-t0="12.00" data-t1="14.00" data-layout-allow-overlap data-layout-allow-occlusion>谢谢观看，下期再见。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="谢谢观看，下期再见。"></div></div></div></div>
     </div>

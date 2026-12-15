@@ -447,6 +447,17 @@ def _agenda_row_html(rows):
         for idx, name, dur in rows)
 
 
+def _agenda_tail_row_html(rows):
+    """cta 尾行：行号位是「→」而不是序号——它不能占 ag-idx 那列（52px 等宽列里
+    一个箭头读作"第 0 行"）。给一个窄列样式 .agenda-row--tail。"""
+    return "".join(
+        f'<div class="agenda-row agenda-row--tail"><span class="ag-idx">{idx}</span>'
+        f'<span class="ag-name">{esc(name)}</span>'
+        + (f'<span class="ag-dur">{dur}</span>' if dur else "")
+        + '</div>'
+        for idx, name, dur in rows)
+
+
 def _agenda_col_html(seg, clips, manifest, ag, ac, ac_attr,
                      title_size, bgs, full_opening=False, card=None, rc=None):
     """纯文字 agenda 卡的前半段：.agenda-col > 题头 + agenda 行（col 不闭合）。
@@ -487,7 +498,7 @@ def _agenda_col_html(seg, clips, manifest, ag, ac, ac_attr,
         _warn_sparse_agenda(sid, rc, len(rows) + len(tail_rows))
     agenda_html = (f'<div class="agenda">{_agenda_row_html(rows)}</div>'
                    if rows else "")
-    tail_html = (f'<div class="agenda-tail">{_agenda_row_html(tail_rows)}</div>'
+    tail_html = (f'<div class="agenda-tail">{_agenda_tail_row_html(tail_rows)}</div>'
                  if tail_rows else "")
     # 开屏编排把标题逐字拆成 .t-ch span（空格为 .t-sp）交给 stagger。
     # 拆的是**原文**、逐字符转义再包：先 esc 整句再拆会把 &amp; 拆成五个独立 span，
@@ -517,7 +528,7 @@ def _agenda_col_html(seg, clips, manifest, ag, ac, ac_attr,
             f'      <div class="agenda-head">{kicker_html}'
             f'{_rev_open}'
             f'<div class="seg-title" id="title-{sid}" '
-            f'style="font-size:{title_size};text-shadow:0 0 {ag["titleGlow"]}px {ac_attr}40">'
+            f'style="font-size:{title_size}">'
             f'{title_html}</div>{_rev_close}</div>\n'
             f'      {agenda_html}{tail_html}\n')
 
@@ -929,6 +940,12 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     # CSS 只拿 var(--ctv-amb-*) 拼字符串，不在 [data-aspect] 分支里存第二份。
     _amb = tpl_layout["ambience"]
     _camb = tpl["canvasAmbience"]
+    # 外观层的真源：光晕半径与框架描边/阴影的稀释比例。CSS 侧只拿 var(--ctv-glow-*)
+    # / var(--ctv-fr-*)，不写第二份字面量——改模板一处即全片跟。
+    _glow = tpl["glow"]
+    _fr = tpl["frame"]
+    rc.glow = _glow
+    rc.frame = _fr
     _pl = rc.plate
     _plate_slot = rc.plate_slot
     # 句尾收束时长：这里先落 0（= 不演，CSS 规则自动失效），generate_html 的
@@ -1029,6 +1046,9 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-font-mono:{css_mono_family};
   --ctv-grid-size:{css_grid_size}px;--ctv-grid-color:{rc.theme_colors["grid_color"]};
   --ctv-text-color:{rc.theme_colors["text_color"]};
+  --ctv-glow-title:{_glow["title"]}px;--ctv-glow-tagline:{_glow["tagline"]}px;
+  --ctv-glow-agenda-title:{_glow["agendaTitle"]}px;--ctv-glow-image:{_glow["image"]}px;
+  --ctv-glow-image-mix:{_glow["imageAccentMix"]}%;
   --ctv-img-glow:{_il["glow"]}px;
   --ctv-title-weight:{css_title_weight};
   --ctv-title-lh:{css_title_lh};--ctv-title-tracking:{css_title_tracking};
@@ -1057,6 +1077,28 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-amb-cx:{_amb["cx"]}%;--ctv-amb-cy:{_amb["cy"]}%;
   --ctv-amb-alpha:{_amb["alpha"]}%;--ctv-amb-edge:{_amb["edge"]}%;
   --ctv-amb-agenda-cx:{_amb["agendaCx"]}%;--ctv-amb-agenda-cy:{_amb["agendaCy"]}%;
+  --ctv-glow-accent-mix:{_glow["accentMix"]}%;
+  --ctv-fr-title-bar-h:{_fr["title"]["barHeight"]}px;
+  --ctv-fr-title-bar-mix:{_fr["title"]["barMix"]}%;
+  --ctv-fr-title-underline-mix:{_fr["title"]["underlineMix"]}%;
+  --ctv-fr-img-ring-mix:{_fr["image"]["ringMix"]}%;
+  --ctv-fr-img-ring-inset:{_fr["image"]["ringInset"]}px;
+  --ctv-fr-img-top-sheen:{_fr["image"]["topSheen"]}%;
+  --ctv-fr-img-bottom-shade:{_fr["image"]["bottomShade"]}%;
+  --ctv-fr-img-shadow-blur:{_fr["image"]["shadowBlur"]}px;
+  --ctv-fr-img-shadow-y:{_fr["image"]["shadowY"]}px;
+  --ctv-fr-img-shadow-mix:{_fr["image"]["shadowMix"]}%;
+  --ctv-fr-ag-row-div:{_fr["agenda"]["rowDividerMix"]}%;
+  --ctv-fr-ag-row-active:{_fr["agenda"]["rowActiveMix"]}%;
+  --ctv-fr-ag-row-bar:{_fr["agenda"]["rowActiveBar"]}px;
+  --ctv-fr-ag-idx-mix:{_fr["agenda"]["idxMix"]}%;
+  --ctv-fr-ag-dur-mix:{_fr["agenda"]["durMix"]}%;
+  --ctv-fr-ag-hairline:{_fr["agenda"]["hairlineMix"]}%;
+  --ctv-fr-grid-major-mix:{_fr["grid"]["majorMix"]}%;
+  --ctv-fr-grid-mask-start:{_fr["grid"]["maskStart"]}%;
+  --ctv-fr-grid-mask-end:{_fr["grid"]["maskEnd"]}%;
+  --ctv-fr-verse-glow-mix:{_fr["verse"]["activeGlowMix"]}%;
+  --ctv-fr-kick-rule-h:{_fr["kicker"]["ruleHeight"]}px;
   --ctv-camb-rx:{_camb["rx"]}%;--ctv-camb-ry:{_camb["ry"]}%;
   --ctv-camb-cx:{_camb["cx"]}%;--ctv-camb-cy:{_camb["cy"]}%;
   --ctv-camb-alpha:{_camb["alpha"]}%;--ctv-camb-edge:{_camb["edge"]}%;
@@ -1736,7 +1778,7 @@ def _prepare_card(rc, clip):
         + f'    <div class="seg-title-wrap">\n'
         f'      <div class="title-reveal" id="rev-title-{sid}">'
         f'<div class="seg-title" id="title-{sid}" '
-        f'style="font-size:{title_size};text-shadow:0 0 {rc.tl["glow"]}px {ac_attr}40">'
+        f'style="font-size:{title_size}">'
         f'{esc(seg["title"])}</div></div>\n'
         f'{_tag_rev}'
         f'    </div>'

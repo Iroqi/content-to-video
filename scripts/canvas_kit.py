@@ -768,10 +768,37 @@ def _emit_panel(el, ctx, where):
                          "accent 氛围光三层从内容背后透出来。要局部层次就缩进边距、"
                          "分几块面板；确实要换一种页色就手写 SVG，别走本脚手架")
     r = _opt_num(el, "r", where, ctx["panel_r"], nonnegative=True)
+    # 面板的质感：平涂的灰块读起来像"表格底纹"，不像版面里的一块玻璃面。这里给
+    # 两件很轻的东西——一道自上而下由亮到暗的线性渐变（同一色相的明度阶，不换色，
+    # 对文字对比度的影响趋于零）与一道 1px 亮边描边（顶边亮、其余半透明）。
+    # 不写 filter/阴影：SVG 的 filter 在嵌套内联后跨浏览器耗性能，且会糊掉细线。
+    # 两件都从**已解析的 fill** 派生（不加新色）；`fill:"none"` 的面板只留描边。
+    if fill == "none":
+        return _node("rect", OrderedDict([
+            ("id", el.get("id")), ("x", _num(x)), ("y", _num(y)),
+            ("width", _num(w)), ("height", _num(h)), ("rx", _num(r)),
+            ("fill", "none"),
+            ("opacity", None if opacity is None else _num(opacity))]))
+    # 渐变的三档亮度都从**主题自己的文字色**派生（不写新色）：亮边往文字色混，
+    # 暗边往页底混。两色同源，换主题/换 accent 时整页的明度关系跟着走。
+    tc = ctx["pal"]["text"]
+    lo = mix(fill, ctx["pal"]["line"], 0.30)
+    hi = mix(fill, tc, 0.12)
+    # 渐变 id 由调用序派生（无 id 的结构面也要能引用），defs 由 _emit_body 收集。
+    grad_id = "grad-%s" % (el.get("id") if el.get("id") is not None
+                           else ctx.get("seq", "p"))
+    ctx.setdefault("defs", []).append(_node(
+        "linearGradient", OrderedDict([
+            ("id", grad_id), ("x1", "0"), ("y1", "0"), ("x2", "0"), ("y2", "1")]),
+        kids=[_node("stop", OrderedDict([("offset", "0"), ("stop-color", hi)])),
+              _node("stop", OrderedDict([("offset", "1"), ("stop-color", lo)]))]))
     return _node("rect", OrderedDict([
         ("id", el.get("id")), ("x", _num(x)), ("y", _num(y)),
         ("width", _num(w)), ("height", _num(h)), ("rx", _num(r)),
-        ("fill", fill),
+        ("fill", "url(#%s)" % grad_id),
+        ("stroke", mix(fill, tc, 0.30)),
+        ("stroke-width", "1"),
+        ("stroke-opacity", "0.5"),
         ("opacity", None if opacity is None else _num(opacity))]))
 
 
@@ -862,9 +889,14 @@ def _emit_bars(el, ctx, where):
         x = _jit_pos(float(b["x"]), amp, s, "%d.x" % j)
         w = _jit_size(float(b["w"]), amp, s, "%d.w" % j)
         h = _jit_size(float(b["h"]), amp, s, "%d.h" % j)
+        # 柱头圆角 = 柱宽/高较小者的 12%（封顶 18）：一条纯直角的色块像"占位符"，
+        # 圆角柱头才是图表；不写 rx 进 spec 也能自动拿到，作者无需知道这个数。
+        rad = min(w, h) * 0.12
+        rad = 18.0 if rad > 18.0 else rad
         kids.append(_node("rect", OrderedDict([
             ("class", "bar"), ("x", _num(x)), ("y", _num(base - h)),
-            ("width", _num(w)), ("height", _num(h)), ("fill", fill)])))
+            ("width", _num(w)), ("height", _num(h)), ("rx", _num(rad)),
+            ("fill", fill)])))
         if b.get("label"):
             # 标签不抖——文字一律不抖（清晰，且同行标签不会互相撞）：x 仍是 spec 里
             # 的柱中心，y 钉在 base_y + label 档字号。
@@ -878,12 +910,13 @@ def _emit_bars(el, ctx, where):
 
 def _emit_circle(el, ctx, where):
     s, amp = ctx["seed"], ctx["amp"]
+    cx = _jit_pos(_need_num(el, "cx", where), amp, s, "cx")
+    cy = _jit_pos(_need_num(el, "cy", where), amp, s, "cy")
+    r = _jit_size(_need_num(el, "r", where), amp, s, "r")
+    fill = _color(el, "fill", ctx, "accent", where)
     return _node("circle", OrderedDict([
-        ("id", el.get("id")),
-        ("cx", _num(_jit_pos(_need_num(el, "cx", where), amp, s, "cx"))),
-        ("cy", _num(_jit_pos(_need_num(el, "cy", where), amp, s, "cy"))),
-        ("r", _num(_jit_size(_need_num(el, "r", where), amp, s, "r"))),
-        ("fill", _color(el, "fill", ctx, "accent", where))]))
+        ("id", el.get("id")), ("cx", _num(cx)), ("cy", _num(cy)),
+        ("r", _num(r)), ("fill", fill)]))
 
 
 def _emit_text(el, ctx, where):
@@ -933,7 +966,10 @@ def _context(spec):
     return {"canvas": (w, h), "aspect": spec["aspect"], "theme": spec["theme"],
             "tiers": TIERS[spec["aspect"]], "line_w": LINE_W[spec["aspect"]],
             "panel_r": PANEL_R[spec["aspect"]],
-            "pal": _palette(spec["theme"], spec["accent"])}
+            "pal": _palette(spec["theme"], spec["accent"]),
+            # 共享的 defs 收集器（panel 渐变的 linearGradient 丢进来，由 _emit_body
+            # 统一汇总成一段 <defs>；ectx 是浅拷贝，列表本身是同一个对象）
+            "defs": []}
 
 
 def _emit_body(spec, ctx):
@@ -948,7 +984,7 @@ def _emit_body(spec, ctx):
         # 测试与其它入口直接调用，校验层那道不是唯一关口）。幅度 = roughness × 线宽，
         # 线宽是模板真源，于是抖动量随画幅原生分辨率缩放。
         ectx = dict(ctx, seed=_seed_key(el, i),
-                    amp=_roughness_of(el, where) * ctx["line_w"])
+                    amp=_roughness_of(el, where) * ctx["line_w"], seq=i)
         if el["kind"] == "axis":
             node, note = _emit_axis(el, ectx, where)
         else:
@@ -967,6 +1003,10 @@ def _emit_body(spec, ctx):
         if note:
             out.append("  " + note.strip())
         out.append(_dump(node, 1))
+    if ctx["defs"]:
+        # 面板渐变统一收在一段 <defs> 里：每个渐变是独立 linearGradient，引用在
+        # 各自 rect 的 fill="url(#...)"。
+        out.insert(0, _dump(_node("defs", OrderedDict(), kids=ctx["defs"]), 1))
     return out
 
 

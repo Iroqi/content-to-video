@@ -51,9 +51,21 @@ body{font-family:var(--ctv-font-family)}
 
 .bg{position:absolute;inset:0;background:var(--ctv-bg-gradient)}
 /* 网格：主网格（每格）+ 每 4 格一条的粗一级细线（major）叠出图纸的层次；
-   mask 的两道衰减也走模板（--ctv-fr-grid-mask-*），中心留白、只有页缘显形。 */
-.grid{position:absolute;inset:0;background-image:linear-gradient(var(--ctv-grid-color) 1px,transparent 1px),linear-gradient(90deg,var(--ctv-grid-color) 1px,transparent 1px),linear-gradient(color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-grid-major-mix),transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-grid-major-mix),transparent) 1px,transparent 1px);background-size:var(--ctv-grid-size) var(--ctv-grid-size),var(--ctv-grid-size) var(--ctv-grid-size),calc(var(--ctv-grid-size) * 4) calc(var(--ctv-grid-size) * 4),calc(var(--ctv-grid-size) * 4) calc(var(--ctv-grid-size) * 4);-webkit-mask-image:radial-gradient(120% 95% at 50% 45%,transparent var(--ctv-fr-grid-mask-start),#000 var(--ctv-fr-grid-mask-end));mask-image:radial-gradient(120% 95% at 50% 45%,transparent var(--ctv-fr-grid-mask-start),#000 var(--ctv-fr-grid-mask-end))}
-
+   mask 的两道衰减走背景层令牌（--ctv-bg-grid-mask-*），中心留白、只有页缘
+   显形——中心那块留给标题与主视觉，页缘的刻度是"图纸"的语汇而不是装饰。
+   颜色只有一个真源（--ctv-grid-color / --ctv-fr-grid-major-mix）。 */
+.grid{position:absolute;inset:0;background-image:linear-gradient(var(--ctv-grid-color) 1px,transparent 1px),linear-gradient(90deg,var(--ctv-grid-color) 1px,transparent 1px),linear-gradient(color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-grid-major-mix),transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-grid-major-mix),transparent) 1px,transparent 1px);background-size:var(--ctv-grid-size) var(--ctv-grid-size),var(--ctv-grid-size) var(--ctv-grid-size),calc(var(--ctv-grid-size) * 4) calc(var(--ctv-grid-size) * 4),calc(var(--ctv-grid-size) * 4) calc(var(--ctv-grid-size) * 4);-webkit-mask-image:radial-gradient(120% 95% at 50% 45%,transparent var(--ctv-bg-grid-mask-start),#000 var(--ctv-bg-grid-mask-end));mask-image:radial-gradient(120% 95% at 50% 45%,transparent var(--ctv-bg-grid-mask-start),#000 var(--ctv-bg-grid-mask-end))}
+/* 微网格（次级刻度）：每 15px 一格的极细点阵，只在页缘 1/4 处显形——
+   与主网格（60px）叠出"大格子里有刻度尺"的图纸层次。透明度极低（~3%），
+   只在成片里读得到"这底子有结构"，停下来看才知道是格线。 */
+.micro{position:absolute;inset:0;background-image:radial-gradient(circle,color-mix(in srgb,var(--ctv-text-color) 30%,transparent) 0.8px,transparent 1px);background-size:15px 15px;-webkit-mask-image:radial-gradient(90% 70% at 50% 50%,transparent 34%,#000 100%);mask-image:radial-gradient(90% 70% at 50% 50%,transparent 34%,#000 100%);opacity:.22}
+/* 质感层：根层上的一枚固定颗粒（SVG feTurbulence，data-URI 内联，无外部请求、
+   逐帧确定）。卡片自带的 ::after（氛围光/顶光/角光/暗角）已经叠了四道 background，
+   不再往里塞第五道——颗粒单独放 root 层的 .grain，z-index 高于卡片内容但低于
+   页底刻度（刻度读数是"标尺"，不该被颗粒糊掉），故用 z-index:4、pointer-events:none。
+   颗粒把大片纯渐变"做旧"，色带（banding）被噪声打散，暗底成片才像印刷品。浓度走
+   --ctv-bg-grain（root 一层即可，逐段不必重复）。 */
+.grain{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:var(--ctv-bg-grain);background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px}
 /* 段落氛围光：每段把自己的 accent 稀释成一团大半径径向光垫在内容之下
    （z-index:-1 + isolation 把它压在卡片内容之上、却仍在页面背景/网格之上），
    让不同段落各有色彩氛围，破除整片米白的单调。
@@ -64,7 +76,7 @@ body{font-family:var(--ctv-font-family)}
    横屏偏媒体区中心且高大于宽——所以全部走 var(--ctv-amb-*)，值在
    _template.py 的 layout.<画幅>.ambience。**别在这里写死第二份**：改模板
    不会带着 CSS 里的字面量走。 */
-.seg-card::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(var(--ctv-amb-rx) var(--ctv-amb-ry) at var(--ctv-amb-cx) var(--ctv-amb-cy),color-mix(in srgb,var(--seg-accent) var(--ctv-amb-alpha),transparent),transparent var(--ctv-amb-edge))}
+.seg-card::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(var(--ctv-amb-rx) var(--ctv-amb-ry) at var(--ctv-amb-cx) var(--ctv-amb-cy),color-mix(in srgb,var(--seg-accent) var(--ctv-amb-alpha),transparent),transparent var(--ctv-amb-edge)),radial-gradient(var(--ctv-amb-warm-rx) var(--ctv-amb-warm-ry) at var(--ctv-amb-warm-cx) var(--ctv-amb-warm-cy),color-mix(in srgb,var(--seg-accent) var(--ctv-amb-warm-alpha),transparent),transparent var(--ctv-amb-warm-edge)),radial-gradient(70% 60% at 100% 100%,color-mix(in srgb,var(--seg-accent) var(--ctv-bg-corner-alpha),transparent) 0%,transparent 72%),radial-gradient(130% 110% at 50% 46%,transparent 46%,rgba(0,0,0,var(--ctv-bg-vignette)) 100%)}
 /* 纯文字 agenda 卡（opening/closing，与 .seg-card 同时挂在同一元素上）把圆心从媒体
    区拨回文字重心：横屏是 50% 45%，竖屏本来就是 50% 50%、与 .seg-card 相同。
    椭圆半轴/浓度/截止点两画幅共用，只圆心有第二种取值。注意这条**不带画幅限定**，
@@ -119,6 +131,16 @@ body{font-family:var(--ctv-font-family)}
    成为不透明图层，clip-path 擦除换页时新旧内容不会叠影。z-index:-2 压在氛围光
    (::after,-1) 之下；负 z 的安全性与上面 isolation 的 lint 口径同判。 */
 .seg-card>.bg,.seg-card>.grid{z-index:-2}
+/* 玻璃内框（--ctv-sf-card-radius）：卡片内的网格层内收一个圆角（box-sizing 全局
+   border-box，inset 内收后网格仍铺满框内），边缘一道几乎只读得出来的柔光 + 圆角矩形
+   柔和内晕 —— 玻璃板压在底图上"有边"的观感。卡片本身不切角（切角会露页底）。 */
+.seg-card>.grid{inset:var(--ctv-sf-card-radius);border-radius:calc(var(--ctv-sf-card-radius) * 1.2);box-shadow:inset 0 0 calc(var(--ctv-sf-card-radius) * 2.5) color-mix(in srgb,var(--ctv-text-color) 4%,transparent)}
+/* 卡片玻璃底（--ctv-sf-card-fill）：在 .bg（渐变）之上、氛围光（::after）之下再罩一层
+   很淡的半透明底，把 .bg 的渐变压暗一点点——读起来是一整块"玻璃板压着底图"，而不是
+   纯渐变。挂两件东西：background 是那层淡底；inset 的 0 0 0 1px + 大 blur 的内阴影是
+   **玻璃板内侧的光边**（--ctv-sf-card-radius 是这只盒的圆角内框半径——不是切卡片的
+   圆角：卡片本身必须铺满全幅，切角会让页角露底，见下面 .seg-card 的注释）。 */
+.seg-card{background:color-mix(in srgb,var(--ctv-bg-color) var(--ctv-sf-card-fill),transparent)}
 /* 标题/副标题的**揭示边裁窗**：一条边从上往下走，字从下方走到原位，两者同拍
    （见 html_renderer._reveal_tween_lines）。
    这一层只负责"裁"，所以**不写任何 transform / overflow**——裁切走 GSAP 补的
@@ -149,18 +171,18 @@ body{font-family:var(--ctv-font-family)}
    把 gap 抵掉，只剩 kicker 自己的 marginBottom。写 calc 而不是硬编码 -44px：
    改列间距时这里自动跟，不会静默多出一段空白。 */
 [data-aspect="landscape"] .seg-kicker{margin-bottom:calc(var(--ctv-kick-mb) - var(--ctv-l-text-gap))}
-.seg-title{font-weight:var(--ctv-title-weight);letter-spacing:var(--ctv-title-tracking);color:var(--ctv-text-color);line-height:var(--ctv-title-lh);word-break:break-word;text-shadow:0 0 var(--ctv-glow-title) color-mix(in srgb,var(--seg-accent) 40%,transparent)}
+.seg-title{font-weight:var(--ctv-title-weight);letter-spacing:var(--ctv-title-tracking);color:var(--ctv-text-color);line-height:var(--ctv-title-lh);word-break:break-word;text-shadow:0 0.03em calc(var(--ctv-glow-title) * 0.35) color-mix(in srgb,var(--seg-accent) 14%,transparent)}
 /* 标题下的强调线（编辑式「标题 → 细线 → 副标题/正文」的过渡）：挂在标题自己的
    揭示裁窗层 `.title-reveal[id^="rev-title-"]` 上——它只在内容段标题出现（agenda
    用的是 .agenda-head 下的同名层、tagline 是 rev-tag-），选择器按 id 前缀认，不用
    另加类。线画在裁窗的可视区域内（bottom 贴盒底）：clip-path 补间把可视区裁成
    标题盒本身，画在盒外的线会被裁掉（实测 bottom:-0.18em 那版整条消失）。
    color 走 --seg-accent（段自己的强调色），两段渐隐到透明，读作「栏目线」。 */
-.title-reveal[id^="rev-title-"]::after{content:"";position:absolute;left:0;bottom:0.06em;width:min(62%,420px);height:var(--ctv-fr-title-bar-h);border-radius:var(--ctv-fr-title-bar-h);background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) var(--ctv-fr-title-bar-mix),transparent),color-mix(in srgb,var(--seg-accent) var(--ctv-fr-title-underline-mix),transparent) 70%,transparent);pointer-events:none}
+.title-reveal[id^="rev-title-"]::after{content:"";position:absolute;left:0;bottom:0.06em;width:calc(var(--ctv-sf-title-rule) * 100%);max-width:420px;height:var(--ctv-fr-title-bar-h);border-radius:var(--ctv-fr-title-bar-h);background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) var(--ctv-fr-title-bar-mix),transparent),color-mix(in srgb,var(--seg-accent) var(--ctv-fr-title-underline-mix),transparent) 70%,transparent);pointer-events:none}
 /* agenda 卡（结尾页）的标题也包在 rev-title-* 里，但它不带这条线（agenda 卡用
    .agenda-head::after 的括线，两套层次并存会读出两条横线）。 */
 .agenda-head .title-reveal[id^="rev-title-"]::after{content:none}
-.tagline{font-size:var(--ctv-tagline-font);margin-top:var(--ctv-tagline-mt);line-height:var(--ctv-tagline-lh);font-weight:var(--ctv-tagline-weight);font-family:var(--ctv-font-mono);letter-spacing:.05em;padding-left:var(--ctv-tagline-indent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;text-shadow:0 0 var(--ctv-glow-tagline) currentColor}
+.tagline{font-size:var(--ctv-tagline-font);margin-top:var(--ctv-tagline-mt);line-height:var(--ctv-tagline-lh);font-weight:var(--ctv-tagline-weight);font-family:var(--ctv-font-mono);letter-spacing:.05em;padding-left:var(--ctv-tagline-indent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
 /* 内容段 tagline 左侧的 accent 刻度条（落在 indent 留白里，不推挤文字）：
    两画幅同款故无属性限定，宽度走 --ctv-tagline-tick。开屏/结尾已是纯文字
    agenda 卡，不再出现 tagline。 */
@@ -212,18 +234,25 @@ body{font-family:var(--ctv-font-family)}
 /* 槽位不铺底色，素材直接落在页面背景上。
    外发光从祖先 seg-card 注入的 --seg-accent 派生（半径走 --ctv-img-glow），
    两画幅同款、三个媒体分支共用一条，渲染器不再把颜色写进 inline style。 */
-.seg-image{position:absolute;overflow:hidden;box-shadow:0 var(--ctv-fr-img-shadow-y) var(--ctv-fr-img-shadow-blur) color-mix(in srgb,var(--seg-accent) var(--ctv-fr-img-shadow-mix),transparent),0 0 var(--ctv-glow-image) color-mix(in srgb,var(--seg-accent) var(--ctv-glow-image-mix),transparent),0 0 var(--ctv-img-glow) color-mix(in srgb,var(--seg-accent) var(--ctv-glow-accent-mix),transparent)}
+.seg-image{position:absolute;overflow:hidden;isolation:isolate;
+  /* 取景框：槽位外面再套一圈玻璃边（padding 走 --ctv-sf-media-pad）+ 圆角（--ctv-sf-media-radius）
+     + 重投影（--ctv-sf-media-shadow-*）+ accent 柔光（--ctv-sf-media-glow）——媒体不再是
+     "贴在页面上的一块图"，而是有厚度的一块玻璃板。box-sizing 全局 border-box，所以外扩
+     的 padding 从槽盒里扣，画幅几何（--ctv-*-img-w/h）不用动。 */
+  padding:var(--ctv-sf-media-pad);border-radius:var(--ctv-sf-media-radius);
+  background:linear-gradient(175deg,color-mix(in srgb,var(--ctv-text-color) 9%,transparent) 0%,color-mix(in srgb,var(--ctv-text-color) 4%,transparent) 14%,color-mix(in srgb,var(--ctv-bg-color) 80%,transparent) 60%);
+  box-shadow:0 var(--ctv-sf-media-shadow-y) var(--ctv-sf-media-shadow-blur) color-mix(in srgb,#000 var(--ctv-sf-media-shadow-dark),transparent),0 0 calc(var(--ctv-sf-media-shadow-blur) * .7) color-mix(in srgb,var(--seg-accent) var(--ctv-sf-media-glow),transparent),0 var(--ctv-fr-img-shadow-y) var(--ctv-fr-img-shadow-blur) color-mix(in srgb,var(--seg-accent) var(--ctv-fr-img-shadow-mix),transparent),0 0 var(--ctv-glow-image) color-mix(in srgb,var(--seg-accent) var(--ctv-glow-image-mix),transparent),0 0 var(--ctv-img-glow) color-mix(in srgb,var(--seg-accent) var(--ctv-glow-accent-mix),transparent)}
 /* img 与 video 共用同一套铺满规则：槽位是定盒 + overflow:hidden，缺了这条的话
    <video> 按固有尺寸摆（16:9 素材在 4:3 槽里既不满也不 cover，右边留空、
    下边被裁）。这条是**唯一**来源：inline style 会盖过一切非 important 选择器，
    所以渲染器不给 <video> 写 inline 铺满样式、竖屏也不挂 !important 副本——
    三处并存时改一处不生效。 */
-.seg-image img,.seg-image video{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block}
+.seg-image img,.seg-image video{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block;border-radius:calc(var(--ctv-sf-media-radius) - var(--ctv-sf-media-pad) * .8)}
 /* 导演档的内联 SVG（.svg-inline）：铺满槽位，和 <img>+object-fit:cover 同款。
    cover 语义由 SVG 根节点自带的 preserveAspectRatio="xMidYMid slice" 承担（净化时
    写入，见 _svg_sanitize），这里只负责把它撑到 100%×100%；z-index 与 img 一致，
    让内描边 ::after 照常收边（bare-media 时又被撤掉，与 <img> SVG 同路径）。 */
-.seg-image.svg-inline>svg{position:relative;z-index:1;width:100%;height:100%;display:block}
+.seg-image.svg-inline>svg{position:relative;z-index:1;width:100%;height:100%;display:block;border-radius:calc(var(--ctv-sf-media-radius) - var(--ctv-sf-media-pad) * .8)}
 /* 配图槽位统一的 1px accent 内描边（z 高于 img，压在图像之上收边），SVG 配图
    除外（见下面 bare-media）。两画幅同款故无属性限定；agenda 卡没有 .seg-image，不受影响。 */
 .seg-image::after{content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;pointer-events:none;box-shadow:inset 0 var(--ctv-fr-img-ring-inset) 0 color-mix(in srgb,var(--seg-accent) var(--ctv-fr-img-ring-mix),transparent),inset 0 calc(var(--ctv-fr-img-ring-inset) * 2) 0 -1px color-mix(in srgb,#fff 6%,transparent);background:linear-gradient(180deg,color-mix(in srgb,#fff var(--ctv-fr-img-top-sheen),transparent) 0%,transparent 18%,transparent 72%,color-mix(in srgb,var(--ctv-bg-color) var(--ctv-fr-img-bottom-shade),transparent) 100%)}
@@ -301,7 +330,7 @@ body{font-family:var(--ctv-font-family)}
    一整条（左右都出血），横屏收到 0（只垫到句子流行尾——宽垫在左栏垂中的时候
    整块会读成一块悬浮暗块，见 references/look.md「画面结构」）。 */
 .verse{isolation:isolate}
-.verse::before{content:"";display:var(--ctv-verse-shade,block);position:absolute;left:calc(-1 * var(--ctv-verse-line) * 2);right:var(--ctv-verse-pad-right);bottom:calc(-1 * var(--ctv-verse-line) * 5);height:calc(var(--ctv-verse-h) * 0.8);z-index:-1;pointer-events:none;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--ctv-bg-color) 74%,transparent) 58%,color-mix(in srgb,var(--ctv-bg-color) 90%,transparent))}
+.verse::before{content:"";display:var(--ctv-verse-shade,block);position:absolute;left:calc(-1 * var(--ctv-verse-line) * 12);right:calc(var(--ctv-verse-pad-right) - var(--ctv-verse-line) * 10);bottom:calc(-1 * var(--ctv-verse-line) * 5);height:calc(var(--ctv-verse-h) * 1.25);z-index:-1;pointer-events:none;background:radial-gradient(closest-side,color-mix(in srgb,var(--ctv-bg-color) 78%,transparent) 0%,color-mix(in srgb,var(--ctv-bg-color) 60%,transparent) 44%,color-mix(in srgb,var(--ctv-bg-color) 26%,transparent) 74%,transparent 100%)}
 /* active/past 与 base 的 .verse-line 是 0,2,0 对 0,1,0，层叠自然压过，不用
    !important；运行时往行上写 inline color 与 inline --ctv-line-op（焦点衰减，
    见 runtime.js 的 verseFocusOp），后者按内联优先级盖过这两条档位。
@@ -341,7 +370,7 @@ body{font-family:var(--ctv-font-family)}
 .verse-line.active{--ctv-line-op:1}
 /* 活动行下划线：走 currentColor（runtime 把 accent 写在行上），从实到虚
    的横向渐变收在 62% 处，像荧光笔轻扫一道，替代单纯换色的弱提示 */
-.verse-line.active::after{content:"";position:absolute;left:0;right:0;bottom:calc(var(--ctv-verse-line) * 0.4);height:var(--ctv-verse-rule);border-radius:calc(var(--ctv-verse-rule)/2);background:linear-gradient(90deg,color-mix(in srgb,currentColor 65%,transparent),transparent 62%);box-shadow:0 0 12px color-mix(in srgb,currentColor var(--ctv-fr-verse-glow-mix),transparent)}
+.verse-line.active::after{content:"";position:absolute;left:0;right:0;bottom:calc(var(--ctv-verse-line) * 0.4);height:var(--ctv-verse-rule);border-radius:calc(var(--ctv-verse-rule)/2);background:linear-gradient(90deg,color-mix(in srgb,currentColor 72%,transparent),color-mix(in srgb,currentColor 30%,transparent) 46%,transparent 72%);box-shadow:0 0 10px color-mix(in srgb,currentColor calc(var(--ctv-fr-verse-glow-mix) * .6),transparent)}
 /* 两档兜底都先问生成期注入的 --ctv-focus-*（真源 _template.subtitle.focus），
    最后那个字面量只在"变量全缺"时兜——不再抄第二份模板值。 */
 .verse-line.past{--ctv-line-op:var(--ctv-focus-past)}
@@ -520,9 +549,9 @@ body{font-family:var(--ctv-font-family)}
    宽度走 --ctv-ag-kern-pad（模板 opening.full.kicker 的 tracking−rest 乘
    kickerSize），不在这里按画幅分叉。 */
 .agenda-kicker[data-kern]{padding-right:var(--ctv-ag-kern-pad)}
-.agenda-head .seg-title{margin-top:var(--ctv-ag-title-mt);line-height:var(--ctv-ag-title-lh);text-wrap:balance;text-shadow:0 0 var(--ctv-glow-agenda-title) color-mix(in srgb,var(--seg-accent) 40%,transparent)}
+.agenda-head .seg-title{margin-top:var(--ctv-ag-title-mt);line-height:var(--ctv-ag-title-lh);text-wrap:balance;text-shadow:0 0.03em calc(var(--ctv-glow-agenda-title) * 0.35) color-mix(in srgb,var(--seg-accent) 13%,transparent)}
 /* 题头底的分隔细线（纸面上「栏目 → 正文」的那道括线）：只有 agenda 卡有。 */
-.agenda-head::after{content:"";display:block;margin-top:calc(var(--ctv-ag-title-mt) * 0.9);height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) var(--ctv-fr-ag-hairline),transparent),transparent)}
+.agenda-head::after{content:"";display:block;margin-top:calc(var(--ctv-ag-title-mt) * 0.9);height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) calc(var(--ctv-fr-ag-hairline) * 1.6),transparent) 0%,color-mix(in srgb,var(--seg-accent) var(--ctv-fr-ag-hairline),transparent) 18%,transparent 72%)}
 
 /* 首行的「当前行」标记：首行左侧竖条常亮（目录页的接读点）。 */
 .agenda-row:first-child::before{opacity:.85}
@@ -548,11 +577,15 @@ body{font-family:var(--ctv-font-family)}
    三条横线框成一张表格——agenda 读起来像"填空清单"而不是"目录"。压到 10% 后
    线只在两行之间留一道退到背景里的接缝，行本身浮出来成为阅读单位。仍高于
    完全消失（0% 时行与行之间没有节拍，长列表读成一整块）。 */
-.agenda-row{display:flex;align-items:baseline;gap:var(--ctv-ag-gap);padding:var(--ctv-ag-row-pad) 4px;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-ag-row-div),transparent);position:relative}
-.agenda-row:last-child{border-bottom:1px solid color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-ag-row-div),transparent)}
+.agenda-row{display:flex;align-items:baseline;gap:var(--ctv-ag-gap);padding:var(--ctv-ag-row-pad) 4px;border-top:0;position:relative}
+/* 行分隔线走 ::after 的渐变：行首一丁点 accent、往右淡到文字色的分隔，尾端再淡出——
+   一条横贯全宽的硬线把目录读成表格（老样式）；从行首发散、右侧渐隐的线读成
+   "编辑式目录的导读线"，行本身浮出来成为阅读单位。颜色走同一枚 --ctv-fr-ag-row-div
+   （浓度不变），只是把"整条"换成"渐变"。 */
+.agenda-row::after{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) var(--ctv-fr-ag-row-div),transparent),color-mix(in srgb,var(--ctv-text-color) var(--ctv-fr-ag-row-div),transparent) 26%,color-mix(in srgb,var(--ctv-text-color) calc(var(--ctv-fr-ag-row-div) * .4),transparent) 76%,transparent);pointer-events:none}
 /* 行首高亮竖条（编辑式目录的「当前行」记认）：absolutely 定位在行首，不占布局。 */
 .agenda-row::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--ctv-fr-ag-row-bar);border-radius:calc(var(--ctv-fr-ag-row-bar) / 2);background:linear-gradient(180deg,var(--seg-accent),color-mix(in srgb,var(--seg-accent) var(--ctv-fr-ag-row-active),transparent));opacity:.0}
-.agenda-tail .agenda-row:first-child{border-top:0}
+.agenda-tail .agenda-row:first-child::after{content:none}
 /* 目录刻度：每行序号左侧一枚 accent 短竖，把被 space-evenly 摊到首/中/尾的几行
    在视觉上重读成"一列目录"——每段行名都从同一条看不见的竖轴起排，眼睛落点为
    一条线而非三处孤岛。这是编辑式目录里最常见的锚点手法（刻度 + 序号 + 名称），
@@ -576,7 +609,7 @@ body{font-family:var(--ctv-font-family)}
    阈值是墨迹 ≤ 行盒 − 2px，42px 时 1.32 仍超 3px、1.4 才装下）；微软雅黑在
    此行高下同样有余量，且两画幅 maxRows 预算都放得下（横屏 40px×1.4 的 7 行
    仍低于定高列预算）。1.25 时字形墨迹溢出被 overflow:hidden 裁掉。 */
-.ag-name{font-size:var(--ctv-ag-name);font-weight:700;line-height:1.4;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-name{font-size:var(--ctv-ag-name);font-weight:700;line-height:1.4;letter-spacing:.015em;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 55% 是对比度下限算出来的，不是"看起来淡一点"的手调：45% 时把文字色按 alpha
    合成到 dark 三档页底，最坏只有 4.087:1，低于 ensure_text_contrast 定的 4.5:1
    （hyperframes check 对竖屏小字判的最严一档）。48% 刚过线，取 55% 留余量，

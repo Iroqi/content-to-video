@@ -124,6 +124,8 @@ __CTV_STYLE__
 <div id="root" data-composition-id="__CTV_COMPOSITION_ID__" data-aspect="__CTV_ASPECT__" data-start="0" data-duration="__CTV_DURATION__" data-width="__CTV_WIDTH__" data-height="__CTV_HEIGHT__" data-fps="__CTV_FPS__">
   <div class="bg"></div>
   <div class="grid"></div>
+  <div class="micro"></div>
+  <div class="grain"></div>
 
 __CTV_SEG_CARDS__
 
@@ -946,6 +948,12 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     _fr = tpl["frame"]
     rc.glow = _glow
     rc.frame = _fr
+    # 背景/质感层与表面层（卡片底、媒体卡、玻璃底）的真源也在模板：CSS 只读
+    # var(--ctv-bg-*) / var(--ctv-sf-*)，两处任一改数都只改模板一处。
+    _bgx = tpl["bg"]
+    _sf = tpl["surface"]
+    rc.bg_tokens = _bgx
+    rc.surface = _sf
     _pl = rc.plate
     _plate_slot = rc.plate_slot
     # 句尾收束时长：这里先落 0（= 不演，CSS 规则自动失效），generate_html 的
@@ -1046,7 +1054,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-font-mono:{css_mono_family};
   --ctv-grid-size:{css_grid_size}px;--ctv-grid-color:{rc.theme_colors["grid_color"]};
   --ctv-text-color:{rc.theme_colors["text_color"]};
-  --ctv-glow-title:{_glow["title"]}px;--ctv-glow-tagline:{_glow["tagline"]}px;
+  --ctv-glow-title:{_glow["title"]}px;
   --ctv-glow-agenda-title:{_glow["agendaTitle"]}px;--ctv-glow-image:{_glow["image"]}px;
   --ctv-glow-image-mix:{_glow["imageAccentMix"]}%;
   --ctv-img-glow:{_il["glow"]}px;
@@ -1077,6 +1085,17 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-amb-cx:{_amb["cx"]}%;--ctv-amb-cy:{_amb["cy"]}%;
   --ctv-amb-alpha:{_amb["alpha"]}%;--ctv-amb-edge:{_amb["edge"]}%;
   --ctv-amb-agenda-cx:{_amb["agendaCx"]}%;--ctv-amb-agenda-cy:{_amb["agendaCy"]}%;
+  --ctv-amb-warm-rx:{_amb["warmRx"]}%;--ctv-amb-warm-ry:{_amb["warmRy"]}%;
+  --ctv-amb-warm-cx:{_amb["warmCx"]}%;--ctv-amb-warm-cy:{_amb["warmCy"]}%;
+  --ctv-amb-warm-alpha:{_amb["warmAlpha"]}%;--ctv-amb-warm-edge:{_amb["warmEdge"]}%;
+  --ctv-bg-grain:{_bgx["grainOpacity"]}%;
+  --ctv-bg-grid-mask-start:{_bgx["gridMaskStart"]}%;--ctv-bg-grid-mask-end:{_bgx["gridMaskEnd"]}%;
+  --ctv-bg-corner-alpha:{_bgx["cornerGlowAlpha"]}%;--ctv-bg-vignette:{_bgx["vignette"]}%;
+  --ctv-sf-card-fill:{_sf["cardFillMix"]}%;--ctv-sf-card-radius:{_sf["cardRadius"]}px;
+  --ctv-sf-media-pad:{_sf["mediaPad"]}px;--ctv-sf-media-radius:{_sf["mediaRadius"]}px;
+  --ctv-sf-media-shadow-blur:{_sf["mediaShadowBlur"]}px;--ctv-sf-media-shadow-y:{_sf["mediaShadowY"]}px;
+  --ctv-sf-media-shadow-dark:{_sf["mediaShadowDark"]}%;--ctv-sf-media-glow:{_sf["mediaGlowAlpha"]}%;
+  --ctv-sf-title-rule:{_sf["titleAccentRule"]};
   --ctv-glow-accent-mix:{_glow["accentMix"]}%;
   --ctv-fr-title-bar-h:{_fr["title"]["barHeight"]}px;
   --ctv-fr-title-bar-mix:{_fr["title"]["barMix"]}%;
@@ -1095,8 +1114,6 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-fr-ag-dur-mix:{_fr["agenda"]["durMix"]}%;
   --ctv-fr-ag-hairline:{_fr["agenda"]["hairlineMix"]}%;
   --ctv-fr-grid-major-mix:{_fr["grid"]["majorMix"]}%;
-  --ctv-fr-grid-mask-start:{_fr["grid"]["maskStart"]}%;
-  --ctv-fr-grid-mask-end:{_fr["grid"]["maskEnd"]}%;
   --ctv-fr-verse-glow-mix:{_fr["verse"]["activeGlowMix"]}%;
   --ctv-fr-kick-rule-h:{_fr["kicker"]["ruleHeight"]}px;
   --ctv-camb-rx:{_camb["rx"]}%;--ctv-camb-ry:{_camb["ry"]}%;
@@ -1760,7 +1777,7 @@ def _prepare_card(rc, clip):
         # 那一条）；奇数页另写一对变量供 `style.clipPath` 那条通道取用。
         + f'style="{chapter_style}--seg-accent:{ac_attr};--seg-accent-text:{ac_text_attr};'
         + f'clip-path:{_card_wipe_from(rc, clip)[0]};{_card_wipe_alt_style(rc, clip)}">\n'
-        + '    <div class="bg"></div>\n    <div class="grid"></div>\n'
+        + '    <div class="bg"></div>\n    <div class="grid"></div>\n    <div class="micro"></div>\n'
         + ticks_html
     )
     card_open = card_attrs

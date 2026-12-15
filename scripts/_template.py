@@ -335,7 +335,13 @@ _TEMPLATE_JSON = r'''
         "alpha": 12,
         "edge": 78,
         "agendaCx": 50,
-        "agendaCy": 50
+        "agendaCy": 50,
+        "warmRx": 72,
+        "warmRy": 38,
+        "warmCx": 86,
+        "warmCy": 92,
+        "warmAlpha": 9,
+        "warmEdge": 72
       },
       "agenda": {
         "insetX": 72,
@@ -424,7 +430,13 @@ _TEMPLATE_JSON = r'''
         "alpha": 11,
         "edge": 78,
         "agendaCx": 50,
-        "agendaCy": 45
+        "agendaCy": 45,
+        "warmRx": 62,
+        "warmRy": 46,
+        "warmCx": 14,
+        "warmCy": 92,
+        "warmAlpha": 8,
+        "warmEdge": 70
       },
       "agenda": {
         "insetX": 96,
@@ -449,11 +461,28 @@ _TEMPLATE_JSON = r'''
   },
   "glow": {
     "title": 18,
-    "tagline": 12,
     "agendaTitle": 30,
     "image": 64,
     "imageAccentMix": 34,
     "accentMix": 34
+  },
+  "bg": {
+    "grainOpacity": 5,
+    "gridMaskStart": 22,
+    "gridMaskEnd": 78,
+    "cornerGlowAlpha": 12,
+    "vignette": 46
+  },
+  "surface": {
+    "cardFillMix": 3,
+    "cardRadius": 30,
+    "mediaPad": 12,
+    "mediaRadius": 22,
+    "mediaShadowBlur": 90,
+    "mediaShadowY": 34,
+    "mediaShadowDark": 55,
+    "mediaGlowAlpha": 30,
+    "titleAccentRule": 0.34
   },
   "frame": {
     "title": {
@@ -479,9 +508,7 @@ _TEMPLATE_JSON = r'''
       "hairlineMix": 24
     },
     "grid": {
-      "majorMix": 4,
-      "maskStart": 26,
-      "maskEnd": 80
+      "majorMix": 4
     },
     "verse": {
       "activeGlowMix": 45

@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""能力接口层：把整条链「能做什么」收成一份可查、可校验的目录。
+
+**为什么要有这一层。** 之前「哪一步用哪个脚本、参数怎么拼」只活在文档叙述
+与模型记忆里：脚本改名、入口合并一次，文档和调用方一起漂。把每件能做的事
+登记成一条**能力**——稳定 id、做什么、什么时候用、输入输出契约、入口脚本、
+退出码语义、一条能直接抄的命令——目录就是唯一真源；CLI（scripts/capability.py）
+和文档（references/capabilities.md）都从这里派生，并由 test_capabilities.py
+逐字段对账。
+
+**边界。** 这是「能力」不是「实现」：id 承诺稳定，入口脚本与内部函数可以换；
+`_*.py` 是内部件，不是接口。能力描述符只描述**可被外部调用的工序**，不重抄
+入口脚本自己的参数表——参数与默认值只认各入口的 `--help`（单一真源，抄第二
+份必然漂移）。
+
+**键集封闭。** 多一个键、少一个键都报错（与 images.json 同一口径）：
+  id       稳定能力名，`<域>.<动作>`，全目录唯一
+  stage    1..4，对应 SKILL.md 的四步链
+  title    一句中文名
+  summary  这个能力做什么（产物是什么）
+  when     什么时候该用它（给模型做选择的判据）
+  entry    相对仓库根的入口脚本（必须存在）
+  inputs   输入契约名（取 ARTIFACTS 的键）
+  outputs  输出契约名（取 ARTIFACTS 的键）
+  exit     退出码语义（给调用方判断失败类型）
+  example  一条可直接抄的命令（里面必须出现 entry，否则不是这个能力的示例）
+  docs     参考文档（相对仓库根，必须存在）
+
+Python 3.9 兼容，只用标准库。
+"""
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# 机器可读输出的格式版本：字段增删改时 +1，消费方（模型/脚本）可据此切换读法。
+SCHEMA_VERSION = "1"
+
+# 产物契约词表：inputs / outputs 只能取这里的键。新增产物先登记到这里，
+# 再写进能力——不然「输出了一个没人认识的词」在目录里看起来也像真的。
+ARTIFACTS = {
+    "segments_source.json": "第 1 步结构化稿件（唯一入口契约）",
+    "timing_manifest.json": "第 2 步逐句时间轴（时间单一来源）",
+    "images.json": "配图/动效映射清单",
+    "audio": "逐句 WAV 与 combined.wav（--resume 缓存）",
+    "svg": "单张或目录内的 SVG 配图素材",
+    "spec.json": "工具输入的规格 JSON（canvas_kit / extension）",
+    "steps": "animate.steps 数组（写进 images.json）",
+    "media": "预渲染视频素材路径（写进 images.json）",
+    "index.html": "Hyperframes 工程与预览入口",
+    "out.mp4": "成片",
+    "production_report.json": "制作报告（耗时、降级、成片对账）",
+    "perceptual_report.json": "观感门禁判词与 contact sheet 指针",
+}
+
+KEYS = ("id", "stage", "title", "summary", "when", "entry", "inputs",
+        "outputs", "exit", "example", "docs")
+
+_ID_RE = re.compile(r"^[a-z]+(?:\.[a-z][a-z0-9]*)+$")
+_ENTRY_RE = re.compile(r"^scripts/[\w./-]+\.py$")
+
+# 能力目录（顺序即 list 输出顺序：按四步链从上到下）。
+CAPABILITIES = [
+    {
+        "id": "script.check",
+        "stage": 1,
+        "title": "稿件契约预检",
+        "summary": "把字段契约、分句与段检测跑一遍；不合成、不写任何文件。",
+        "when": "写完 segments_source.json、跑 TTS 或出 HTML 之前；改稿后最便宜的回归。",
+        "entry": "scripts/run.py",
+        "inputs": ["segments_source.json"],
+        "outputs": [],
+        "exit": "0 通过；非 0 为稿件或参数契约错误（stderr 有 [error] 行）。",
+        "example": "python scripts/run.py --source segments_source.json --dry-run",
+        "docs": ["references/writing.md"],
+    },
+    {
+        "id": "tts.synthesize",
+        "stage": 2,
+        "title": "配音与时间轴",
+        "summary": "逐句合成配音并生成 timing_manifest.json 与逐句 WAV（--resume 复用缓存）。",
+        "when": "稿件定稿、要时间轴或成片时；需要 MIMO_API_KEY（--until html 可自动降级无配音预览）。",
+        "entry": "scripts/pipeline.py",
+        "inputs": ["segments_source.json"],
+        "outputs": ["timing_manifest.json", "audio"],
+        "exit": "0 成功；2 稿件/参数契约错误；1 合成或外部依赖失败。",
+        "example": "python scripts/pipeline.py --source segments_source.json -o audio_output --resume",
+        "docs": ["references/tts_pipeline.md"],
+    },
+    {
+        "id": "svg.check",
+        "stage": 3,
+        "title": "SVG 静态自查",
+        "summary": "手绘 SVG 过一遍几何、对比度、字号、构图与数据自查，出错逐条列出。",
+        "when": "画完 SVG 之后、写进 images.json 之前（画错了不会有别的报错）。",
+        "entry": "scripts/check_svg.py",
+        "inputs": ["svg"],
+        "outputs": [],
+        "exit": "0 无 error（可有 warn）；1 有 error；2 没找到 SVG。",
+        "example": "python scripts/check_svg.py images/ --layout auto",
+        "docs": ["references/canvas.md"],
+    },
+    {
+        "id": "canvas.scaffold",
+        "stage": 3,
+        "title": "整页画布脚手架",
+        "summary": "spec.json → 整页画布 SVG + animate 草稿（--emit-steps 或 stdout）。",
+        "when": "整页画布段要从结构清单起手画 SVG 时。",
+        "entry": "scripts/canvas_kit.py",
+        "inputs": ["spec.json"],
+        "outputs": ["svg", "steps"],
+        "exit": "0 成功；2 spec 契约错误。",
+        "example": "python scripts/canvas_kit.py --spec spec.json -o images/seg2.svg --emit-steps steps.json",
+        "docs": ["references/canvas.md"],
+    },
+    {
+        "id": "extension.compile",
+        "stage": 3,
+        "title": "编译期扩展包",
+        "summary": "把画风/素材交给外部工具，产出经统一校验的 svg / steps / media。",
+        "when": "要用内置画风滤镜、转码素材或外部编排草稿时（不进主管线，显式调用）。",
+        "entry": "scripts/extension.py",
+        "inputs": ["spec.json", "svg"],
+        "outputs": ["svg", "steps", "media"],
+        "exit": "0 成功（产物已过统一校验）；1 契约或校验失败。",
+        "example": "python scripts/extension.py --extension scripts/extensions/sketch --spec spec.json -o images/seg1.svg",
+        "docs": ["references/extensions.md"],
+    },
+    {
+        "id": "media.attach",
+        "stage": 3,
+        "title": "预渲染视频接入",
+        "summary": "把预渲染视频接成合规的 images.json 条目（poster/loop/音量/ducking）。",
+        "when": "三维、着色器、网页录屏等离线渲成视频后要进片时。",
+        "entry": "scripts/attach_media.py",
+        "inputs": ["images.json", "media"],
+        "outputs": ["images.json"],
+        "exit": "0 成功；2 参数或素材契约错误。",
+        "example": "python scripts/attach_media.py --images hf-project/images.json --segment seg2 --src images/clip.mp4",
+        "docs": ["references/formats.md"],
+    },
+    {
+        "id": "html.build",
+        "stage": 4,
+        "title": "生成成片 HTML",
+        "summary": "由 timing_manifest.json（+ images.json）生成 Hyperframes 工程与 index.html。",
+        "when": "要直接基于 manifest 出 HTML（不走 run.py 编排）时；版式/主题在入口参数里定。",
+        "entry": "scripts/gen_hyperframes.py",
+        "inputs": ["timing_manifest.json", "images.json"],
+        "outputs": ["index.html"],
+        "exit": "0 成功（warn 不拦）；1 契约错误或素材缺失。",
+        "example": "python scripts/gen_hyperframes.py -m audio_output/timing_manifest.json -o hf-project --images hf-project/images.json --theme paper",
+        "docs": ["references/look.md"],
+    },
+    {
+        "id": "video.render",
+        "stage": 4,
+        "title": "一键编排（预览到成片）",
+        "summary": "按 --until 逐级停（tts/images/html/check/render）；定稿档渲染 MP4 并写成片报告。",
+        "when": "日常入口：迭代用 --until html 看版式，过了再走 check / render（默认）。",
+        "entry": "scripts/run.py",
+        "inputs": ["segments_source.json"],
+        "outputs": ["timing_manifest.json", "images.json", "index.html", "out.mp4",
+                    "production_report.json"],
+        "exit": "0 成功；1 步骤失败或官方门禁有 error；2 入口参数/契约/缺图；3 降级产物未放行；4 成片时长短于容差。",
+        "example": "python scripts/run.py --source segments_source.json -o audio_output --until html",
+        "docs": ["references/rendering.md"],
+    },
+    {
+        "id": "look.perceive",
+        "stage": 4,
+        "title": "观感门禁",
+        "summary": "按段取帧，量空页/死帧/换页时序，产出判词与 contact sheet（只报不拦）。",
+        "when": "出 HTML 或成片后自检「这一页在屏幕上到底有没有东西」。",
+        "entry": "scripts/perceptual.py",
+        "inputs": ["timing_manifest.json", "index.html"],
+        "outputs": ["perceptual_report.json"],
+        "exit": "0 跑完（有 warn 仍 0）；5 --strict 下有 error 级判词；6 取帧失败。",
+        "example": "python scripts/perceptual.py -m audio_output/timing_manifest.json --project hf-project",
+        "docs": ["references/perceptual.md"],
+    },
+]
+
+
+def _copy(cap):
+    """浅拷一层容器：调用方拿到目录后随手改，不能污染真源。"""
+    out = dict(cap)
+    for key in ("inputs", "outputs", "docs"):
+        out[key] = list(cap[key])
+    return out
+
+
+def catalog():
+    """整份能力目录（拷贝）。"""
+    return [_copy(cap) for cap in CAPABILITIES]
+
+
+def ids():
+    return [cap["id"] for cap in CAPABILITIES]
+
+
+def get(cap_id):
+    """按 id 取一张能力卡；没有就返回 None（调用方负责报人话）。"""
+    for cap in CAPABILITIES:
+        if cap["id"] == cap_id:
+            return _copy(cap)
+    return None
+
+
+def validate_catalog(caps=None, root=None):
+    """目录自校验：结构 / 唯一性 / 文件存在 / 产物词表 / 示例与入口一致。
+
+    返回问题清单（[] = 合格）。校验器本身必须能被证伪：test_capabilities.py
+    喂一份改坏的目录，它得报得出来——否则「全绿」只证明它没在看。
+    """
+    caps = CAPABILITIES if caps is None else caps
+    root = ROOT if root is None else root
+    problems = []
+    seen = set()
+    stages = set()
+    if not isinstance(caps, list) or not caps:
+        return ["能力目录为空"]
+    for i, cap in enumerate(caps):
+        where = cap.get("id") if isinstance(cap, dict) else "#%d" % i
+        if not isinstance(cap, dict):
+            problems.append("%s：能力项必须是对象" % where)
+            continue
+        missing = [k for k in KEYS if k not in cap]
+        extra = sorted(set(cap) - set(KEYS))
+        if missing:
+            problems.append("%s：缺字段 %s" % (where, "、".join(missing)))
+        if extra:
+            problems.append("%s：未知字段 %s" % (where, "、".join(extra)))
+        if missing or extra:
+            continue
+        cap_id = cap["id"]
+        if not isinstance(cap_id, str) or not _ID_RE.match(cap_id):
+            problems.append("%s：id 须形如 <域>.<动作>（小写字母、点分隔）" % where)
+        if cap_id in seen:
+            problems.append("%s：id 重复" % cap_id)
+        seen.add(cap_id)
+        stage = cap["stage"]
+        if stage not in (1, 2, 3, 4) or isinstance(stage, bool):
+            problems.append("%s：stage 必须是 1–4 的整数" % cap_id)
+        else:
+            stages.add(stage)
+        for key in ("title", "summary", "when", "exit", "example"):
+            val = cap[key]
+            if not isinstance(val, str) or not val.strip():
+                problems.append("%s：%s 必须是非空字符串" % (cap_id, key))
+        entry = cap["entry"]
+        if not isinstance(entry, str) or not _ENTRY_RE.match(entry):
+            problems.append("%s：entry 必须是 scripts/ 下的 .py 相对路径" % cap_id)
+        elif not os.path.isfile(os.path.join(root, entry)):
+            problems.append("%s：entry 指向的脚本不存在：%s" % (cap_id, entry))
+        for key in ("inputs", "outputs"):
+            vals = cap[key]
+            if not isinstance(vals, list) or not all(isinstance(v, str) for v in vals):
+                problems.append("%s：%s 必须是字符串数组" % (cap_id, key))
+                continue
+            if len(set(vals)) != len(vals):
+                problems.append("%s：%s 里有重复项" % (cap_id, key))
+            for name in vals:
+                if name not in ARTIFACTS:
+                    problems.append("%s：%s 里的 '%s' 不在 ARTIFACTS 词表里"
+                                    % (cap_id, key, name))
+        docs = cap["docs"]
+        if not isinstance(docs, list) or not docs:
+            problems.append("%s：docs 必须是非空数组" % cap_id)
+        else:
+            for rel in docs:
+                if not isinstance(rel, str) or not os.path.isfile(os.path.join(root, rel)):
+                    problems.append("%s：docs 指向的文档不存在：%s" % (cap_id, rel))
+        example = cap["example"]
+        if isinstance(entry, str) and isinstance(example, str) and entry not in example:
+            problems.append("%s：example 里没有出现入口脚本 %s" % (cap_id, entry))
+    for stage in (1, 2, 3, 4):
+        if stage not in stages:
+            problems.append("第 %d 步没有任何能力——四步链缺了一环" % stage)
+    return problems
+
+
+def invoke(cap_id, argv, root=None):
+    """按能力名调用：子进程跑入口脚本，参数原样转交，退出码原样返回。
+
+    不解释参数、不补默认值：参数表只在入口脚本的 argparse 里有一份真源。
+    用子进程而不是进程内 import，是因为每个入口自己会 `sys.exit()` / 重设
+    stdio / 解析 `--help`——隔离在一层进程边界外，接口层不用关心这些副作用。
+    """
+    cap = get(cap_id)
+    if cap is None:
+        raise KeyError(cap_id)
+    root = ROOT if root is None else root
+    entry = os.path.join(root, cap["entry"])
+    cmd = [sys.executable, entry] + [str(a) for a in argv]
+    return subprocess.run(cmd)
+
+
+if __name__ == "__main__":
+    # 直接跑本文件没有意义：真正的命令行在 scripts/capability.py。
+    bad = validate_catalog()
+    for p in bad:
+        print("[error] %s" % p, file=sys.stderr)
+    print("能力目录 %d 项，%s" % (len(CAPABILITIES),
+                                  "校验通过" if not bad else "有 %d 处问题" % len(bad)))
+    sys.exit(1 if bad else 0)

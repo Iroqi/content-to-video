@@ -28,6 +28,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 
 | 你正要做的事 / 症状 | 读这一份 | 什么时候可以跳过 |
 | --- | --- | --- |
+| 不知道这一步用哪条命令、有哪些能力、输入输出契约是什么 | `references/capabilities.md`（或直接跑 `python scripts/capability.py list`） | 已知命令怎么拼时 |
 | 第 1 步写稿：`segments_source.json`；契约报错（字段名/取值/上墙字数）；**顺带定"演什么"**（`layout` / `beats`）；**科普片按六步推演写、推演段必写 `beats`** → `references/science.md`（含可跑示例） | `references/writing.md` | 从不（第 1 步就要用） |
 | 第 2 步配音 | `references/tts_pipeline.md` | 参数与音色全走默认时 |
 | 第 3a 步选形式：这一页要不要演、配图从哪来；缺图 / 图糊 / 被裁 / 生图崩字；「像手画的 / 像素风 / 要个会转的东西」这类说不出名字的画面 | `references/imagery.md` | 全片只要默认版式、不挑画风时 |

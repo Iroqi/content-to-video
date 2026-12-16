@@ -109,7 +109,15 @@ TESTS = os.path.join(ROOT, "tests")
 # 首先/其次…」开头 → 建议试 layout:"points"），只提示不拦稿。新增 1 条用例并进
 # 既有契约文件 tests/test_contracts.py：判据是产物级——build_parts 的 stderr 里
 # 有 "[hint]" 与 'layout:"points"'，普通段落不得报（防止误报）。
-TOTAL_MAX_CASES = 1968
+#
+# 1978：本轮把整条链的功能收成**能力接口**——新增真源 scripts/_capabilities.py
+# （9 项能力的目录与自校验）、壳 scripts/capability.py（list/show/run）、文档
+# references/capabilities.md。新增 10 条用例单独成文件 tests/test_capabilities.py
+# （服务「能力接口」这一个契约，不并进 test_contracts.py：那次管的是稿件字段契约，
+# 与目录结构是两回事）。判据都是产物级：校验器喂一份改坏的目录必须报出对应字段
+# （反向验证，不是空转）；每条能力的入口脚本 `--help` 真能跑；CLI 的 --json 字段
+# 与注册表逐键相等；`run` 的参数与退出码原样透传；文档表与注册表逐行对账。
+TOTAL_MAX_CASES = 1978
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

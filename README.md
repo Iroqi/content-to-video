@@ -116,6 +116,7 @@ HYPERFRAMES_BROWSER_PATH=$(command -v google-chrome) \
 ```
 scripts/     脚本与页面资产（只依赖标准库）
   run.py         编排层：TTS → 配图 → HTML → check → render
+  capability.py  能力接口：查目录 / 看能力卡 / 按能力名调用（目录真源 _capabilities.py）
   pipeline.py    第 2 步：逐句配音与时间轴
   gen_hyperframes.py  第 3–4 步：配图校验、项目生成
   html_renderer.py    稿件时间轴 → 成片 HTML（含 GSAP 时间线）
@@ -138,6 +139,7 @@ tests/       契约测试 ＋ 六道检查脚本
 
 | 你正要做的事 / 症状 | 读这一份 |
 | --- | --- |
+| 不知道这一步用哪条命令、有哪些能力、输入输出契约是什么（能力接口） | [`references/capabilities.md`](references/capabilities.md) |
 | 第 1 步写稿、字段报错、字数上墙；顺带定"演什么"（`layout` / `beats`） | [`references/writing.md`](references/writing.md) |
 | 八类体裁各能交到什么程度；三维 / 着色器 / 网页导览共用的预渲染素材接入片段与管家 CLI | [`references/formats.md`](references/formats.md) |
 | 第 2 步配音、音色表、降级行为 | [`references/tts_pipeline.md`](references/tts_pipeline.md) |

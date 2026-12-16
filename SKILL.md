@@ -21,7 +21,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 ```
 
 只有 `title` 与 `text` 是硬要求（`takeaway` 省了回退标题，`tagline` 省了兜底"补充阅读"，`kicker` 省了就没有标题上沿那行分类小字）。
-**结构页按体裁加，不是默认件**：章节型（周报 / 宣传片 / 科普六步）才写 `opening`/`closing` 当目录与小结卡；叙述展开型（故事 / 案例 / 影评）不写 `opening`，让首段第一句带钩子直接进场，见 `references/formats.md`「结构页按体裁路由」。这一步不用管 `layout`（默认槽位版式最稳）、配图（没图只是警告，槽位页照样出 HTML）、动画（版式自带；科普推演片的 `beats` 例外，必须在第 1 步写稿时定，见 `references/science.md`）。预览满意再补配图（`imagery.md`）、该演的段写 `beats`（`motion.md`）、节奏配色（`look.md`「动画：实现要点」）；**没有配音 key 时先看版式**。报错直接查下表，别通读文档。
+**结构页按体裁加，不是默认件**：章节型（周报 / 宣传片 / 科普六步）才写 `opening`/`closing` 当钩子封面与带走清单（默认 hero 组件卡）；叙述展开型（故事 / 案例 / 影评）不写 `opening`，让首段第一句带钩子直接进场，见 `references/formats.md`「结构页按体裁路由」。这一步不用管 `layout`（默认槽位版式最稳）、配图（没图只是警告，槽位页照样出 HTML）、动画（版式自带；科普推演片的 `beats` 例外，必须在第 1 步写稿时定，见 `references/science.md`）。预览满意再补配图（`imagery.md`）、该演的段写 `beats`（`motion.md`）、节奏配色（`look.md`「动画：实现要点」）；**没有配音 key 时先看版式**。报错直接查下表，别通读文档。
 
 ## 这份文档怎么用
 按此刻这一步找那一行，出错按症状找同一张表。前五步对应 `run.py` 的五个阶段；第 3 步内部分 3a / 3b——**3a 选形式，看稿子就能答；3b 画图写编排，要等 `timing_manifest.json` 出来才卡得准点**。
@@ -64,7 +64,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 **③ 视觉契约**（违反则画面就散）
 - **视觉真源**：版式/字体/动画参数在 `scripts/_template.py`（经 `--ctv-*` 注入），配色在 `scripts/_theme.py`，`scripts/_assets/` 只放样式表与运行时脚本。随画幅变的观感常量写那两个 py，别在 CSS 里存第二份。令牌两侧必须对得上：CSS/JS 用到的每一枚都得注进 `:root`，注进去的每一枚都得有人读——`var()` 取不到值是静默失效，页面照样生成、门禁照样全绿。
 - **双画幅**：`--aspect portrait|landscape`，默认 portrait（1080×1440），landscape 为 1920×1080。画幅在生成 HTML 时一次性确定。
-- **先定编排，再选版式**：`canvas` = 整页一张画面（可以静态，不必逐拍演）；不写 `layout` = 槽位版式（标题区 + 配图槽 + 句子流），agenda 卡兜开局与收尾。选型见 `references/writing.md`「哪些段值得交给 canvas」。
+- **先定编排，再选版式**：`canvas` = 整页一张画面（可以静态，不必逐拍演）；不写 `layout` = 槽位版式（标题区 + 配图槽 + 句子流）；`statement` = 一页一句的文字海报、`points` = 编号要点列表（都不必配图，`points` 必带 `points` 字段）；开局与收尾默认是 `hero` 组件卡（开屏钩子封面 / 结尾带走清单，`opening_layout` 写 `"agenda"` 才退回老目录卡）。选型见 `references/look.md`「组件化版式」与 `references/writing.md`「哪些段值得交给 canvas」。
 
 **④ 交付纪律**（违反则出片没验过）
 - **演的决策在第 1 步定**：画面要跟着旁白变，就在写稿时把 `beats`（第几句旁白时画面变成什么，人话）写进那一段，再落 `animate`。`on` 必填，写不出说明这一拍没想清楚；句序只按终止标点切、由文本定死，配音不改句子也不改编号，配音后核一遍只是兜底（越界 exit 2）。见 `references/writing.md` 与 `references/motion.md`。
@@ -115,7 +115,7 @@ python scripts/run.py --source SOURCE -o OUTPUT --until check  # 只过官方门
 python scripts/run.py --source SOURCE -o OUTPUT                # 定稿：TTS → 配图 → HTML → render
 ```
 
-用浏览器打开 `hf-project/index.html` 预览。每个内容段和 agenda 卡都要滚到，看画布是否贴合、文字是否溢出、标题层级是否一致。日志里的 `[warn]`（行数截断、`nameTrim` 硬切、横屏标题降字号、配图不够大/比例不贴合、视频不够这一段长）都要回头处理。
+用浏览器打开 `hf-project/index.html` 预览，每个内容段与结构页都要滚到：画布是否贴合、文字是否溢出、标题层级是否一致。日志里的 `[warn]`（行数截断、`nameTrim` 硬切、横屏标题降字号、配图不够大/比例不贴合、视频不够这一段长）都要回头处理。
 
 `hyperframes check` 已接进 `run.py`：不给 `--until` 时渲染前自动跑一次，有 error 直接停下；单独验收版式用 `--until check`。已知噪声与必须当真的条目见 `references/rendering.md`「官方校验命令」——**Lint 有 error 时 browser 五阶段整个不跑，全 0 项不是通过、是失明**。另两条各管一件事：`doctor` 体检渲染依赖，`snapshot --at <秒>` 按时刻取 PNG（**是取帧工具，不是门禁**）。按症状定位走 `references/troubleshooting.md`。改文案、换配图、调结构一律 `--until html`，人工确认后再整片渲一次（固定开销与调参见 `rendering.md`「渲染性能：什么时候该动这几个参数」）。
 
@@ -123,6 +123,7 @@ python scripts/run.py --source SOURCE -o OUTPUT                # 定稿：TTS �
 
 参数只认一处真源：`python scripts/run.py --help`（常用十来条；调参与逃生口在 `--help-all`）。这里只留 `--help` 看不出来的：
 
+- `--theme {dark,ember,paper}` 整期一个主题（默认 `dark`；`paper` 暖纸浅底、`ember` 暖夜深色，只换表面不碰版式几何，见 `look.md`「主题」）；`--aspect portrait|landscape` 两画幅。
 - `--workers` 同名不同义：`run.py` 的是**渲染抓帧**并行度，`pipeline.py` 的是 **TTS 并发**数。
 - `--until html` 是迭代档（出 HTML 即停、人工预览），`--until check` 停在官方门禁之后，`--until render`（默认）才出成片。前两档没 key 时**自动加 `--no-tts`**（报告记 skipped、产物标 degraded）；不给 `--until` 的定稿路径绝不降级——无声片不是成片。
 - **调试旗标一律不进交付，`--draft` 是它们的总开关**：一次放行占位 / ease / 缺 src 降级 / 槽位比例·对比度与画布字号降 warn / 渲染 best-effort。`--until html` 之外带它们跑渲染在入口 exit 2；安全类与画布档判据在 draft 下照旧拦截。差异由 `production_report` 的 `draft` 标记与 skipped 清单点名。`check_svg.py` 同样吃 `--draft`。

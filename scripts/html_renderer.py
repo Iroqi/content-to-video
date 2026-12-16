@@ -49,6 +49,7 @@ import _lens  # noqa: E402  瞬时折射场 / 方向随 t 旋转 / 生成期采�
 import _swarm  # noqa: E402  闭式邻域场 / 元素互为源 / 生成期采样的单一真源
 from _stage_carry import (carry_pages, inline_svg_author_view, judging_row,
                           rewrite_inline_svg_animate_targets)
+import _components as comp  # 组件化版式（hero / statement / points）
 
 
 # ── 离散帧档的统一分派表 ────────────────────────────────────────────────
@@ -821,6 +822,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     # 从模板提取 CSS 变量值
     _tl = rc.tl = tpl_layout["title"]
     _ag = rc.ag = tpl_layout["agenda"]
+    _hero = rc.hero = tpl_layout["hero"]
     # 页底字幕（整页画布的可选层）的字号/几何各画幅一份，挂在模板顶层 `plate`
     rc.plate = tpl["plate"][aspect]
     # 字幕层的槽高：滚动距离的**唯一真源**（CSS 窗口高度与补间位移同读它）。
@@ -950,7 +952,14 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     rc.frame = _fr
     # 背景/质感层与表面层（卡片底、媒体卡、玻璃底）的真源也在模板：CSS 只读
     # var(--ctv-bg-*) / var(--ctv-sf-*)，两处任一改数都只改模板一处。
-    _bgx = tpl["bg"]
+    # 主题可覆写三枚外观量（暗角/颗粒/角光）：浅色纸面沿用暗色主题的暗角会发脏。
+    # 缺省值仍在 _template.py 的 bg 块，主题只做登记式覆盖，不在 CSS 存第二份。
+    _bgx = dict(tpl["bg"])
+    for _tk, _tv in (("vignette", "vignette"),
+                     ("grainOpacity", "grainOpacity"),
+                     ("cornerGlowAlpha", "cornerGlowAlpha")):
+        if _tv in rc.theme_colors:
+            _bgx[_tk] = rc.theme_colors[_tv]
     _sf = tpl["surface"]
     rc.bg_tokens = _bgx
     rc.surface = _sf
@@ -1081,6 +1090,12 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-ag-idx-min:{_ag["idxMinWidth"]}px;--ctv-ag-name:{_ag["nameSize"]}px;
   --ctv-ag-dur:{_ag["durSize"]}px;--ctv-ag-gap:{_ag["rowGap"]}px;
   --ctv-ag-row-pad:{_ag["rowPad"]}px;--ctv-ag-verse-w:{_ag["verseMaxWidth"]}px;--ctv-ag-list-mt:{_ag["listMarginTop"]}px;
+  --ctv-hero-kick:{_hero["kickerSize"]}px;--ctv-hero-meta:{_hero["metaSize"]}px;
+  --ctv-hero-ch-size:{_hero["chapterSize"]}px;--ctv-hero-ch-idx:{_hero["chapterIdxSize"]}px;
+  --ctv-hero-ch-cols:{_hero["chapterCols"]};--ctv-hero-rule-h:{_hero["ruleHeight"]}px;
+  --ctv-hero-ghost:{_hero["ghostSize"]}px;--ctv-hero-title-lh:{_hero["titleLineHeight"]};
+  --ctv-pt-size:{_hero["pointsSize"]}px;--ctv-pt-idx:{_hero["pointsIdxSize"]}px;
+  --ctv-pt-gap:{_hero["pointsGap"]}px;
   --ctv-amb-rx:{_amb["rx"]}%;--ctv-amb-ry:{_amb["ry"]}%;
   --ctv-amb-cx:{_amb["cx"]}%;--ctv-amb-cy:{_amb["cy"]}%;
   --ctv-amb-alpha:{_amb["alpha"]}%;--ctv-amb-edge:{_amb["edge"]}%;
@@ -1601,6 +1616,35 @@ def is_full_bleed_card(card):
     return card.layout in FULL_BLEED_LAYOUTS
 
 
+def _component_title_px(rc, seg, kind):
+    """组件版式（hero / statement / recap）的标题字号：按可用宽度与目标行数推导。
+
+    模型只管写标题，不再自己估字号：字数多就按块宽等比降档，直到压进目标行数
+    或撞到模板里的可读下限（`layout.<画幅>.hero.*Min`）。竖屏/横屏目标行数
+    不同（竖屏 2 行、文字海报 3 行；横屏 2 行），两画幅共用同一条公式。
+    """
+    h = rc.hero
+    title = str(seg["title"]).strip()
+    n = max(1, len(title))
+    avail = max(1.0, rc.width - 2 * float(rc.ag["insetX"]))
+    if kind == "statement":
+        max_s = float(h["statementTitleMax"])
+        min_s = float(h["statementTitleMin"])
+        target = 3 if rc.aspect == "vertical" else 2
+    elif kind == "recap":
+        max_s = float(h["titleSize"]) * 0.72
+        min_s = float(h["titleMinSize"])
+        target = 2
+    else:
+        max_s = float(h["titleSize"])
+        min_s = float(h["titleMinSize"])
+        target = 2
+    per_line = max(1, math.ceil(n / target))
+    size = avail / per_line
+    size = max(min_s, min(max_s, size))
+    return f"{int(size)}px"
+
+
 def _prepare_card(rc, clip):
     """把一段归一成渲染消费的全部形状：id/颜色/版式判定 + 标题字号 +
     各部件 HTML（题头组、配图、句子流、卡壳、进度条）。
@@ -1626,12 +1670,21 @@ def _prepare_card(rc, clip):
     # 库调用方仍带映射时这里也强制忽略。
     layout = seg_layout(seg)
     is_agenda = layout == "agenda"
+    # 组件化版式：hero（结构性页强钩子封面 / 带走清单）、statement（文字海报）、
+    # points（编号要点页）。三者由 _components.py 产出完整列 DOM，不需要配图，
+    # 也不走旧 agenda 的投影表结构。
+    is_hero = layout == "hero"
+    is_statement = layout == "statement"
+    is_points = layout == "points"
+    is_component = is_hero or is_statement or is_points
     # 开屏整页编排：开屏页（sid="opening"）且是 agenda 版式时**默认强绑定**——
     # 不读任何可配置键（opening_animation 已随默认强绑定从契约移除，见
     # _source_schema）。closing 页与内容段不进入这条编排；开屏页写 canvas
     # 版式（整页海报）时同样没有文本编排（agenda 的 DOM 都不生成）。
     full_opening = sid == "opening" and is_agenda
-    has_image = (sid in rc.images) and not is_agenda
+    # 新默认开屏 hero 的编排（钩子封面）；旧 agenda 开屏保留原 full 编排。
+    hero_opening = sid == "opening" and is_hero
+    has_image = (sid in rc.images) and not (is_agenda or is_component)
     # 并置对比（layout: "compare"）：图槽一分为二，左右各一张。两张图的记录被
     # 摊平成 `{sid}:0` / `{sid}:1`，所以 has_image 要按分格重新判——单看
     # `sid in rc.images` 在这一版式上永远为假，会走进"缺图"那条分支。
@@ -1669,14 +1722,21 @@ def _prepare_card(rc, clip):
     # tagline / verse / title_wrap 同理整条不生成：canvas 分支的装配一个都不
     # 消费，白算之外还会把 `font-size:;`（title_size 为空的守卫值）嵌进一串
     # 永不发射的 HTML 里——死代码不该长得像坏 CSS。
-    title_size = "" if is_canvas else _title_font_px(rc, seg, sid, is_agenda)
+    if is_canvas:
+        title_size = ""
+    elif is_hero:
+        title_size = _component_title_px(rc, seg, "recap" if sid == "closing" else "hero")
+    elif is_statement:
+        title_size = _component_title_px(rc, seg, "statement")
+    else:
+        title_size = _title_font_px(rc, seg, sid, is_agenda)
     # agenda 卡的副标题是 `.agenda-kicker`（`_agenda_col_html` 画在 `.agenda-head`
     # 里），**不是** `#tag-{sid}`——这一行算出来也不会进 DOM。留着它，
     # `card.tagline_html` 就对"这一段到底画没画副标题"给了第二个答案：副标题入场
     # 补间会指向一个永远不存在的元素（与画布页那段"死代码不该长得像坏 CSS"同源）。
     # 整页画布的字幕层只有一句话（references/canvas.md「字幕层」），tagline 是槽位
     # 版式的题头组才有的一行，这一页不画。
-    tagline_html = ("" if (is_canvas or is_agenda)
+    tagline_html = ("" if (is_canvas or is_agenda or is_component)
                     else _tagline_html(rc, seg, sid, ac))
     # 结尾 kicker 的**存在性**：`_kicker_entrance_lines` 拿它当闸门，与
     # `tagline_html` 同一个口径——补间只在"真有这一行"时生成。开屏那行不在这里
@@ -1706,7 +1766,7 @@ def _prepare_card(rc, clip):
     # 一整套错的几何。
     no_image_slot = (bool(getattr(rc, "no_image", False))
                      and not has_image
-                     and not (is_agenda or is_canvas))
+                     and not (is_agenda or is_canvas or is_component))
     verse_html = (_plate_caption_html(seg, sid, ac_text_attr) if has_caption
                   else "" if is_canvas
                   else _verse_html(seg, sid, ac_text_attr))
@@ -1714,7 +1774,7 @@ def _prepare_card(rc, clip):
     # 承担（内容不同、版式不同），两行都画会在开屏上叠出两条小字。
     # 算在这里而不是 title_wrap 里：卡片上要挂 `data-kicker`（见下），
     # 好让右上角那枚 `01/04` 抬到同一条抬头线上。
-    kicker_row = ("" if (is_canvas or is_agenda)
+    kicker_row = ("" if (is_canvas or is_agenda or is_hero)
                   else _kicker_row_html(rc, seg, sid, ac))
 
     # 标题与句子流都走 CSS flex 文档流，宽度由 CSS 约束，Python 侧
@@ -1765,7 +1825,9 @@ def _prepare_card(rc, clip):
     # 只认第一个，第二个静默丢弃——章节刻度会整层不画，而产物看起来完全正常）。
     card_attrs = (
         f'  <div id="{sid}" class="clip seg-card'
-        + (" agenda-card" if is_agenda else " seg-canvas" if is_canvas else "")
+        + (" agenda-card" if is_agenda else " seg-canvas" if is_canvas
+           else " hero-card" if is_hero else " statement-card" if is_statement
+           else " points-card" if is_points else "")
         + (" text-only" if no_image_slot else "")
         + f'" data-start="{win_start:.2f}" data-duration="{vis_d:.2f}" '
         + f'data-accent="{ac_attr}" data-track-index="1" '
@@ -1776,7 +1838,7 @@ def _prepare_card(rc, clip):
         # 内联 clip-path 与开场补间的 from 同源（偶数页 = 缺省档，奇数页 = 它自己的
         # 那一条）；奇数页另写一对变量供 `style.clipPath` 那条通道取用。
         + f'style="{chapter_style}--seg-accent:{ac_attr};--seg-accent-text:{ac_text_attr};'
-        + f'clip-path:{_card_wipe_from(rc, clip)[0]};{_card_wipe_alt_style(rc, clip)}">\n'
+        + _wipe_inline_style(rc, clip) + _card_wipe_alt_style(rc, clip) + '">\n'
         + '    <div class="bg"></div>\n    <div class="grid"></div>\n    <div class="micro"></div>\n'
         + ticks_html
     )
@@ -1790,7 +1852,7 @@ def _prepare_card(rc, clip):
     _tag_rev = (f'      <div class="title-reveal" id="rev-tag-{sid}">'
                 f'{tagline_html}</div>\n' if tagline_html else "")
     # 题头上沿的小字行（已在卡片属性区之前算好，见 `kicker_row` 的注释）。
-    title_wrap = ("" if is_canvas else (
+    title_wrap = ("" if (is_canvas or is_component) else (
         (f'{kicker_row}\n' if kicker_row else "")
         + f'    <div class="seg-title-wrap">\n'
         f'      <div class="title-reveal" id="rev-title-{sid}">'
@@ -1801,7 +1863,8 @@ def _prepare_card(rc, clip):
         f'    </div>'
     ))
     return SimpleNamespace(
-        seg=seg, sid=sid, s=s, d=d, wipe=clip["wipe"], win_start=win_start,
+        seg=seg, sid=sid, s=s, d=d, wipe=clip["wipe"],
+        wipe_clip=clip.get("wipe_clip", clip["wipe"]), win_start=win_start,
         # vis = 这一页真正在画面上的时长（[擦除起点, 被下一页盖住]），也是
         # data-duration 写进标签的那个数。开屏编排按它归一，不按 d：编排锚在
         # 擦除起点，可用时长里还含着入场那段 wipe，短开场段里两者差一整个 gap。
@@ -1812,6 +1875,9 @@ def _prepare_card(rc, clip):
         is_closure=bool(clip.get("closure")),
         ac=ac, ac_attr=ac_attr,
         ac_text_attr=ac_text_attr, layout=layout, is_agenda=is_agenda,
+        is_hero=is_hero, is_statement=is_statement, is_points=is_points,
+        is_component=is_component,
+        hero_opening=hero_opening, is_recap=(sid == "closing" and is_hero),
         has_image=has_image, is_canvas=is_canvas, is_caption=has_caption,
         title_size=title_size,
         full_opening=full_opening,
@@ -1879,6 +1945,26 @@ def _plate_caption_html(seg, sid, ac_text_attr):
 
 def _assemble_card(rc, card, clips, manifest):
     """按版式把部件拼成卡片 DOM：四种形态只差部件取舍与顺序。"""
+    if card.is_hero:
+        rows, tail_rows = _agenda_rows(card.sid, clips, manifest, rc.ag)
+        card.agenda_row_count = len(rows) + len(tail_rows)
+        card.has_recap_cta = bool(tail_rows)
+        if card.sid == "closing":
+            col = comp.recap_html(card.seg, rows, tail_rows,
+                                  card.title_size, card.verse_html)
+        else:
+            col = comp.hero_cover_html(card.seg, rows,
+                                       card.title_size, card.verse_html)
+        return (card.card_open + col + card.progress_html + '  </div>')
+    if card.is_statement:
+        col = comp.statement_html(card.seg, card.title_size, card.kicker_row,
+                                  card.chapter_html, card.verse_html)
+        return (card.card_open + col + card.progress_html + '  </div>')
+    if card.is_points:
+        col = comp.points_html(card.seg, card.seg.get("points") or [],
+                               card.title_size, card.kicker_row,
+                               card.chapter_html, card.verse_html)
+        return (card.card_open + col + card.progress_html + '  </div>')
     if card.is_agenda:
         # agenda 卡：head+列表在 .agenda-col 内，verse 收在列尾（锚底），
         # 进度条留在卡底部（col 之外，贴屏底）。
@@ -1955,6 +2041,41 @@ def _card_wipe_from(rc, clip):
     """
     alt = clip.get("wipe_alt")
     return alt if alt else _wipe_pair(rc)
+
+
+def _is_no_wipe_page(clip):
+    """第一页（开屏）不做擦除入场：第 0 帧就是分享封面，必须整页可见。
+
+    `first_frame_empty` 的 canon（references/rendering.md「Craft 阶段」）说
+    第 0 帧只有背景 = 封面是黑的。若开屏页也走"整页 inset(100%) → 擦出来"，
+    无论标题处于什么起点，t=0 都在裁窗之外。所以第一页的 wipe 恒为 0，
+    它的"入场"完全交给版式自己的编排（hero 的标题从半程起点推到位、agenda 的
+    full 编排同样锚在 win_start）。
+    """
+    return round(float(clip.get("start", 0.0)), 2) <= 0.0 and clip.get("wipe") == 0.0
+
+
+def _wipe_inline_from(rc, clip):
+    """内联 clip-path 的起始值：第一页直接是全开（不裁剪），其余取 `_card_wipe_from`。"""
+    if _is_no_wipe_page(clip):
+        return "inset(0% 0 0 0)"
+    return _card_wipe_from(rc, clip)[0]
+
+
+def _wipe_inline_style(rc, clip):
+    """卡片内联的 `clip-path:` 声明：第一页**不写**（连全开的 inset 都不写）。
+
+    原因不在观感而在审计：hyperframes 的 Layout/Craft 探针在发现**有** clip-path
+    祖先的候选文字时，会临时把全页 `pointer-events:none` 的层改成 `auto` 再
+    `elementFromPoint` 探针（`restoreHitTesting`）。本模板的 `.grain` 是全屏
+    z-index 4 的 pointer-events:none 颗粒层——被临时改成 auto 后它挡在所有文字
+    之上，于是每个候选都被判"被裁掉"，首帧 `painted=false` 报 `first_frame_empty`。
+    第一页不写 clip-path（它本来就不该被裁），探针不进 `restoreHitTesting`，
+    第 0 帧的标题/水印被如实读到。
+    """
+    if _is_no_wipe_page(clip):
+        return ""
+    return f'clip-path:{_card_wipe_from(rc, clip)[0]};'
 
 
 def _card_wipe_alt_style(rc, clip):
@@ -2150,7 +2271,8 @@ def _line_timeline_lines(rc, card):
     h = rc.height
     lines = [
         f'tl.fromTo("#line-{card.sid}",{{y:{h:.1f}}},{{y:'
-        f'{-a_["propLine"]["thickness"]:.1f},duration:{card.wipe:.2f},'
+        f'{-a_["propLine"]["thickness"]:.1f},'
+        f'duration:{getattr(card, "wipe_clip", card.wipe):.2f},'
         f'ease:"{_wipe_ease(rc)}"}},{card.win_start:.2f})',
     ]
     if card.peel:
@@ -3212,6 +3334,135 @@ def _full_opening_lines(rc, card):
     return lines
 
 
+def _hero_opening_lines(rc, card):
+    """开屏强钩子页（layout:"hero"，默认）的整页编排。
+
+    动作分成四层，全部锚在擦除起点：期号水印先落（纵深）→ 标题逐字从裁窗里
+    被推上来（主句）→ 强调线从左长出（停顿）→ 章节条跟着浮起（预告）。参数
+    真源在模板 animation.opening.hero，可见窗口装不下时整体等比压缩。
+    """
+    sid, t = card.sid, card.win_start
+    hp = rc.anim.get("opening", {}).get("hero")
+    if not hp:
+        return []
+    g, kk, tt, rr, cc = hp["ghost"], hp["kicker"], hp["title"], hp["rule"], hp["chapters"]
+    n_chars = max(1, len(re.sub(r"\s", "", str(card.seg.get("title") or ""))))
+    n_rows = max(0, int(getattr(card, "agenda_row_count", 0) or 0))
+    need = max(
+        g["delay"] + g["duration"],
+        kk["delay"] + kk["duration"],
+        tt["delay"] + tt["duration"] + tt["stagger"] * max(0, n_chars - 1),
+        rr["delay"] + rr["duration"],
+        cc["delay"] + cc["duration"] + cc["stagger"] * max(0, n_rows - 1),
+    )
+    k = 1.0
+    if card.vis and card.vis < need:
+        k = max(card.vis / need, float(rc.anim["opening"]["full"]["budget"]["minFactor"]))
+        if (card.vis / need) < k:
+            k = card.vis / need
+    # 首帧钩子（`first_frame_empty`）：擦除起点那一帧不能只有背景——第 0 帧就是
+    # 社交平台的分享封面。做法是给标题一条**非零起点的揭示**：`.t-in` 的 y 起点
+    # 取 `1 − fs` 比例（fs = 首帧预演进度），标题在 t=0 已有一段推到裁窗里；
+    # 水印与强调线也从半程起步，第 0 帧就有纵深和强调线。补间的落点、曲线、
+    # 错峰全不变，只是起点从零态抬到 `fs` 处——`fs` 真源在模板
+    # `animation.opening.hero.title.start`（0 则维持全零态旧行为）。
+    fs = min(max(float(tt.get("start", 0.0) or 0.0), 0.0), 0.9)
+    lines = [
+        f'tl.from("#ghost-{sid}",{{opacity:{1.0 - fs if fs else 0:.2f},'
+        f'y:{g["y"] * (1.0 - fs) if fs else g["y"]},'
+        f'scale:{round(1.0 + (g["scale"] - 1.0) * (1.0 - fs), 3) if fs else g["scale"]},'
+        f'duration:{g["duration"] * k:.2f},ease:"{g["ease"]}"}},{t + g["delay"] * k:.2f})',
+        f'tl.from("#{sid} .hero-kicker",{{opacity:0,y:{kk["y"]},'
+        f'duration:{kk["duration"] * k:.2f},ease:"{kk["ease"]}"}},'
+        f'{t + kk["delay"] * k:.2f})',
+    ]
+    rise_px = round(float(str(card.title_size).replace("px", "")) * float(tt["rise"]), 2)
+    y0 = round(rise_px * (1.0 - fs), 2) if fs else rise_px
+    lines.append(
+        f'tl.from("#{sid} .hero-title .t-in",{{y:{y0},'
+        f'duration:{tt["duration"] * k:.2f},stagger:{tt["stagger"] * k:.3f},'
+        f'ease:"{tt["ease"]}"}},{t + tt["delay"] * k:.2f})'
+    )
+    b0 = round(float(tt["blur"]) * (1.0 - fs), 2) if fs else tt["blur"]
+    lines.append(
+        f'tl.from("#{sid} .hero-title",{{filter:"blur({b0}px)",'
+        f'duration:{tt["blurDuration"] * k:.2f},ease:"power2.out"}},'
+        f'{t + tt["delay"] * k:.2f})'
+    )
+    lines.append(
+        f'tl.from("#{sid} .hero-rule",{{scaleX:{round(fs, 2) if fs else 0},'
+        f'duration:{rr["duration"] * k:.2f},ease:"{rr["ease"]}"}},'
+        f'{t + rr["delay"] * k:.2f})'
+    )
+    if n_rows:
+        lines.append(
+            f'tl.from("#{sid} .hero-ch",{{opacity:0,y:{cc["y"]},'
+            f'duration:{cc["duration"] * k:.2f},stagger:{cc["stagger"] * k:.3f},'
+            f'ease:"{cc["ease"]}"}},{t + cc["delay"] * k:.2f})'
+        )
+    return lines
+
+
+def _recap_lines(rc, card):
+    """结尾带回页（layout:"hero" 的 closing）的逐条落位。"""
+    sid = card.sid
+    hp = rc.anim.get("opening", {}).get("hero", {}).get("recap")
+    if not hp:
+        return []
+    _k = _entrance_k(rc, card)
+    y, dur, stg, ease = hp["y"], hp["duration"] * _k, hp["stagger"] * _k, hp["ease"]
+    lines = []
+    if card.seg.get("tagline"):
+        lines.append(
+            f'tl.from("#{sid} .hero-kicker",{{opacity:0,y:12,duration:{dur:.2f},'
+            f'ease:"power2.out"}},{card.s + 0.05:.2f})')
+    if getattr(card, "agenda_row_count", 0):
+        lines.append(
+            f'tl.from("#{sid} .recap-row",{{opacity:0,y:{y},duration:{dur:.2f},'
+            f'stagger:{stg:.3f},ease:"{ease}"}},{card.s + hp["delay"]:.2f})')
+    if getattr(card, "has_recap_cta", False):
+        lines.append(
+            f'tl.from("#{sid} .recap-cta",{{opacity:0,y:{y},duration:{dur:.2f},'
+            f'ease:"{ease}"}},{card.s + hp["delay"] + 0.18:.2f})')
+    return lines
+
+
+def _statement_lines(rc, card):
+    """文字海报页的强调线：标题入场之后从左长出。"""
+    sid, _k = card.sid, _entrance_k(rc, card)
+    a = rc.anim["titleEntrance"]
+    lines = [
+        f'tl.from("#{sid} .statement-rule",{{scaleX:0,'
+        f'duration:{a["duration"] * _k:.2f},ease:"{a["ease"]}"}},'
+        f'{card.s + a["duration"] * _k * 0.35:.2f})',
+    ]
+    if card.seg.get("tagline"):
+        lines.append(
+            f'tl.from("#{sid} .statement-tagline",{{opacity:0,y:14,'
+            f'duration:{a["duration"] * _k:.2f},ease:"power2.out"}},'
+            f'{card.s + a["duration"] * _k * 0.4:.2f})')
+    return lines
+
+
+def _points_lines(rc, card):
+    """要点页：第 i 条要点绑到旁白句子（均匀映射，不靠手写 beats），
+    句到哪条落哪条。行数多于句数时同一句起跑、用 0.08s 错峰分开。"""
+    sid = card.sid
+    pts = card.seg.get("points") or []
+    sents = card.seg.get("sentences") or []
+    if not pts or not sents:
+        return []
+    n, ns = len(pts), len(sents)
+    lines = []
+    for i in range(n):
+        si = min(ns - 1, (i * ns) // n)
+        at = max(card.s, float(sents[si]["start_time"]) + i * 0.08)
+        lines.append(
+            f'tl.from("#{sid} .point-row:nth-child({i + 1})",{{opacity:0,y:26,'
+            f'duration:0.45,ease:"power3.out"}},{at:.2f})')
+    return lines
+
+
 def _still_image_carrier_sid(rc, card):
     """这张卡有没有可独立收拢的静态图载体（有则返回 sid，否则 None）。
 
@@ -3787,7 +4038,14 @@ def _card_timeline_lines(rc, card):
     w_from, w_to = _wipe_pair(rc)
     wipe_dur = max(card.wipe, 0.01)
     alt = getattr(card, "wipe_alt", None)
-    if alt is None:
+    if card.win_start <= 0.0 and card.wipe == 0.0:
+        # 第一页（开屏）：不做擦除入场，也**不写任何 clipPath 补间**——写了
+        # GSAP 会把 clipPath 写回 style（hasClipPath=true），审计探针又会进
+        # restoreHitTesting 把 .grain 临时改成可命中、把文字全判成被裁掉
+        # （见 `_wipe_inline_style`）。整页从 t=0 起整张可见，动效交给版式自己
+        # 的入场编排。
+        pass
+    elif alt is None:
         lines.append(
             f'tl.fromTo("#{sid}",{{clipPath:"{w_from}"}},'
             f'{{clipPath:"{w_to}",duration:{wipe_dur:.2f},'
@@ -3806,7 +4064,7 @@ def _card_timeline_lines(rc, card):
     # 入场动效预算随段长归一化：短段整体压缩，长段维持原速。
     _k = _entrance_k(rc, card)
     # Title entrance（画布页没有 HTML 标题，标题在画布里，补间一起跳过）
-    if not card.is_canvas and not card.full_opening:
+    if not card.is_canvas and not card.full_opening and not getattr(card, "hero_opening", False):
         a_title = a_["titleEntrance"]
         _rh = _title_rhythm(a_title, getattr(card, "title_ordinal", 0))
         # 标题入场 = 一条揭示边（裁窗 + 字同步走），不是整块缩放。四档轮换的只有
@@ -3832,6 +4090,14 @@ def _card_timeline_lines(rc, card):
     # 正好铺满擦除窗口。时长是编排的一部分，不随段长归一化。
     if card.full_opening:
         lines.extend(_full_opening_lines(rc, card))
+    if getattr(card, "hero_opening", False):
+        lines.extend(_hero_opening_lines(rc, card))
+    if getattr(card, "is_recap", False):
+        lines.extend(_recap_lines(rc, card))
+    if getattr(card, "is_statement", False):
+        lines.extend(_statement_lines(rc, card))
+    if getattr(card, "is_points", False):
+        lines.extend(_points_lines(rc, card))
     if card.has_image and not is_full_bleed_card(card) and not card.is_keep:
         a_img = a_["imageEntrance"]
         # 配图卡（两画幅）从下方滑入（y）。agenda 卡无配图，不入场。
@@ -3918,8 +4184,8 @@ def generate_html(manifest, audio_src, images=None,
             `_images_schema.validate_images_json` 在上游拒收）；None/缺键 = 该段纯文字。
         aspect: portrait/vertical（3:4）或 landscape（16:9）；data-aspect 与默认
             画布尺寸都按它取，归一化在函数体内完成。
-        theme: 只改背景渐变/网格/正文，不改每段 accent 彩色；
-            当前只有 "dark"（见 _theme 的主题注册表）。
+        theme: 只改背景渐变/网格/正文与三枚表面观感；
+            可选 dark / paper / ember（见 _theme 的主题注册表）。
         gsap_src: 默认指向 composition 项目内的 vendor/，不访问 CDN。
         fps: 写进 data-fps 的渲染提示（渲染命令 --fps 可覆盖）；24 比 30 少抓
             20% 帧、出片更快。
@@ -3998,9 +4264,22 @@ def generate_html(manifest, audio_src, images=None,
         # 全由 animate 驱动（对标 3b1b 的连续镜头，而非翻页）。
         # 接续页同理且更要紧：这一页的画面是上一页演完的样子，
         # 擦进来就是把同一幅画"翻页"了一次，正好抵消 _stage_carry 烘焙的意义。
+        clip["first_page"] = (i == 0)
+        # wipe_clip = 只作用于 clip-path 擦除的那一份时长。首屏（i==0）在 line
+        # 档下仍保留 `_wd` 的笔程给引导线用，但它的 clip-path 擦除被归零（见下）。
+        clip["wipe_clip"] = clip["wipe"]
         if (is_full_bleed(clip["seg"])
-                or _is_keep_page(rc, clip["seg"]["id"])):
+                or _is_keep_page(rc, clip["seg"]["id"])
+                or i == 0):
+            # 第一页（开屏）不做擦除入场：第 0 帧就是社交平台的分享封面，
+            # `first_frame_empty` 的门禁指名要首帧有字或有关键画面。整页初始
+            # 不可见、靠 0.4s 擦出来，封面帧就永远是纯背景——封面必须从
+            # t=0 起整张可见，动效交给各版式自己的入场编排（hero 的标题从
+            # 半程起点推到落位、agenda 的 full 编舞也锚在 0）。
             clip["wipe"] = 0.0
+            if i != 0:
+                # 画布页 / 接续页本来就连引导线都不要（瞬间切的语义）
+                clip["wipe_clip"] = 0.0
         clip["win_start"] = round(max(0.0, s_i - clip["wipe"]), 2)
         win_end = clips[i + 1]["start"] if i + 1 < len(clips) else round(total_dur, 2)
         clip["vis"] = round(win_end - clip["win_start"], 2)
@@ -4013,7 +4292,9 @@ def generate_html(manifest, audio_src, images=None,
         # 底缘暗边由 _peel_shade_html 注入，三处一律读这里算好的标记。闸门分家就会
         # 静默错位——DOM 里有线、却没有任何补间驱动它，线永远停在初始位置（页底一条
         # accent 横杠），画面照出、全流程零报错。
-        clip["gets_line"] = bool(_is_line and clip["wipe"] > 0)
+        # 首卡（i==0）在 line 档下仍要挂引导线：它的 wipe 虽被归零（封面帧要
+        # 可见），但笔程仍是 `_wd`，线与它的时间窗都从 t=0 起。
+        clip["gets_line"] = bool(_is_line and clip["wipe_clip"] > 0)
         clip["peel"] = None
         # 方向感知转场（几何档专属）：第 i 页的 from 取自 `_alternate_wipe_pair`，
         # 同时给**上一页**排一条反向下场（压在同一窗口里，停在 hold 处）。
@@ -4068,16 +4349,18 @@ def generate_html(manifest, audio_src, images=None,
         c["chapter_num"] = True
 
     # ── 段落卡片 HTML + GSAP 时间线 ──────────────────────
-    # closing_cta 只有结尾 agenda 卡这一个消费者：没有 closing 段、或那一页被作者
-    # 换成整页海报（closing_layout: "canvas"）时，这条尾行都无处可画。不 warn 就成了
-    # "稿子里写了行动号召，画面上什么都没有"，与 writing.md 承诺的"丢弃都只向
-    # stderr 打 [warn]"口径矛盾。
+    # closing_cta 的消费者是结尾的「议程/回顾」页：agenda 卡的尾行，或 hero 版式
+    #（closing 默认的 recap）里那条带箭头的 CTA 行。没有 closing 段、或那一页被作
+    # 者换成整页海报（closing_layout: "canvas"）时，这条尾行都无处可画。不 warn 就
+    # 成了"稿子里写了行动号召，画面上什么都没有"，与 writing.md 承诺的"丢弃都只
+    # 向 stderr 打 [warn]"口径矛盾。
     if (str(manifest.get("closing_cta") or "").strip()
             and not any(c["seg"]["id"] == "closing"
-                        and seg_layout(c["seg"]) == "agenda" for c in clips)):
-        print("[warn] manifest 有 closing_cta，但本次没有 agenda 版式的结尾页可承载它——"
-              "行动号召只画在结尾 agenda 卡上，这条尾行不会出现在画面里"
-              "（要保留 cta 就补一段 closing 并把 closing_layout 留空/改回 agenda，"
+                        and seg_layout(c["seg"]) in ("agenda", "hero")
+                        for c in clips)):
+        print("[warn] manifest 有 closing_cta，但本次没有 agenda/hero 版式的结尾页可承载它——"
+              "行动号召只画在结尾的 agenda 卡或 hero 回顾页上，这条尾行不会出现在画面里"
+              "（要保留 cta 就补一段 closing 并把 closing_layout 留空/改回 agenda 或 hero，"
               "或删掉 closing_cta）", file=sys.stderr)
 
     seg_cards = []

@@ -673,6 +673,46 @@ body{font-family:var(--ctv-font-family)}
    保留反而会在一块空白上多出一道横向渐隐，读成"这里本该有张图"。 */
 [data-aspect="vertical"] .seg-card.text-only .verse::before{content:none}
 
+
+/* ── 组件化版式：hero（开屏钩子 / 结尾带走）/ statement（文字海报）/ points（要点） ──
+   三套组件由 _components.py 产出 DOM，共用 agenda-col 的弹性列骨架与句子流锚底规则
+   （verse 的静态豁免走 .agenda-col .verse，一条规则服务全部组件页）。这里只写
+   它们自己的排印层级：巨型标题、序号刻度、横排章节与编号要点；几何尺寸走
+   --ctv-hero-* / --ctv-pt-* 令牌（模板 layout.<画幅>.hero）。 */
+.hero-col,.statement-col,.points-col,.recap-col{z-index:1}
+.hero-top{display:flex;align-items:baseline;justify-content:space-between;gap:24px}
+.hero-kicker{display:flex;align-items:center;gap:12px;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-kick);font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--seg-accent-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-kick-rule{flex:none;width:30px;height:3px;border-radius:2px;background:var(--seg-accent)}
+.hero-meta{font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-meta);letter-spacing:.12em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap}
+.hero-main{margin-top:auto;padding-top:22px}
+.hero-title{display:block;line-height:var(--ctv-hero-title-lh);letter-spacing:-.03em;font-weight:900;word-break:break-word;text-wrap:balance;overflow:visible;-webkit-line-clamp:none;max-height:none}
+.hero-rule{height:var(--ctv-hero-rule-h);width:min(38%,360px);margin-top:26px;border-radius:999px;background:linear-gradient(90deg,var(--seg-accent),color-mix(in srgb,var(--seg-accent) 26%,transparent));transform-origin:left center}
+.hero-chapters{display:grid;grid-template-columns:repeat(var(--ctv-hero-ch-cols),minmax(0,1fr));gap:18px 36px;margin-top:38px}
+.hero-ch{display:flex;align-items:baseline;gap:12px;min-width:0;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 18%,transparent)}
+.hero-ch-i{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-ch-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
+.hero-ch-t{font-size:var(--ctv-hero-ch-size);font-weight:600;line-height:1.3;color:color-mix(in srgb,var(--ctv-text-color) 66%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-ghost{position:absolute;right:-4%;bottom:-10%;z-index:0;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-ghost);font-weight:900;line-height:.78;letter-spacing:-.08em;color:color-mix(in srgb,var(--seg-accent) 9%,transparent);pointer-events:none;user-select:none}
+[data-aspect] .hero-title,[data-aspect] .recap-title,[data-aspect] .statement-title,[data-aspect] .points-title{display:block;overflow:visible;-webkit-line-clamp:none;max-height:none}
+[data-aspect="vertical"] .hero-ghost{right:-5%;bottom:-9%}
+[data-aspect="landscape"] .hero-chapters{margin-top:30px}
+[data-aspect] .statement-col .seg-kicker,[data-aspect] .points-col .seg-kicker{position:static;margin-bottom:18px}
+.recap-title{line-height:1.12;letter-spacing:-.02em;margin-top:18px}
+.recap-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden}
+.recap-row{display:flex;align-items:baseline;gap:26px;padding:18px 0;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
+.recap-idx{flex:none;font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-hero-ch-idx) * 1.25);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.04em}
+.recap-text{font-size:calc(var(--ctv-hero-ch-size) * 1.45);font-weight:700;line-height:1.35;letter-spacing:.01em}
+.recap-cta{display:flex;align-items:center;gap:14px;padding:20px 0 0;border-top:1px solid color-mix(in srgb,var(--seg-accent) 46%,transparent);font-size:calc(var(--ctv-hero-ch-size) * 1.1);font-weight:700;color:var(--seg-accent-text)}
+.recap-arrow{font-family:var(--ctv-font-mono);font-weight:400}
+.statement-main{margin:auto 0;max-width:100%}
+.statement-title{display:block;line-height:1.14;letter-spacing:-.025em;font-weight:900;text-wrap:balance}
+.statement-rule{height:6px;width:120px;margin-top:32px;border-radius:3px;background:var(--seg-accent);transform-origin:left center}
+.statement-tagline{margin-top:22px;font-family:var(--ctv-font-mono);font-size:var(--ctv-tagline-font);font-weight:600;letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
+.points-title{display:block;line-height:1.2;letter-spacing:-.015em}
+.points-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:16px;overflow:hidden}
+.point-row{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * 1.4);padding:var(--ctv-pt-gap) 0;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
+.point-idx{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-pt-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
+.point-text{font-size:var(--ctv-pt-size);font-weight:700;line-height:1.35;letter-spacing:.01em}
+
 :root{
   --ctv-w:1080px;--ctv-h:1440px;
   --ctv-bg-gradient:radial-gradient(160% 130% at 78% -22%,#151d28 0%,#111822 32%,transparent 74%),radial-gradient(105% 85% at 0% 108%,#10161f 0%,transparent 66%),linear-gradient(180deg,#0a0e14 0%,#080b10 46%,#050709 100%);
@@ -708,6 +748,12 @@ body{font-family:var(--ctv-font-family)}
   --ctv-ag-idx-min:52px;--ctv-ag-name:42px;
   --ctv-ag-dur:26px;--ctv-ag-gap:10px;
   --ctv-ag-row-pad:20px;--ctv-ag-verse-w:936px;--ctv-ag-list-mt:16px;
+  --ctv-hero-kick:28px;--ctv-hero-meta:28px;
+  --ctv-hero-ch-size:30px;--ctv-hero-ch-idx:40px;
+  --ctv-hero-ch-cols:2;--ctv-hero-rule-h:8px;
+  --ctv-hero-ghost:620px;--ctv-hero-title-lh:1.08;
+  --ctv-pt-size:42px;--ctv-pt-idx:54px;
+  --ctv-pt-gap:18px;
   --ctv-amb-rx:58%;--ctv-amb-ry:42%;
   --ctv-amb-cx:50%;--ctv-amb-cy:50%;
   --ctv-amb-alpha:12%;--ctv-amb-edge:78%;
@@ -778,7 +824,7 @@ body{font-family:var(--ctv-font-family)}
   <div class="micro"></div>
   <div class="grain"></div>
 
-  <div id="opening" class="clip seg-card agenda-card" data-start="0.00" data-duration="2.40" data-accent="#2dd4bf" data-track-index="1" style="--seg-accent:#2dd4bf;--seg-accent-text:#2dd4bf;clip-path:inset(100% 0 0 0);">
+  <div id="opening" class="clip seg-card agenda-card" data-start="0.00" data-duration="2.40" data-accent="#2dd4bf" data-track-index="1" style="--seg-accent:#2dd4bf;--seg-accent-text:#2dd4bf;">
     <div class="bg"></div>
     <div class="grid"></div>
     <div class="micro"></div>
@@ -853,8 +899,7 @@ body{font-family:var(--ctv-font-family)}
    时钟只有一个：GSAP 时间线。渲染器逐帧 seek 触发 onUpdate。 */
 window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({paused:true});
-tl.fromTo("#opening",{clipPath:"inset(100% 0 0 0)"},{clipPath:"inset(0% 0 0 0)",duration:0.40,ease:"power2.inOut"},0.00)
-  tl.fromTo("#line-opening",{y:1440.0},{y:-6.0,duration:0.40,ease:"power2.inOut"},0.00)
+tl.fromTo("#line-opening",{y:1440.0},{y:-6.0,duration:0.40,ease:"power2.inOut"},0.00)
   tl.fromTo("#halo-opening",{opacity:0},{opacity:0.50,duration:1.20,ease:"sine.out"},0.00)
   tl.to("#halo-opening",{opacity:0.32,duration:1.30,repeat:10,yoyo:true,ease:"sine.inOut"},1.20)
   tl.fromTo("#glow-opening",{opacity:0},{opacity:0.50,duration:2.20,ease:"sine.out"},0.30)

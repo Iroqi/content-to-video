@@ -178,3 +178,31 @@ def _validate_accent(value, where):
             f"{where} 的 accent={value!r} 不是合法颜色：只接受 #rgb / #rrggbb "
             f"十六进制（如 #2dd4bf）或浏览器标准色名（如 red、tomato）。"
             f"accent 会拼进成片 HTML，不接受 rgb()/var() 这类函数式写法")
+
+
+def validate_points(points, where):
+    """要点页（layout:"points"）的 points 字段：非空、条数/字数有上限、上墙规矩同标题。
+
+    约束都来自版式后果：超过 POINTS_MAX_ITEMS 条会压到句子流窗口；单条超过
+    POINT_MAX_CHARS 字会折行把编号列挤歪；含分号/换行同样在契约层拒。
+    """
+    from _segments import POINTS_MAX_ITEMS, POINT_MAX_CHARS  # 延迟导入避免环
+    if not isinstance(points, list) or not points:
+        raise ValueError(
+            f"{where} 的 'points' 必须是非空字符串数组（2–"
+            f"{POINTS_MAX_ITEMS} 条短要点，如 [\"先想再答\", \"成本上升\"]）")
+    if len(points) > POINTS_MAX_ITEMS:
+        raise ValueError(
+            f"{where} 的 'points' 有 {len(points)} 条，超过上限 {POINTS_MAX_ITEMS} 条"
+            "——要点页是让观众带走结论，不是替旁白重排句子；合并或删到上限内")
+    for i, raw in enumerate(points, 1):
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError(f"{where} 的 'points[{i - 1}]' 必须是非空字符串")
+        if "\n" in raw or "\r" in raw:
+            raise ValueError(f"{where} 的 'points[{i - 1}]' 必须是单行文字（不含换行）")
+        _validate_display_text(raw, f"{where} 的 'points[{i - 1}]'（上墙一行）")
+        if len(raw.strip()) > POINT_MAX_CHARS:
+            raise ValueError(
+                f"{where} 的 'points[{i - 1}]'（{raw.strip()!r}）有 "
+                f"{len(raw.strip())} 字，超过上限 {POINT_MAX_CHARS} 字："
+                "它会折行把编号列挤歪，请压成一句短结论")

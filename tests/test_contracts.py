@@ -728,5 +728,102 @@ class ContractSinking(unittest.TestCase):
         self.assertNotIn("整页画布只有", out)
 
 
+class ComponentLayouts(unittest.TestCase):
+    """组件版式（hero / statement / points）的契约与渲染后果。
+
+    把「模板打散成组件」落在三处：模板新增 hero 字段（尺寸真源）、
+    渲染器按版式分派到 `_components.py` 产出的列 DOM、结构性页默认走 hero。
+    这里锁的是三件会让组件「悄悄退回去」的契约：
+      1. 结构性页默认 hero（不再默认 agenda 目录卡）；
+      2. statement / points 不依赖配图（needs_image 豁免）；
+      3. points 字段与版式互相绑定（缺 points 空白页 / 多写 points 静默忽略）。
+    """
+
+    def test_opening_closing_default_to_hero(self):
+        from build_from_structured import build_parts
+        src = H.sample_source()
+        src.pop("opening_layout", None)
+        src.pop("closing_layout", None)
+        _sentences, segments = build_parts(src)
+        by_id = {s["id"]: s for s in segments}
+        self.assertEqual(by_id["opening"]["layout"], "hero")
+        self.assertEqual(by_id["closing"]["layout"], "hero")
+        # 显式写 opening_layout 仍能钉回 agenda（老稿不改也能跑）
+        src["opening_layout"] = "agenda"
+        _s2, segs2 = build_parts(src)
+        self.assertEqual({s["id"]: s for s in segs2}["opening"]["layout"], "agenda")
+
+    def test_statement_and_points_need_no_image(self):
+        self.assertFalse(SEG.needs_image({"id": "seg1", "layout": "statement"}))
+        self.assertFalse(SEG.needs_image({"id": "seg1", "layout": "points"}))
+        self.assertTrue(SEG.needs_image({"id": "seg1"}))
+
+    def test_points_field_is_bound_to_points_layout(self):
+        s = H.sample_source()
+        s["segments"][0]["layout"] = "points"
+        s["segments"][0].pop("points", None)
+        bad(SRC.validate_segments_source, s, contains="points")
+        s = H.sample_source()
+        s["segments"][0]["points"] = ["一条", "两条"]
+        bad(SRC.validate_segments_source, s, contains="points")
+
+    def test_component_pages_render_their_components(self):
+        import contextlib as _ctx
+        import io as _io
+        from html_renderer import generate_html
+        src = H.sample_source()
+        src.pop("opening_layout", None)
+        src.pop("closing_layout", None)
+        src["segments"][0]["layout"] = "statement"
+        src["segments"][1] = {"id": "seg-p", "title": "三项要点",
+                              "layout": "points",
+                              "points": ["先写思考", "再给结论", "成本上涨"],
+                              "text": "先写思考再给结论。成本也跟着上涨。"}
+        m = H.make_manifest(source=src, dur=3.0)
+        with _ctx.redirect_stderr(_io.StringIO()):
+            html = generate_html(m, "audio/combined.wav",
+                                 images=H.sample_images(m),
+                                 aspect="portrait", theme="dark")
+        # 开屏 = hero 强钩子封面（巨型标题 + 章节横排 + 期号水印）
+        self.assertIn("hero-ghost", html)
+        self.assertIn("hero-chapters", html)
+        # 结尾 = 带走清单 recap
+        self.assertIn("recap-col", html)
+        # 内容段组件
+        self.assertIn("statement-title", html)
+        self.assertIn("points-list", html)
+
+
+class ThemeRegistry(unittest.TestCase):
+    """三主题：dark 默认 / paper 暖纸 / ember 暖夜——只改表面，不碰版式几何。
+
+    门禁见 `html_renderer.generate_html(theme=...)` 的契约：未知主题直接拒，
+    三个名字都能渲染且注入的底色令牌互不相同（否则"多一个主题"只是改了个名字）。
+    """
+
+    def test_three_themes_render_and_differ(self):
+        from html_renderer import generate_html
+        import _theme
+        self.assertEqual(sorted(_theme._THEMES), ["dark", "ember", "paper"])
+        m = H.make_manifest(dur=3.0)
+        seen = {}
+        for name in _theme._THEMES:
+            with contextlib.redirect_stderr(io.StringIO()):
+                seen[name] = generate_html(m, "audio/combined.wav",
+                                           images=H.sample_images(m),
+                                           aspect="portrait", theme=name)
+        self.assertEqual(len(set(seen.values())), 3)
+        # 三个名字各自注入的底色令牌互不相同——不是只换了个名字的同一套壳
+        grads = set()
+        for html in seen.values():
+            m2 = re.search(r"--ctv-bg-gradient:[^;]+;", html)
+            self.assertIsNotNone(m2)
+            grads.add(m2.group(0))
+        self.assertEqual(len(grads), 3)
+        with self.assertRaises(ValueError):
+            generate_html(m, "audio/combined.wav", images=H.sample_images(m),
+                          aspect="portrait", theme="solar")
+
+
 if __name__ == "__main__":
     unittest.main()

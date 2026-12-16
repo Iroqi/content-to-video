@@ -26,6 +26,7 @@ from _template import get_canvas, overrides  # noqa: E402  画幅/生效覆写�
 from _timeline import (DEFAULT_FPS, DEFAULT_GAP, DEFAULT_SPEED,  # noqa: E402
                        duration_tolerance, validate_speed)
 from _voices import list_voice_ids  # noqa: E402
+from _theme import _THEMES as THEME_NAMES  # noqa: E402  主题注册表（--theme 选项唯一真源）
 from _segments import (FULL_BLEED_LAYOUTS, is_content_sid,  # noqa: E402
                        sids_needing_image, seg_layout)
 from _manifest_schema import load_timing_manifest, MANIFEST_FILENAME  # noqa: E402
@@ -385,7 +386,7 @@ def _build_parser(show_all=False):
         epilog="TTS 凭据不从本 CLI 传入，由 pipeline 从环境/用户级 .env 读取："
                "MIMO_API_KEY（必需）、MIMO_BASE_URL、MIMO_TTS_MODEL。"
                "完整取值与优先级见 pipeline.py --help 与 references/tts_pipeline.md。\n"
-               "全部 26 个参数（渲染调参 / 低配兜底 / 四个 --allow-* 逃生口）"
+               "全部 27 个参数（渲染调参 / 低配兜底 / 四个 --allow-* 逃生口）"
                "见：run.py --help-all")
     parser.add_argument("--source", required=True, help="segments_source.json 路径")
     parser.add_argument("-o", "--output", default="audio_output",
@@ -401,6 +402,8 @@ def _build_parser(show_all=False):
                         choices=["portrait", "landscape"],
                         help="画幅：portrait（默认，1080×1440 竖屏）或 "
                              "landscape（1920×1080 横屏）")
+    parser.add_argument("--theme", default="dark", choices=sorted(THEME_NAMES),
+                        help="主题：dark 默认 / paper 暖纸 / ember 暖夜")
     parser.add_argument("--fps", type=int, default=DEFAULT_FPS,
                         choices=[12, 24, 30, 60],
                         help="输出帧率（默认 24；12 是快速看画面的低规格迭代档）。"
@@ -408,12 +411,9 @@ def _build_parser(show_all=False):
                              "gen_hyperframes 自己还接受 1–240，这里只放行实测过的档位")
     parser.add_argument("--quality", default="looks",
                         choices=["draft", "looks", "standard", "high", "delivery"],
-                        help="渲染质量（默认 looks）。五档是 Hyperframes CLI 自己的取值，"
-                             "字面透传：looks = standard 编码 + CRF 16（CLI 的默认档，"
-                             "定稿用这一档）；draft 约省 15%%，只够预览；delivery = high，"
-                             "交付档。standard / high 是不带 CRF 覆写的裸档——同样写着"
-                             "standard，looks 比它多一层 CRF 16，成片更清楚也更大，"
-                             "所以默认选官方那一档而不是裸档")
+                        help="渲染质量（默认 looks，字面透传给 Hyperframes CLI）："
+                             "draft 快预览 / looks = standard+CRF16（定稿档）/ "
+                             "delivery = high；standard、high 是不带 CRF 的裸档")
     parser.add_argument("--render-workers", "--workers", dest="render_workers",
                         type=int, default=4,
                         help="渲染抓帧 worker 数（默认 4，每 worker 一个独立 Chrome）。"
@@ -823,6 +823,7 @@ def main():
     # ── 第 4 步 a：生成 composition HTML ──────────────────────────
     html_args = ["-m", manifest, "-o", os.path.join(project, "index.html"),
                  "--aspect", args.aspect,
+                 "--theme", args.theme,
                  "--fps", str(args.fps)]
     if has_images:
         html_args += ["--images", images_json]

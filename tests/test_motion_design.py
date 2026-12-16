@@ -1045,13 +1045,22 @@ class TransitionDirectionInProduct(unittest.TestCase):
                 tw = _wipe_tweens(_render_geometric(style))
                 opens = [t for t in tw if t["kind"] == "fromTo"]
                 closes = [t for t in tw if t["kind"] == "to"]
-                n_hard_cuts = sum(1 for t in opens if t["duration"] <= 0.02)
+                # 第一页（开屏）不做擦除入场（`first_frame_empty`：第 0 帧 = 分享
+                # 封面，必须整张可见），它的 clipPath 补间是一条 0.01s 的恒等
+                # 补间——它不算"换页"，也不该有旧页退场。
+                first_page = [t for t in opens if t["at"] <= 0.0]
+                n_first = len(first_page)
+                self.assertLessEqual(n_first, 1, f"{style}: 第一页只该出现一次")
                 # 画布页（瞬时切）没有擦除补间、也不参与反向下场，所以按"有擦除
                 # 的那几次换页"记账，而不是按段数
                 self.assertGreaterEqual(len(opens), 2, f"{style}: 换页补间太少")
-                # 开屏页从"没有页面"里擦出来，它前面那一页不是卡片：退场条数 =
-                # 揭开条数 − 1（开屏那一次）− 画布页硬切的次数
-                self.assertEqual(len(closes) + n_hard_cuts + 1, len(opens),
+                # 首屏不是"从没有页面里擦出来"的那一次（它不擦、也不退场），
+                # 所以退场条数 = 揭开条数 − 画布页硬切的次数 − 首屏恒等补间
+                n_hard_cuts = sum(
+                    1 for t in opens
+                    if t["duration"] <= 0.02 and t not in first_page)
+                self.assertEqual(len(closes) + n_hard_cuts + n_first,
+                                 len(opens),
                                  f"{style}: 每次换页应有且只有一次旧页退场")
 
     def test_handover_is_frame_synchronised(self):

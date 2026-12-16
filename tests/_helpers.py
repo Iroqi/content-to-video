@@ -15,6 +15,11 @@ SAMPLE_SOURCE = {
     "title": "测试视频",
     "opening": "大家好，今天聊两件事。",
     "opening_title": "本期内容",
+    # 这份旧夹具的契约与用例围绕 agenda 目录版式写成；默认开屏已切到 hero
+    # 强钩子封面（见 build_from_structured），这里显式钉住 agenda 以继续锁
+    # 老行为的回归。hero / statement / points 组件由各自的组件用例覆盖。
+    "opening_layout": "agenda",
+    "closing_layout": "agenda",
     "segments": [
         {"id": "seg-a", "title": "第一件事", "tagline": "背景", "takeaway": "记住第一件事",
          "text": "这是第一段的第一句。这是第一段的第二句，稍微长一点点。"},

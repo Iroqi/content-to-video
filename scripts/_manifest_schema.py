@@ -20,7 +20,7 @@ from _beats import validate_beats  # noqa: E402  台词板形状校验（与 sou
 from _timeline import TIMELINE_TOLERANCE  # noqa: E402
 from _validate import (_reject_unknown_keys, _validate_accent,  # noqa: E402
                        _validate_display_text, _validate_finite_number,
-                       _validate_text)
+                       _validate_text, validate_points)
 from _voices import is_valid_voice_id, list_voice_ids  # noqa: E402
 
 # 时间轴产物文件名：pipeline 写（output 根）、run.py 读（同一处）、gen_hyperframes
@@ -51,7 +51,9 @@ MANIFEST_SEGMENT_KEYS = ("id", "title", "tagline", "kicker", "accent",
                          "subtitle",
                          # 台词板（可选）：从 source 透传，不进 HTML。它是
                          # 意图层，_beats.audit 拿它和本文件的句子时间轴对账。
-                         "beats")
+                         "beats",
+                         # 要点页组件数据（layout:"points" 时必填，且只服务该版式）
+                         "points")
 # 顶层也一起封闭：只封下面两层会留一半——combined_audio / closing_cta 都是可选键，
 # 拼错了读侧 .get() 兜默认值，一声不吭（清单在 17 份真实 manifest 上实测稳定）。
 MANIFEST_TOP_KEYS = ("schema_version", "status", "degraded", "sentences",
@@ -323,6 +325,15 @@ def validate_timing_manifest(data):
         _validate_layout(sg.get("layout"),
                          f"timing_manifest.json 的段落 '{sg.get('id', '?')}'",
                          content=is_content_sid(sid))
+        _where_mp = f"timing_manifest.json 的段落 '{sg.get('id', '?')}'"
+        if sg.get("points") is not None:
+            validate_points(sg.get("points"), _where_mp)
+        if sg.get("layout") == "points" and not sg.get("points"):
+            raise ValueError(
+                f"{_where_mp} 写了 layout=\"points\" 但没有 'points' 字段")
+        if sg.get("points") is not None and sg.get("layout") != "points":
+            raise ValueError(
+                f"{_where_mp} 写了 'points'，它只配合 layout=\"points\" 使用")
         # 页底字幕开关（整页画布）：只认布尔，写 "false" 会静默当真值。
         if sg.get("subtitle") is not None and not isinstance(sg["subtitle"], bool):
             raise ValueError(

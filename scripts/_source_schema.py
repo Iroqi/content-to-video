@@ -18,7 +18,8 @@ from _segments import (CANVAS_MIN_SEGMENTS, CANVAS_TRIGGER_SEGMENTS,  # noqa: E4
                        ON_SCREEN_SEGMENT_KEYS)  # noqa: E402  上墙字段清单
 from _timeline import validate_speed  # noqa: E402
 from _validate import (_reject_unknown_keys, _validate_accent,  # noqa: E402
-                       _validate_display_text, _validate_text)
+                       _validate_display_text, _validate_text,
+                       validate_points)
 from _voices import is_valid_voice_id, list_voice_ids  # noqa: E402
 
 # segments_source.json 的封闭字段集：顶层 / 段落 / 对话轮次 / speakers 条目四层
@@ -34,7 +35,7 @@ SOURCE_KEYS = ("title", "opening", "opening_title", "opening_tagline",
                "speakers", "segments")
 SEGMENT_KEYS = ("id", "title", "tagline", "kicker", "text", "dialogue",
                 "accent", "speed", "voice_id", "voice_style", "takeaway",
-                "layout", "subtitle", "beats")
+                "layout", "subtitle", "beats", "points")
 SPEAKER_KEYS = ("voice_id", "voice_style", "label")
 # 对话轮次只认这两个键：音色一律查顶层 speakers，per-turn 的 voice_id
 # 写了也不会生效（读侧只取 speaker/text），必须出声而不是静悄悄当没看见。
@@ -231,6 +232,20 @@ def validate_segments_source(data):
         _validate_layout(seg.get("layout"),
                          f"segments[{i}]（title={seg.get('title')!r}）",
                          content=True, retired_ok=False)
+        # 要点页组件的数据契约：layout:"points" 必须带 points，反之 points 只服务它。
+        # 两条都在入口拦：漏了 points 的画面会是一页空白，多写的 points 会被静默忽略。
+        _where_seg = f"segments[{i}]（title={seg.get('title')!r}）"
+        if seg.get("points") is not None:
+            validate_points(seg.get("points"), _where_seg)
+        if seg.get("layout") == "points" and not seg.get("points"):
+            raise ValueError(
+                f"{_where_seg} 写了 layout=\"points\" 但没有提供 'points' 字段："
+                "要点页的内容来自 points（2–6 条短结论的字符串数组），"
+                "不写就只剩标题与字幕")
+        if seg.get("points") is not None and seg.get("layout") != "points":
+            raise ValueError(
+                f"{_where_seg} 写了 'points'，但它只配合 layout=\"points\" 使用"
+                "（其它版式不会画要点列表）。请补上 layout 或删掉 points")
         # 页底字幕（整页画布）：只认布尔，写 "false" 这种字符串会静默当真值。
         if seg.get("subtitle") is not None and not isinstance(seg["subtitle"], bool):
             raise ValueError(

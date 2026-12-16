@@ -88,7 +88,15 @@ TESTS = os.path.join(ROOT, "tests")
 # 为准、框小到量不了以**返回 None 而非 0** 为准。
 # **反向验证过**：把这 5 条跑在旧实现上，`test_bottom_heavy_composition_is_flagged`
 # 红（漏报），其余 4 条是反向用例（防新实现误报，旧实现本就不报）故通过。
-TOTAL_MAX_CASES = 1958
+# 1963：本轮把模板打散成组件——版式新增 hero / statement / points 三档，
+# 结构性页默认从 agenda 目录卡换成 hero 强钩子封面，theme 注册表加 paper /
+# ember。新增 5 条用例全部并进既有契约文件 tests/test_contracts.py
+# （59 → 64），没有新开文件，判据是产物级：默认开屏/结尾走 hero 以
+# build_parts 输出的 layout 为准、statement/points 的 needs_image 豁免以
+# 不配图能渲染为准、points 与 layout 的互相绑定以契约层报错为准、组件页以
+# 渲染出的 DOM 类名（hero-ghost / recap-col / statement-title / points-list）
+# 为准、三主题以底色令牌互不相同且未知主题被拒为准。
+TOTAL_MAX_CASES = 1963
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

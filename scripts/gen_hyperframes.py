@@ -173,6 +173,7 @@ from _stage_carry import (bake_settled_state, carry_pages,  # noqa: E402
 from _timeline import (DEFAULT_FPS, beat_positions, beat_span,  # noqa: E402
                        beat_cycles, duration_tolerance)
 
+from _theme import _THEMES as THEME_NAMES  # noqa: E402  主题注册表（CLI 选项唯一真源）
 from html_renderer import (  # noqa: E402
     segment_duration, ASSETS_DIR, generate_html, _DEFAULT_GSAP_SRC,
 )
@@ -1849,6 +1850,10 @@ def _main(argv=None):
                         help="画幅：portrait（默认，1080×1440 竖屏 3:4）或 "
                              "landscape（1920×1080 横屏 16:9）。两画幅共用同一套"
                              "组件版式，数值各取 _template.py 对应块。")
+    parser.add_argument("--theme", default="dark", choices=sorted(THEME_NAMES),
+                        help="主题（默认 dark）：dark 冷调暗夜 / paper 暖纸浅底 / "
+                             "ember 深胡桃暖夜。只改背景、网格、正文与三枚表面观感，"
+                             "不改每段 accent 色（弧由稿件分配）。")
     parser.add_argument("--fps", type=int, default=DEFAULT_FPS,
                         help="输出帧率（写入 HTML 的 data-fps；渲染时可用 --fps 覆盖，"
                              "默认 24；本技能推荐 12/24/30/60——12 仅用于快速预览片，"
@@ -2176,6 +2181,7 @@ def _main(argv=None):
                          images=images,
                          width=w, height=h, gsap_src=gsap_src,
                          aspect=aspect, fps=args.fps,
+                         theme=args.theme,
                          slot_no_image=args.slot_no_image)
 
     # 原子写：index.html 是渲染输入，写到一半被打断会留下半份 HTML——

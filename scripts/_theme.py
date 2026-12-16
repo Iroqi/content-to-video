@@ -1,5 +1,7 @@
 """主题注册表。配色数据直接内联在本模块。包含：
-  - "dark"：背景/文字主题配色（get_theme_colors；单一主题，无选择面）
+  - "dark" / "paper" / "ember"：背景/文字主题配色（get_theme_colors；
+    CLI --theme 选择，默认 dark）；可选覆盖 vignette / grainOpacity /
+    cornerGlowAlpha，缺省沿用 _template.py 的 bg 块
   - "_ACCENT_PALETTE"：8 色 accent 色板，供 build_from_structured
     沿色温弧分配给各内容段（arc_accent_indices）
   - "_DEFAULT_ACCENT"：默认段落强调色
@@ -40,7 +42,36 @@ _THEMES = {
         "grid_color": "rgba(170,185,190,0.10)",
         # 正文文字：比纯白灰一档（#f4f6f4 → #f1f5f2），避免大片纯白字在暗底上
         # 的"发光过曝"感，同时保持 15:1 以上的对比。
+        # 表面观感覆写（可选）：纸面浅底不需要暗角把四角压黑，颗粒也收一档
+        # ——沿用 dark 的 46% 暗角会让整张纸显得脏。品牌色是墨黑 + 朱红，
+        # 由 accent 弧按段注入，这里不覆盖 accent 色板。
         "text_color": "#f1f5f2",
+    },
+    "paper": {
+        # 浅色编辑排印主题：暖纸底 + 墨黑字。三档底色从右上柔白落到左下暖灰，
+        # 保持与 dark 同构的纵深方向（光仍从右上来），只是把"夜"换成"纸"。
+        "bg_gradient": (
+            "radial-gradient(160% 130% at 78% -22%,#ffffff 0%,#fbf8f1 34%,transparent 74%),"
+            "radial-gradient(105% 85% at 0% 108%,#faf7f0 0%,transparent 66%),"
+            "linear-gradient(180deg,#fbf8f1 0%,#f8f3ea 46%,#f2ecdf 100%)"),
+        "grid_color": "rgba(40,34,24,0.08)",
+        "text_color": "#000000",
+        "vignette": 8,
+        "grainOpacity": 3,
+        "cornerGlowAlpha": 8,
+    },
+    "ember": {
+        # 暖调暗夜：深胡桃底 + 暖白字。与 dark 的冷蓝调形成整片气质差：
+        # 适合人物、历史、叙事类稿子，accent 弧不变。
+        "bg_gradient": (
+            "radial-gradient(160% 130% at 78% -22%,#241713 0%,#180f0d 34%,transparent 74%),"
+            "radial-gradient(105% 85% at 0% 108%,#1a100d 0%,transparent 66%),"
+            "linear-gradient(180deg,#130c0a 0%,#0e0807 46%,#070404 100%)"),
+        "grid_color": "rgba(230,195,170,0.09)",
+        "text_color": "#f6eee4",
+        "vignette": 48,
+        "grainOpacity": 6,
+        "cornerGlowAlpha": 14,
     },
 }
 DEFAULT_THEME = "dark"

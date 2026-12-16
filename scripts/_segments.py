@@ -73,6 +73,10 @@ def needs_image(seg):
     seg 是已过契约的 manifest 段（id 非空由 _manifest_schema 把守），直接下标；
     留 .get 兜底等于宣称"id 可能缺失"，而那种数据根本到不了这里。
     """
+    # 文字组件（statement / points）的画面由 HTML 排版承担，不依赖配图素材；
+    # 把它们算进覆盖率只会逼作者给文字页硬塞一张无关的图。
+    if seg_layout(seg) in NO_IMAGE_LAYOUTS:
+        return False
     return is_content_sid(seg["id"]) or is_full_bleed(seg)
 
 
@@ -96,7 +100,21 @@ def sids_needing_image(manifest):
 # 档，选不了它印什么，见 seg_layout）；canvas / compare 两段通用。
 # 版式后果见 references/look.md「画面结构」，画布规格与选型判据见
 # references/canvas.md「整页画布」与同文件「并置对比」「字幕层」。
-LAYOUT_VALUES = ("canvas", "compare", "agenda")
+# 组件化版式：
+#   hero      —— 结构性页（opening/closing）专属：强钩子封面 / 带走清单
+#   statement —— 内容段文字海报（大标题即画面，无需配图）
+#   points    —— 内容段要点页（points 字段驱动的编号列表，无需配图）
+LAYOUT_VALUES = ("canvas", "compare", "agenda", "hero", "statement", "points")
+# 内容段专属组件（结构性页不能借用：它们没有 points/标题带的语义）
+CONTENT_ONLY_LAYOUTS = ("statement", "points")
+# 结构性页专属组件（内容段不能借用：hero 的行来自全片投影）
+STRUCTURAL_ONLY_LAYOUTS = ("hero",)
+# 不依赖配图素材的版式（needs_image 豁免）
+NO_IMAGE_LAYOUTS = ("statement", "points")
+# 要点页的数据约束：条目数与每条字数上限（两画幅同值）。超长的要点在行内
+# 折行会把固定编号列挤歪，超过 6 条则压到句子流窗口——两条都在契约层拦。
+POINTS_MAX_ITEMS = 6
+POINT_MAX_CHARS = 18
 # 已并入别处的版式取值 → 现在该写什么。这里只负责把话说明白，"认不认"由调用方
 # 决定（见 _validate_layout 的 retired_ok 参数）。
 RETIRED_LAYOUTS = {
@@ -220,11 +238,16 @@ def _validate_layout(value, where, *, content=False, retired_ok=True):
             f"{where} 的 layout={value!r} 不是合法版式：只接受 "
             f"{'、'.join(repr(v) for v in LAYOUT_VALUES)}，或整个不写"
             "（不写 = 槽位版式：标题区 + 配图槽 + 句子流）")
-    if content and value == "agenda":
+    if content and value in ("agenda",) + STRUCTURAL_ONLY_LAYOUTS:
         raise ValueError(
-            f"{where} 写了 layout=\"agenda\"，但 agenda 只属于 opening/closing："
+            f"{where} 写了 layout={value!r}，但 {value} 只属于 opening/closing："
             "它的行是对全片其它段的投影（开屏=各段标题+时长，结尾=各段 takeaway），"
-            "不是这一段自己的文字——内容段用它在画面上印别人的目录")
+            "不是这一段自己的文字——内容段用它在画面上印别人的目录。"
+            "内容段请用 canvas / compare / statement / points 或不写")
+    if not content and value in CONTENT_ONLY_LAYOUTS:
+        raise ValueError(
+            f"{where} 写了 layout={value!r}，但 {value} 是内容段组件"
+            "（要 points 字段 / 标题带），结构性页只接受 agenda / hero / canvas")
 
 
 def _validate_sid(sid, where, seen):

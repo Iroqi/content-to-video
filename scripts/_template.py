@@ -343,6 +343,25 @@ _TEMPLATE_JSON = r'''
         "warmAlpha": 9,
         "warmEdge": 72
       },
+      "hero": {
+        "titleSize": 176,
+        "titleMinSize": 84,
+        "titleLineHeight": 1.08,
+        "kickerSize": 28,
+        "metaSize": 28,
+        "chapterSize": 30,
+        "chapterIdxSize": 40,
+        "chapterCols": 2,
+        "ruleHeight": 8,
+        "ghostSize": 620,
+        "titleCharsPerLine": 6,
+        "statementTitleMax": 152,
+        "statementTitleMin": 64,
+        "statementWidthChars": 6,
+        "pointsSize": 42,
+        "pointsIdxSize": 54,
+        "pointsGap": 18
+      },
       "agenda": {
         "insetX": 72,
         "insetTop": 88,
@@ -437,6 +456,25 @@ _TEMPLATE_JSON = r'''
         "warmCy": 92,
         "warmAlpha": 8,
         "warmEdge": 70
+      },
+      "hero": {
+        "titleSize": 156,
+        "titleMinSize": 76,
+        "titleLineHeight": 1.08,
+        "kickerSize": 28,
+        "metaSize": 28,
+        "chapterSize": 28,
+        "chapterIdxSize": 32,
+        "chapterCols": 3,
+        "ruleHeight": 6,
+        "ghostSize": 480,
+        "titleCharsPerLine": 9,
+        "statementTitleMax": 132,
+        "statementTitleMin": 56,
+        "statementWidthChars": 8,
+        "pointsSize": 36,
+        "pointsIdxSize": 44,
+        "pointsGap": 12
       },
       "agenda": {
         "insetX": 96,
@@ -667,6 +705,14 @@ _TEMPLATE_JSON = r'''
       "ease": "power2.out"
     },
     "opening": {
+      "hero": {
+        "ghost": {"delay": 0.0, "y": 70, "scale": 1.14, "duration": 1.4, "ease": "expo.out"},
+        "kicker": {"delay": 0.12, "y": 14, "duration": 0.5, "ease": "power2.out"},
+        "title": {"delay": 0.22, "start": 0.34, "rise": 0.32, "duration": 0.72, "stagger": 0.032, "blur": 10, "blurDuration": 0.9, "ease": "expo.out"},
+        "rule": {"delay": 0.58, "duration": 0.72, "ease": "expo.out"},
+        "chapters": {"delay": 0.66, "y": 24, "duration": 0.45, "stagger": 0.07, "ease": "power3.out"},
+        "recap": {"delay": 0.18, "y": 26, "duration": 0.5, "stagger": 0.08, "ease": "power3.out"}
+      },
       "full": {
         "title": {
           "chars": {

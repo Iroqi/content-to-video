@@ -138,7 +138,9 @@ def _collect_blocks(source):
                    # 版式由 pipeline 盖章（作者只能用 opening_layout 把它换成
                    # "canvas"）：html_renderer 按 layout 分派，manifest 因此是
                    # 自描述的（见 _segments.seg_layout）。
-                   "layout": source.get("opening_layout") or "agenda"},
+                   # 默认走 hero 强钩子封面（不再默认 PPT 目录表）；
+                   # 想保留旧目录版式可显式写 opening_layout: "agenda"。
+                   "layout": source.get("opening_layout") or "hero"},
             turns=[],
         ))
 
@@ -203,6 +205,10 @@ def _collect_blocks(source):
         # HTML**——台词板是意图层，渲染端只认 images.json 里的 animate。
         if seg.get("beats"):
             extra["beats"] = validate_beats(seg.get("beats"), f"段落 {seg.get('id') or i}")
+        # 要点页组件的数据（layout:"points"）：只做透传与首尾空白清理，形状由
+        # _source_schema 在入口先校验过。
+        if seg.get("points") is not None:
+            extra["points"] = [str(x).strip() for x in seg["points"]]
         # 缺省段落 id 用中性前缀 seg（配图键与文件名同源）。
         sid = (seg.get("id") or "").strip()
         if not sid:
@@ -235,7 +241,7 @@ def _collect_blocks(source):
             sentences=sents,
             extra={"speed": source.get("closing_speed")
                    or OPENING_CLOSING_DEFAULT_SPEED,
-                   "layout": source.get("closing_layout") or "agenda"},
+                   "layout": source.get("closing_layout") or "hero"},
             turns=[],
         ))
     return blocks

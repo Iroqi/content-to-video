@@ -4,7 +4,15 @@
 
 ## 主题
 
-整期一个主题，只在 `run.py` / `gen_hyperframes.py` 选，`dark` 默认。
+整期一个主题，只在 `run.py` / `gen_hyperframes.py` 选（`--theme {dark,ember,paper}`），`dark` 默认。
+
+| 主题 | 观感 | 底色 | 什么时候用 |
+| --- | --- | --- | --- |
+| `dark` | 深色底、冷调 | 近黑渐变 | 默认；科技/知识 |
+| `paper` | 暖纸浅底、黑字 | `#ffffff → #f2ecdf` | 散文/书评/观点类，像一本杂志 |
+| `ember` | 暖夜深色 | 暖褐近黑 | 访谈/故事/人文类，比 dark 柔 |
+
+主题只换表面（底色渐变 / 网格 / 正文色 / 暗角与颗粒浓度），**版式几何不动**：换主题只该变气质，不该变站位。注册表是 `scripts/_theme.py` 的 `_THEMES`，`--theme` 与它同源（写错直接报错）。
 
 ## 画面结构
 
@@ -27,7 +35,18 @@ verse 句子流（竖屏钉底；横屏排在左文字栏末、随栏垂直居�
 
   换句由时间线驱动（`_plate_scroll_lines`）：句子排成一列、每句占一个**等高槽**，换句时整列上移一个槽高，字滑过 `.plate-clip` 那条固定的边；运行时（`plateSync`）只决定哪一句吃 accent。槽高（`(钳制行数 + 槽隙) × 行高 × 字号`）既是滚动一步的距离、也是窗口高度，真源只有 `_plate_slot_px` 一份。字幕超过 `captionMaxLines`（2 行）判 `error` 而不是缩字号。几何真源是 `_template.py` 顶层 `plate.<画幅>`，CSS 只放选择器。写稿与留白约束见 `references/canvas.md`「字幕层」。
 
-opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海报用顶层 `opening_layout` / `closing_layout: "canvas"`。字段与行数上限**以 `references/writing.md` 为准**。
+### 组件化版式：hero / statement / points
+
+模板不再只有「标题 + 图槽 + 句子流」一张壳。三类**组件版式**不依赖配图（不走 `needs_image`），由 `scripts/_components.py` 产出整列 DOM，尺寸真源 `_template.py` 的 `layout.<画幅>.hero`（经 `--ctv-hero-*` 注入）：
+
+| 版式 | 哪一页 | 画面 |
+| --- | --- | --- |
+| `hero` | **结构性页默认**（opening / closing） | 开场**钩子封面**：巨型标题 + 水印 `01` + 章节横排 + 强调线，标题从半程起点推到落位（首帧就有半张脸）。收尾**带走清单**：大序号 + 结论 + `→` CTA 行 |
+| `statement` | 内容段（可不配图） | 一页站一句话：巨型标题 + 强调线 + 等宽 tagline |
+| `points` | 内容段（可不配图，**必带 `points`**） | 大标题 + 编号短结论列表（2–6 条、每条 ≤18 字） |
+
+- `points` 与版式**双向绑定**：写了 `layout:"points"` 没给 `points` 报错，写了 `points` 没写该版式也报错——都在契约层拦。
+- 结构性页换版式用 `opening_layout` / `closing_layout`：不写 = `"hero"`（新默认），`"agenda"` 退回老目录卡，`"canvas"` 走整页海报；字段与上限**以 `references/writing.md` 为准**。
 
 #### agenda 卡的行数：少于 3 行撑不住这一版式
 
@@ -37,15 +56,15 @@ opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海�
 
 判据是纯静态算出来的（`html_renderer._agenda_list_budget`），不启动浏览器。横屏不判——那边 agenda 列是左栏文档流的一部分，剩余空间不归 `.agenda` 独占。
 
-### 开屏整页编排（开屏 agenda 卡默认强绑定）
+### 开屏编排：agenda 的 full 与 hero 的钩子
 
-开屏页为 agenda 版式时默认强绑定开屏整页编排，无契约键（写过旧键 `opening_animation` 会报错）。参数真源 `animation.opening.full`。
+开屏页为 agenda 版式时默认强绑定开屏整页编排，无契约键（写过旧键 `opening_animation` 会报错），参数真源 `animation.opening.full`：整支舞按**可见窗口**（`[擦除起点, 被下一页盖住]`）等比归一，装不下按窗口压缩（地板 0.5）并 `[warn]`。
 
-- 整支舞按**可见窗口**（`[擦除起点, 被下一页盖住]`）等比归一：收尾时刻由标题字数与行数决定，装不下按 `可见窗口 ÷ 收尾时刻` 压缩（地板 0.5）并 `[warn]`。压缩只落在淡入时长与起点，锚点是**擦除起点 `win_start`**，不是段起点。
+hero 开屏（新默认）的编排真源 `animation.opening.hero`：标题从半程起点（`start`，首帧预演进度）推到落位，水印同拍放大回正，强调线从 `fs` 展开——首帧就有半张脸。
 
 ### 氛围与底色
 
-- 每段 accent 派生氛围光、槽位外发光、tagline 刻度条与进度条辉光（经 `color-mix`）——**选 accent 时注意它染整帧**；`bare-media` 的 SVG 槽位不吃外发光与描边。**背景网格中性无相**（细线走背景网格色、每四格叠一条更淡的主网格线，两道 mask 衰减把显形收回页缘），浓度按**成片**定在页底 1.20:1（别信浏览器预览）。外观比例（光晕半径、框线/描边/投影的浓度、网格主次线、agenda 分隔与行首竖条、标题下的强调线宽度 `surface.titleAccentRule`）全部收在 `_template.py` 的 `glow`、`frame`、`bg`（颗粒浓度 `grainOpacity`、网格 mask 两道衰减 `gridMaskStart/End`、暗角 `vignette`、右下角回光 `cornerGlowAlpha`）与 `surface`（卡片玻璃底 `cardFillMix`、内框半径 `cardRadius`、媒体取景框 `mediaPad`/`mediaRadius`/`mediaShadow*`/`mediaGlowAlpha`、标题强调线 `titleAccentRule`）四块，渲染器单源注入 `--ctv-glow-*` / `--ctv-fr-*` / `--ctv-bg-*` / `--ctv-sf-*`，CSS 不写字面比例——改样子只改模板一处，测试双向核对每枚令牌都有注入且都被消费。**卡片内多一道光照层**：`.seg-card::after` 的 background 叠了主光（`ambience.rx/ry/cx/cy`）、第二道暖光（`ambience.warm*`，竖屏右下、横屏左下）、右下角 accent 回光（`bg.cornerGlowAlpha`）与暗角（`bg.vignette`）；根层另有一枚 `.grain`（SVG feTurbulence 颗粒，`bg.grainOpacity`）与 `.micro`（15px 点阵，只显页缘）。**媒体取景框**：`.seg-image` 自身是带 `padding:--ctv-sf-media-pad` 的玻璃板（圆角 `--ctv-sf-media-radius`、深投影 `--ctv-sf-media-shadow-*`、accent 柔光 `--ctv-sf-media-glow`），图片/视频/SVG 各自裁内圆角；`bare-media`（SVG 配图）仍撤外发光与描边。**卡片内框**：`.seg-card>.grid` 内收 `--ctv-sf-card-radius` 的圆角内晕 —— 卡片本身不切角（切角会在页角露底）。**句子流暗垫（仅竖屏）**：`.verse::before` 渐隐到底色，横屏不垫；垫层要求 `.verse` 是层叠上下文（`isolation`），否则掉到 `.bg/.grid` 下面。
+- 每段 accent 派生氛围光、槽位外发光、tagline 刻度条与进度条辉光（经 `color-mix`）——**选 accent 时注意它染整帧**；`bare-media` 的 SVG 槽位不吃外发光与描边。**背景网格中性无相**（细线走背景网格色、每四格叠一条更淡的主网格线，两道 mask 衰减把显形收回页缘），浓度按**成片**定在页底 1.20:1（别信浏览器预览）。外观比例全部收在 `_template.py` 的 `glow`、`frame`、`bg`（`grainOpacity`、`gridMaskStart/End`、`vignette`、`cornerGlowAlpha`）与 `surface`（`cardFillMix`、`cardRadius`、`mediaPad`/`mediaRadius`/`mediaShadow*`/`mediaGlowAlpha`、`titleAccentRule`）四块，渲染器单源注入 `--ctv-glow-*` / `--ctv-fr-*` / `--ctv-bg-*` / `--ctv-sf-*`，CSS 不写字面比例——改样子只改模板一处，测试双向核对每枚令牌都有注入且都被消费。**卡片内多一道光照层**：`.seg-card::after` 的 background 叠了主光（`ambience.rx/ry/cx/cy`）、第二道暖光（`ambience.warm*`）、右下角 accent 回光（`bg.cornerGlowAlpha`）与暗角（`bg.vignette`）；根层另有一枚 `.grain`（SVG feTurbulence 颗粒）与 `.micro`（15px 点阵，只显页缘）。**媒体取景框**：`.seg-image` 自身是带 `padding:--ctv-sf-media-pad` 的玻璃板（圆角、深投影、accent 柔光），图片/视频/SVG 各自裁内圆角；`bare-media`（SVG 配图）仍撤外发光与描边。**卡片内框**：`.seg-card>.grid` 内收 `--ctv-sf-card-radius` 的圆角内晕 —— 卡片本身不切角（切角会在页角露底）。**句子流暗垫（仅竖屏）**：`.verse::before` 渐隐到底色；垫层要求 `.verse` 是层叠上下文（`isolation`），否则掉到 `.bg/.grid` 下面。
 
 ### 章节读数：`03/04` 与页底刻度排
 
@@ -55,6 +74,8 @@ opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海�
 - **刻度别画在进度条那条线上**：压在 4px 轨道上的竖线会读成"进度条断了一节"；它站在轨道上方。
 - **结尾页收束**：不编号，n 格依次亮满（`chapterIndex.duration` 均分，单格 ≤0.08s）。
 
+hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；statement / points 是内容段，照常编号。
+
 ## 配图
 
 规格见 `references/imagery.md`；素材一律 `cover` 铺满，语义只能靠人眼看。
@@ -63,14 +84,14 @@ opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海�
 
 参数全部来自 `_template.py` 的 `animation`。**该不该动、动多快**看 `references/motion.md`「四职务」。
 
-- **段落转场**：默认方向擦除（wipe），新卡 `clip-path` 从全遮蔽补到全覆盖（`animation.segmentWipe`），`style` 全片统一（`line` 默认 / `vertical` / `diagonal` / `circle` 71%），写错档生成期报错，旧卡不淡出。**几何档是双向的**：`segmentWipe.alt` 打开时（默认）相邻两次换页方向相反——第 2、4 次自页顶遮下来，同时**旧页朝同一方向退场**（`_wipe_alternate_lines`），两条补间同起点、同时长、同曲线，旧页停在 `hold`（0.92）处，页界那帧只留一条缝。观众读到的是"两页相对运动"，不是"新的一页盖上来"——只有新页在动时，换页没有方向感。`line` 档不参与双向（它的旧页退场是 peel，同一件事的手写版，两套同屏是两种节奏打架）。时长被句间静音钳制：`gap = 下一段 start − 本段 end`（默认 0.4s），`wipe = min(基准时长, gap)`，入场提前铺到 `win_start = s − wipe`；**卡的 `data-duration` 必须覆盖整个入场窗口**（`generate_html` 的 clips 预处理一次算齐），外层可见窗口是**半开区间**——补间结束态别压线，那一帧永不渲染，不报错，只是少一拍。卡必须不透明（自带 `.bg`/`.grid`），透明卡做 wipe 会双影叠字。**满幅页（canvas）不参与模板转场**：`wipe` 强制归零走瞬间切；切过去那瞬画布是空的，让导演第一拍尽早落子（全空起步生成期 warn）。接续页同样 `wipe=0`、不生成配图入场。
-- **标题入场**：一条揭示边。字不透明、不缩放、只做位移；`.title-reveal` 的 `clip-path` 同步从 `inset(100% 0 0 0)` 开到 `inset(0%)`，两层同起点同时长同缓动（`html_renderer._reveal_tween_lines`）。四档轮换的只有行程与曲线（`titleEntrance.rhythm`：44px `power4.out` / 56px `power3.out` / 34px `power3.out` / 62px `expo.out`，按卡片序取模）；**没有缩放档**。tagline 跟标题那一档进来，自带一枚裁窗。`.agenda-kicker` 开屏由开屏编排逐字演，结尾页跟标题同拍、从字距展开态整行收拢；两页都带行尾字距垫保证行宽不变。内容段的 `kicker` 小字行（≤18 字）站在标题上沿，与标题同起点、半程收；竖屏绝对定位在标题带上方的留白里并把 `03/04` 抬到同一抬头线，横屏靠负 margin 抵掉列间距（`titleEntrance.eyebrow`）。
-- **配图入场（不做持续推近）**：两层——框先落位（容器层只有 `y`，**没有 `opacity` 门控**）、图本体收拢（`scale`/`x`/`y` 从 `settle` 收到 `{1,0,0}`）；**满幅页两层都不生成**。画面"在场"由页面自己的 `clip-path` 揭盖承担：揭盖擦到哪儿画面到哪儿，页界不留"新页已露、主体还没到"的空槽（判据见 `references/motion.md`「场景相连」）。容器层那条 `y` 另配一条**同起点、同时长、异缓动**的 `x`（`imageEntrance.arc`）——两轴不同缓动时合成路径才是弧，同缓动时恒为直线（判据与"哪些地方不走弧"见 `references/motion.md`「位移走弧线」）。收拢 `duration` 不开放（终点由入场预算推出）。**收拢之后不做持续推近**：落位后的静止窗口与 2% 慢推见 `references/hold.md`「三、窗口几何」——为什么不能大幅推、窗口怎么切、判据在哪，都在那一份里，不在这里复述。要动就给该段写 `animate` 在图里演（`references/motion.md`「六种够用的演法」）。收拢的 `panX/panY` 写"用掉多少盈余"的比例（`[0,1]`）——**scale < 1 或位移超出 `(s−1)×边长/2` 就是露底**。三类载体不收拢：`<video>`、写了 `animate` 的内联 SVG、满幅版式与接续页。
+- **段落转场**：默认方向擦除（wipe），新卡 `clip-path` 从全遮蔽补到全覆盖（`animation.segmentWipe`），`style` 全片统一（`line` 默认 / `vertical` / `diagonal` / `circle` 71%），写错档生成期报错，旧卡不淡出。**几何档是双向的**：`segmentWipe.alt` 打开时（默认）相邻两次换页方向相反——第 2、4 次自页顶遮下来，同时**旧页朝同一方向退场**（`_wipe_alternate_lines`），两条补间同起点、同时长、同曲线，旧页停在 `hold`（0.92）处，页界那帧只留一条缝。观众读到的是"两页相对运动"，不是"新的一页盖上来"——只有新页在动时，换页没有方向感。`line` 档不参与双向（它的旧页退场是 peel，同一件事的手写版，两套同屏是两种节奏打架）。时长被句间静音钳制：`gap = 下一段 start − 本段 end`（默认 0.4s），`wipe = min(基准时长, gap)`，入场提前铺到 `win_start = s − wipe`；**卡的 `data-duration` 必须覆盖整个入场窗口**（`generate_html` 的 clips 预处理一次算齐），外层可见窗口是**半开区间**。卡必须不透明（自带 `.bg`/`.grid`），透明卡做 wipe 会双影叠字。**满幅页（canvas）与首屏不参与擦除入场**：`wipe` 归零走瞬间切——首屏是分享封面，第 0 帧就得有字（否则官方 `first_frame_empty` 报 error）；画布页切过去那瞬是空的，让导演第一拍尽早落子（全空起步生成期 warn）。接续页同样 `wipe=0`、不生成配图入场。
+- **标题入场**：一条揭示边。字不透明、不缩放、只做位移；`.title-reveal` 的 `clip-path` 同步从 `inset(100% 0 0 0)` 开到 `inset(0%)`，两层同起点同时长同缓动（`html_renderer._reveal_tween_lines`）。四档轮换的只有行程与曲线（`titleEntrance.rhythm`：44px `power4.out` / 56px `power3.out` / 34px `power3.out` / 62px `expo.out`，按卡片序取模）；**没有缩放档**。tagline 跟标题那一档进来，自带一枚裁窗。`.agenda-kicker` 开屏由开屏编排逐字演，结尾页跟标题同拍、从字距展开态整行收拢；两页都带行尾字距垫保证行宽不变。内容段的 `kicker` 小字行（≤18 字）站在标题上沿，与标题同起点、半程收（`titleEntrance.eyebrow`）。
+- **配图入场（不做持续推近）**：两层——框先落位（容器层只有 `y`，**没有 `opacity` 门控**）、图本体收拢（`scale`/`x`/`y` 从 `settle` 收到 `{1,0,0}`）；**满幅页两层都不生成**。画面"在场"由页面自己的 `clip-path` 揭盖承担，页界不留"新页已露、主体还没到"的空槽（见 `motion.md`「场景相连」）。容器层那条 `y` 另配一条**同起点、同时长、异缓动**的 `x`（`imageEntrance.arc`）——两轴同缓动时恒为直线（见 `motion.md`「位移走弧线」）。收拢 `duration` 不开放。**收拢之后不做持续推近**：落位后的静止窗口与 2% 慢推见 `hold.md`「三、窗口几何」。要动就给该段写 `animate` 在图里演。收拢的 `panX/panY` 写"用掉多少盈余"的比例（`[0,1]`）——**scale < 1 或位移超出 `(s−1)×边长/2` 就是露底**。三类载体不收拢：`<video>`、写了 `animate` 的内联 SVG、满幅版式与接续页。
 - **字幕层换句**：一列滚过一条固定的边，一句一个槽高。位移只写在列容器 `#pl-{sid}` 上，**行自己一条补间都没有**；`tl.to` 一条管一句的"到来"，锚在新句开口（`start_time + onset`），时长取 `layout.<画幅>.subtitle.relay`、缓动取 `subtitle.scroll.ease`——与句子流换句同一套口径。**首句不滚**：满幅页进场是硬切，第一帧字幕必须在位。
 - **CSS 不得给 GSAP 补间的元素声明 `transform`**（要位移用绝对定位 + auto 外边距）。已是生成期门禁：`gen_hyperframes` 拿 `composition.css` 里声明了 `transform` 的选择器与产物里实际补间的选择器求交，命中即 `error`（`_css_guard.py`），伪元素豁免。
 - **句子流 / 焦点衰减 / 字幕时钟**：见下一节「字幕：焦点、换句、时钟」。
 
-### 三条换版式时会坏的（都不需要你写）
+### 三条换版式时会坏的（不需要你写）
 
 - **换句是滚动，不是换灯**：一处 2 秒、三分钟两百次，换句才是出现最多的动作。字幕层按**等高槽**滚而非实际行高——这样短句长句的字停在同一高度，代价是短句滚过时窗口里有段留白。
 - **标题入场是「揭示边」，不是整块浮起**：判据只有一条——裁窗与字的起点、时长、缓动必须一致。开屏是同一招的逐字版，全片只有一种标题入场。
@@ -81,7 +102,7 @@ opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海�
   | 槽位版式 | 擦除 → 框落位 → 图收拢（`scale 1.06→1`） |
   | 整页画布（含接续页） | **擦开即到位**（硬切），要演就在 SVG 里自己演 |
 
-- **别让物体替作者动**，四个常见犯法：目的不明的漂浮（氛围层只许低幅度、长周期、只改亮度或极慢位移）；机械的逐字蹦出（观众数得出字数——字多的句子改 `type:{"chunk":"word"}`，一次露一个短语）；**稳态循环写 `repeat:-1`**（GSAP 按 `1e10` 折算，`seek()`、预览进度条、按时刻取帧一起坏——遍数由生成期按片长算，契约层直接拒，试手感走 `--until html --allow-infinite-loop`）；**手抄同步**（三条补间各写 `duration` 求"一起动"，抄错一条就脱节，而脱节只表现为"看着有点乱"）。
+- **别让物体替作者动**，四个常见犯法：目的不明的漂浮（氛围层只许低幅度、长周期、只改亮度或极慢位移）；机械的逐字蹦出（观众数得出字数——字多的句子改 `type:{"chunk":"word"}`）；**稳态循环写 `repeat:-1`**（GSAP 按 `1e10` 折算，`seek()`、预览进度条、按时刻取帧一起坏——遍数由生成期按片长算，契约层拒，试手感走 `--until html --allow-infinite-loop`）；**手抄同步**（三条补间各写 `duration` 求"一起动"，抄错一条就脱节）。
 
 ## 字幕：焦点、换句、时钟
 
@@ -89,11 +110,11 @@ opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海�
 
 当前句用该段 accent 高亮，**字重不切换**（改字重会重排，整条字幕跟着抖）；换色与透明度在成片里是瞬时的（淡入只由 `preview.js` 在预览分支注入，**别给 `.verse*` 加 `transition`**）；滚动位移与景深逐帧插值。
 
-实现只走两条通道：尺寸**只走 `transform: scale()`**，且只写 `scale` 不写 `translate`（位移归 `.verse-clip` 独占），`transform-origin` 锚左缘——改 `font-size` 会重排，重排就重影；景深滤镜挂在运行时合成的整条值上（`--ctv-line-filter`），**不在 CSS 里 `max()` 合成**：`blur(0em)` 也是 filter，实测会把字形换成另一套栅格化，不需要模糊时必须是 `filter:none`。
+实现只走两条通道：尺寸**只走 `transform: scale()`**，且只写 `scale` 不写 `translate`（位移归 `.verse-clip` 独占），`transform-origin` 锚左缘——改 `font-size` 会重排就重影；景深滤镜挂在运行时合成的整条值上（`--ctv-line-filter`），**不在 CSS 里 `max()` 合成**：`blur(0em)` 也是 filter，会把字形换成另一套栅格化，不需要模糊时必须 `filter:none`。
 
 ### 焦点衰减五维
 
-字幕条上常有两三句同时在场。五维按距离档位衰减，真源 `_template.py` 的 `subtitle.focus`：
+字幕条常有两三句同时在场；五维按距离档位衰减，真源 `subtitle.focus`：
 
 | 维 | 默认 | 为什么是这个数 |
 |---|---|---|
@@ -130,7 +151,7 @@ opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海�
 | 3 | 屏幕上有东西没有 | `--perceptual`（下面三节） | 四条判据；`perceptual.py --strict` 才真拦（CI 交付档） |
 | 4 | 对不对得上旁白 | 翻 `contact-sheet.jpg` | **只能人看**：机器只证明"没有明显坏"，好不好看没有判词 |
 
-第 1、2 道自动跑，第 3、4 道要显式加 `--perceptual`。前两道能过而第 3 道照样可能全军覆没——`lint` 管确定性、`Layout` 量盒子、`Contrast` 算 CSS 里的色、`check_svg` 量源码坐标，都答不出"这一页在屏幕上的那十几秒，观众到底看到了什么"。
+第 1、2 道自动跑，第 3、4 道要显式加 `--perceptual`。前两道能过而第 3 道照样可能全军覆没——`lint` 管确定性、`Layout` 量盒子、`Contrast` 算色、`check_svg` 量源码坐标，都答不出"这一页在屏幕上那十几秒，观众看到了什么"。
 
 **放行开关不是验收开关**：`--best-effort`（缺帧也出片）、`--draft`（占位 / ease / 缺 src 降级）都是"让链子别停"的逃生口，一次全开、report 记 `draft: true`。`run.py` 默认 `--no-best-effort`（CLI 自带的那面默认开，会出无声成片）。**交付档一定不带旗标跑一遍**；能不能交付看四道结果，不看"跑完没报错"。
 
@@ -140,7 +161,5 @@ opening / closing 默认是不配图的**纯文字 agenda 卡**。换整页海�
 
 ### 两条刻意不做的判据
 
-- **全流程覆盖率不判"空页"**：模板给每一页铺了 `.bg`/`.grid`，覆盖率恒在 95%
-  以上，拿它判空页只会得到"每页都有内容"的假判决。要判空只能判**图槽那一块**。
-- **agenda 卡不判死帧**：开屏/结尾本来就是"停在那里让人读"的一屏静态信息，
-  动了反而干扰。死帧只针对讲解段。
+- **全流程覆盖率不判"空页"**：模板给每一页铺了 `.bg`/`.grid`，覆盖率恒在 95% 以上，拿它判空页只会得到"每页都有内容"的假判决；要判空只能判**图槽那一块**。
+- **agenda 卡不判死帧**：开屏/结尾本来就是"停在那里让人读"的静态信息，动了反而干扰；死帧只针对讲解段。

@@ -30,6 +30,7 @@ python scripts/capability.py run svg.check -- images/ --layout auto
 | 能力 | 步 | 什么时候用 | 输入 → 输出 | 入口 | 文档 |
 | --- | --- | --- | --- | --- | --- |
 | `script.check` | 1 | 写完稿/改完稿先跑；不合成不写文件 | `segments_source.json` → — | `scripts/run.py` | `references/writing.md` |
+| `script.audit` | 1 | 写完稿/配音后看留存风险（钩子/节奏/收束/证据） | `segments_source.json` → — | `scripts/audit.py` | `references/viral.md` |
 | `tts.synthesize` | 2 | 稿件定稿要时间轴或成片时 | `segments_source.json` → `timing_manifest.json`、`audio` | `scripts/pipeline.py` | `references/tts_pipeline.md` |
 | `svg.check` | 3 | 画完 SVG、写进 images.json 之前 | `svg` → — | `scripts/check_svg.py` | `references/canvas.md` |
 | `canvas.scaffold` | 3 | 整页画布段要从结构清单起手 | `spec.json` → `svg`、`steps` | `scripts/canvas_kit.py` | `references/canvas.md` |

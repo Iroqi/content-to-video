@@ -16,8 +16,7 @@ description: 把文本、文档、网页或结构化资料做成带字幕、配�
 ```
 ```bash
 python scripts/run.py --source segments_source.json -o audio_output --until html
-# 没有 MIMO_API_KEY 也能出预览：run.py 自动走 --no-tts（时长按字数估算、
-# 产物标 degraded）。打开 hf-project/index.html 看版式；配音后去掉 --until 才是出片。
+# 没 key 自动 --no-tts 出预览（时长按字数估算、产物标 degraded）：打开 hf-project/index.html 看版式；配音后去掉 --until 才出片。
 ```
 
 只有 `title` 与 `text` 是硬要求（`takeaway` 省了回退标题，`tagline` 省了兜底"补充阅读"，`kicker` 省了就没有标题上沿那行分类小字）。
@@ -30,6 +29,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 | --- | --- | --- |
 | 不知道这一步用哪条命令、有哪些能力、输入输出契约是什么 | `references/capabilities.md`（或直接跑 `python scripts/capability.py list`） | 已知命令怎么拼时 |
 | 第 1 步写稿：`segments_source.json`；契约报错（字段名/取值/上墙字数）；**顺带定"演什么"**（`layout` / `beats`）；**科普片按六步推演写、推演段必写 `beats`** → `references/science.md`（含可跑示例） | `references/writing.md` | 从不（第 1 步就要用） |
+| 想判断稿子有没有爆款相：前三秒钩子、留存节奏、收束与 CTA、具体证据（`python scripts/audit.py`） | `references/viral.md` | 只求跑通链路、不追留存时 |
 | 第 2 步配音 | `references/tts_pipeline.md` | 参数与音色全走默认时 |
 | 第 3a 步选形式：这一页要不要演、配图从哪来；缺图 / 图糊 / 被裁 / 生图崩字；「像手画的 / 像素风 / 要个会转的东西」这类说不出名字的画面 | `references/imagery.md` | 全片只要默认版式、不挑画风时 |
 | **科普 / 知识讲解片（主要用途）**：六步推演结构、术语首次定义、语义色、事实回查、意图→编排原语对照表、装饰档边界 | `references/science.md` | 不做科普片时；其余体裁见 `references/writing.md` |
@@ -69,7 +69,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 
 **④ 交付纪律**（违反则出片没验过）
 - **演的决策在第 1 步定**：画面要跟着旁白变，就在写稿时把 `beats`（第几句旁白时画面变成什么，人话）写进那一段，再落 `animate`。`on` 必填，写不出说明这一拍没想清楚；句序只按终止标点切、由文本定死，配音不改句子也不改编号，配音后核一遍只是兜底（越界 exit 2）。见 `references/writing.md` 与 `references/motion.md`。
-- **画面要有证据**：交付前跑 `--perceptual`：图槽空不空、有没有 3 秒不动、换页对不对得上旁白。判词只证明"没有明显坏"，**好不好看仍要翻那张 contact sheet**。四道验收的次序与拦什么见 `references/look.md`「交付前四道」。
+- **画面要有证据**：交付前跑 `--perceptual`：图槽空不空、有没有 3 秒不动、换页对不对得上旁白。判词只证明"没有明显坏"，**好不好看仍要翻那张 contact sheet**。四道验收的次序与拦什么见 `references/look.md`「交付前四道」。 写稿侧另有一道只报不拦的爆款体检（`scripts/audit.py`，钩子/节奏/收束/证据，见 `references/viral.md`）。
 
 ## 环境
 
@@ -92,7 +92,7 @@ GSAP 不随技能包分发：`gen_hyperframes.py` 依次从项目 `vendor/`、`~
 
 **1. 写结构化稿**：生成 `segments_source.json`。每段至少有 `title` 和 `text`（或 `dialogue`）；建议显式 `id`（`seg` 前缀），改稿重排后 `images.json` 键不用跟着变。对话用顶层 `speakers` + 段落 `dialogue`，不压成单人讲述；双人对话别放进 `layout:"canvas"` 段（页底字幕层没有说话人标签的位置，轮次信息只剩声音）。内容段最多 7 段（≤6 段才放得下 `cta`）。
 
-顺手定好哪些段写成 `layout:"canvas"`，并想清**哪些段要让图跟着旁白变**（在该段写 `beats`，每条绑一个整数句序——句序只按终止标点切，写稿时就能数准，不必等配音）。字段全集、行数与字数预算、`speakers[].label` 上墙约束、agenda 行为、哪些段值得交给 canvas，都在 `references/writing.md`；台词板落成补间见 `references/motion.md`。
+顺手定好哪些段写成 `layout:"canvas"`，并想清**哪些段要让图跟着旁白变**（在该段写 `beats`，每条绑一个整数句序——句序只按终止标点切，写稿时就能数准，不必等配音）。写完整稿跑 `python scripts/audit.py --source segments_source.json` 看爆款体检判词（只报不拦，见 `references/viral.md`）。字段全集、行数与字数预算、`speakers[].label` 上墙约束、agenda 行为、哪些段值得交给 canvas，都在 `references/writing.md`；台词板落成补间见 `references/motion.md`。
 
 **2. TTS**
 

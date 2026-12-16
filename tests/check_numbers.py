@@ -650,6 +650,43 @@ FACTS = [
         [("references/swarm.md", r"方向发散 ≥ 20°")],
         "位移方向发散下限：低于它读成整块平移，这一拍退化成 wave 或一条 to",
     ),
+    # ── 爆款体检 audit：写稿侧留存阈值，作者按 references/viral.md 改稿 ──
+    (
+        "audit-hook-max",
+        ("const", "scripts/audit.py", "HOOK_MAX_SECONDS"), 4.0,
+        [("references/viral.md", r"首句超过 4 秒")],
+        "首句念完上限（前 3 秒钩子窗口 + 1 秒余量）；超了就是开头还在铺垫",
+    ),
+    (
+        "audit-opening-max",
+        ("const", "scripts/audit.py", "OPENING_MAX_SECONDS"), 12.0,
+        [("references/viral.md", r"超过 12 秒")],
+        "开屏最长时长；开屏是钩子不是片头，讲完就切",
+    ),
+    (
+        "audit-long-segment",
+        ("const", "scripts/audit.py", "LONG_SEGMENT_SECONDS"), 15.0,
+        [("references/viral.md", r"内容段 ≥15 秒")],
+        "无 beats 内容段的时长红线；超过就容易画面停在第一态",
+    ),
+    (
+        "audit-long-video",
+        ("const", "scripts/audit.py", "LONG_VIDEO_SECONDS"), 180.0,
+        [("references/viral.md", r"超过 180 秒")],
+        "长视频提醒线；短视频完播率随片长下滑",
+    ),
+    (
+        "audit-ending-min",
+        ("const", "scripts/audit.py", "ENDING_MIN_SECONDS"), 2.0,
+        [("references/viral.md", r"停留 ≥2 秒")],
+        "片尾最后一句最短停留；与 writing.md「一句多长」的片尾口径一致",
+    ),
+    (
+        "audit-title-max",
+        ("const", "scripts/audit.py", "TITLE_MAX_CHARS"), 22,
+        [("references/viral.md", r"标题 ≤ 22 字")],
+        "封面/开屏标题单行容量；超了折行或降字号",
+    ),
 ]
 
 

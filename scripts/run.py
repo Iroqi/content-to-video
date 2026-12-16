@@ -45,6 +45,7 @@ from _script_utils import (setup_stdio, write_json_atomic,  # noqa: E402  重定
                            guard_not_in_skill_dir,  # noqa: E402  产物落技能目录的守卫（与 pipeline/gen 共用同一实现）
                            media_verdict)  # noqa: E402  素材可用性判据（与 gen 同一份函数）
 import perceptual  # noqa: E402  观感门禁（像素判据，见 --perceptual）
+import audit  # noqa: E402  爆款体检（钩子/节奏/收束/证据，只报不拦）
 import _beats as beats  # noqa: E402  台词板核对（句序是否落在最终时间轴上）
 import pipeline  # noqa: E402  进程内直调 TTS 步骤
 import gen_hyperframes  # noqa: E402  进程内直调 HTML 生成步骤
@@ -168,6 +169,13 @@ def _print_report_summary():
         if cv and cv.get("share") is not None:
             line += f"（整页画布时长占比 {cv['share']:.0%}）"
         print(line)
+    if _REPORT.get("viral"):
+        v = _REPORT["viral"]
+        sc = v["scorecard"]
+        names = {"hook": "钩子", "rhythm": "节奏", "payoff": "收束", "proof": "证据"}
+        print("  爆款体检：" + " / ".join(
+            f"{names.get(k, k)} {sc.get(k, '?')}" for k in ("hook", "rhythm", "payoff", "proof"))
+            + f"（{len(v.get('verdicts', []))} 条判词）")
     if _REPORT.get("video"):
         v = _REPORT["video"]
         _got = "未测量" if v["seconds"] is None else f"{v['seconds']:.2f}s"
@@ -281,6 +289,32 @@ def _run_perceptual(project, tm, aspect, command):
     if not _issues:
         print("[run] 空页 / 死帧 / 换页时序三项都过——但判词只说明"
               "『没有明显坏』，好不好看仍要翻那张拼图。")
+
+
+def _run_audit(source_path, manifest_path):
+    """爆款体检（只报不拦）：把钩子/节奏/收束/证据的判词摆到报告里。
+
+    放在 TTS 之后、所有提前返回之前：`--dry-run` / `--until tts` 也能看到，
+    改稿时最便宜的一眼就是这里。读不到稿件（测试替身/坏路径）只 warn 不阻断
+    ——它是顾问，不是门禁。
+    """
+    try:
+        src = audit.load_segments_source(source_path)
+        tm = (audit.load_timing_manifest(manifest_path)
+              if manifest_path and os.path.isfile(manifest_path) else None)
+        rep = audit.analyze(src, tm)
+    except (ValueError, OSError) as e:
+        print(f"[run][warn] 爆款体检跳过：{e}", file=sys.stderr)
+        return
+    _REPORT["viral"] = {
+        "timing_source": rep["timing_source"],
+        "estimated_seconds": rep["estimated_seconds"],
+        "content_segments": rep["content_segments"],
+        "sentence_count": rep["sentence_count"],
+        "scorecard": rep["scorecard"],
+        "verdicts": rep["verdicts"],
+    }
+    print("\n[run] " + audit.format_report(rep).replace("\n", "\n[run] "), flush=True)
 
 
 def _load_manifest_or_exit(manifest_path):
@@ -640,6 +674,8 @@ def main():
         tts_args.append("--no-tts")
         _REPORT.setdefault("skipped", []).append("TTS（无 API key，预览档按估算时长）")
     _run_step(pipeline.main, tts_args, "TTS")
+    _run_audit(args.source,
+               None if args.dry_run else os.path.join(out, MANIFEST_FILENAME))
 
     # ── 第 3 步：配图 ─────────────────────────────────────────────
     # 配图不由本脚本产出（第 3 步生图/画 SVG 落进 images/ 并写 images.json）。

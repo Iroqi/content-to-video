@@ -2054,13 +2054,6 @@ def _is_no_wipe_page(clip):
     return round(float(clip.get("start", 0.0)), 2) <= 0.0 and clip.get("wipe") == 0.0
 
 
-def _wipe_inline_from(rc, clip):
-    """内联 clip-path 的起始值：第一页直接是全开（不裁剪），其余取 `_card_wipe_from`。"""
-    if _is_no_wipe_page(clip):
-        return "inset(0% 0 0 0)"
-    return _card_wipe_from(rc, clip)[0]
-
-
 def _wipe_inline_style(rc, clip):
     """卡片内联的 `clip-path:` 声明：第一页**不写**（连全开的 inset 都不写）。
 
@@ -2093,33 +2086,9 @@ def _card_wipe_alt_style(rc, clip):
             f"clip-path:var(--ctv-wipe-from)")
 
 
-def _wipe_from_vars(rc, card):
-    """擦除的起点变量串。
-
-    GSAP 对同一个属性写两遍只认最后一处（对象字面量重复键），所以"上一页反向下场"
-    **不能**靠给新页再多写一枚 clip-path——那样两枚互相覆盖，新页要么不走、要么
-    从同一侧走。新页这里只有一枚 clipPath，值就是本次该从哪一侧来
-    （`clip["wipe_alt"][0]`，与内联的起始 clip-path 同源）。
-    """
-    alt = getattr(card, "wipe_alt", None)
-    return f'{{clipPath:"{alt[0] if alt else _wipe_pair(rc)[0]}"}}'
-
-
 def _slice_pcts(shape):
     """把 clip-path 里的百分比按**出现顺序**抽成数表（含位置与半径）。"""
     return [float(x) for x in re.findall(r"(-?\d+(?:\.\d+)?)%", shape)]
-
-
-def _reverse_of(rc, shape):
-    """`_WIPES` 里与 `shape` 同属一档的那组 (from, to)。
-
-    反向档的 from/to 是原档反写出来的，所以"这条边是从哪一档遮进来的"在表里查得到；
-    查不到就是有人绕过了 `_alternate_wipe_pair` 自己拼了几何——直接报错，别猜。
-    """
-    for frm, to in _WIPES.values():
-        if shape in (frm, to) or shape in (_wipe_reverse(frm), _wipe_reverse(to)):
-            return frm, to
-    raise ValueError(f"这条擦除几何不在 _WIPES 任何一档里：{shape!r}")
 
 
 def _wipe_hold_point(w_from, w_to, hold):

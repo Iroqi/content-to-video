@@ -116,7 +116,10 @@ class Render(unittest.TestCase):
             first, theme_bg_stops(T.DEFAULT_THEME), target=4.5)
         html = render()
         self.assertIn(f'style="--ctv-verse-who-color:{expect}"', html)
-        for aspect, font in (("portrait", "28px"), ("landscape", "24px")):
+        from _template import load_template
+        _L = load_template()["layout"]
+        for aspect in ("portrait", "landscape"):
+            font = f"{_L['vertical' if aspect == 'portrait' else 'landscape']['verse']['whoFontSize']}px"
             with self.subTest(aspect=aspect):
                 self.assertIn(f"--ctv-verse-who-font:{font}", render(aspect))
 

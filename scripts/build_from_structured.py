@@ -8,6 +8,7 @@ segments_source.json 的字段规范与完整示例见 `references/writing.md`�
 本模块只负责按 _source_schema 校验过的结构分组。
 """
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from typing import Dict, List
@@ -29,6 +30,14 @@ LONG_SENTENCE_CHARS = 45
 # 32–45 字之间的句子只按段落汇总打一条 [hint]（不逐句刷屏，也不拦截），
 # 提醒"还能再断一句"。超过 45 字仍走原来的逐句 [warn]。
 LONG_SENTENCE_HINT_CHARS = 32
+
+# 并列序号句首：整段每一句都以它开头时，这段天然是一张「要点页」的料。
+# 只用于 [hint] 推荐版式（不拦截、不改稿）；判据收窄到"整段都是"是为了
+# 不把正文里偶然出现"最后…"的段落也喊成要点页。
+_ENUM_HEAD = re.compile(
+    r"^\s*(?:第[一二三四五六七八九十]+|首先|其次|再次|最后|其[一二三四五六]|"
+    r"一是|二是|三是|四是|[①②③④⑤⑥]|[1-6][.、）)])"
+)
 
 
 # ── 内部数据结构 ────────────────────────────────────────────────
@@ -310,6 +319,13 @@ def build_parts(source):
                   f"念稿易喘不过气、字幕也需要切多行：{s[:24]}…"
                   "建议写稿时在逗号处拆成两句", file=sys.stderr)
     for blk in blocks:
+        # 版式推荐（只提示）：并列序号写满一整段 → 值得试要点页
+        if (not blk.extra.get("layout") and 2 <= len(blk.sentences) <= 6
+                and all(_ENUM_HEAD.match(s) for s in blk.sentences)):
+            print(f"[hint] {blk.id} 的 {len(blk.sentences)} 句都以并列序号开头："
+                  f"可以试试 layout:\"points\"——把每句压成一条 ≤18 字的短结论写进 "
+                  "points（字段与上限见 references/writing.md「段落级字段」）",
+                  file=sys.stderr)
         lengths = [len(s) for s in blk.sentences
                    if LONG_SENTENCE_HINT_CHARS < len(s) <= LONG_SENTENCE_CHARS]
         if lengths:

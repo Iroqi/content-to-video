@@ -120,7 +120,8 @@ import sys
 
 # 版式判据的唯一真源在 _segments（scripts/ 已由 run_gate 的调用方放进
 # sys.path）；这里只借用"哪些版式是满幅图"这一件事，不另抄一份 ("canvas","plate")。
-from _segments import FULL_BLEED_LAYOUTS, is_full_bleed  # noqa: E402
+from _segments import (FULL_BLEED_LAYOUTS, NO_SLOT_LAYOUTS,  # noqa: E402
+                       is_full_bleed)
 from _script_utils import remove_if_exists  # noqa: E402
 # 取帧命令的构造与渲染侧同一份：包名回落、npx 定位、Windows .cmd shim 处理
 # 都只在 _render_backend 里写过一遍，这里不另抄（抄的那版已经在 Windows 上
@@ -511,6 +512,32 @@ def _cover_detail(img):
     return _ratio(d.point(lambda v: 255 if v > INK_DELTA else 0))
 
 
+def _hero_opening_seconds(title):
+    """开屏 hero 的入场编排到几秒收尾（上界，秒）。
+
+    从模板 `animation.opening.hero` 算：每个部件 `delay + duration`，逐字/逐行
+    错峰按标题字数与章节数（上限 6，同 points 条数上限）补足余量。读不出模板
+    返回 0（此时不豁免——宁可多报，不要静默放宽门禁）。
+    """
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from _template import load_template
+        hp = load_template()["animation"]["opening"]["hero"]
+        n_chars = max(1, len(re.sub(r"\s", "", title)))
+        return max(
+            hp["ghost"]["delay"] + hp["ghost"]["duration"],
+            hp["kicker"]["delay"] + hp["kicker"]["duration"],
+            hp["title"]["delay"] + hp["title"]["duration"]
+            + hp["title"]["stagger"] * max(0, n_chars - 1),
+            hp["title"]["delay"] + hp.get("blurDuration", 0.0),
+            hp["rule"]["delay"] + hp["rule"]["duration"],
+            hp["chapters"]["delay"] + hp["chapters"]["duration"]
+            + hp["chapters"]["stagger"] * 5,
+        )
+    except (KeyError, TypeError, ValueError, OSError):
+        return 0.0
+
+
 def analyze(frames, segments, aspect="portrait"):
     """帧序列 → 判词。
 
@@ -597,6 +624,11 @@ def analyze(frames, segments, aspect="portrait"):
                     f"（覆盖最高 {max(st['cover']) * 100:.2f}%，下限 "
                     f"{EMPTY_COVERAGE * 100:.1f}%）——{why}", times=empty))
             continue
+        # 没有配图槽的页面（结构性卡 / 文字组件）不量图槽：槽位矩形在那些版式上
+        # 框到的是标题与正文，"槽里空不空 / 顶部空多少"对它们没有意义（见
+        # `_segments.NO_SLOT_LAYOUTS`）。
+        if st["layout"] in NO_SLOT_LAYOUTS:
+            continue
         inks = [k for k in st["ink"] if k is not None]
         if not inks:
             continue
@@ -646,10 +678,11 @@ def analyze(frames, segments, aspect="portrait"):
     for a, b in runs:
         if b - a >= DEAD_SECONDS:
             sid, layout = owner((a + b) / 2)
-            # 开屏/结尾这种"停在那里让人读"的投影卡不判死帧：它本来就是一屏
-            # 静态信息（章节列表、要点总结），"动了"反而是干扰。死帧判据针对的是
-            # **讲解段**——那里每 3 秒都该有一件新事情发生。
-            if layout == "agenda":
+            # "停在那里让人读"的页不判死帧：agenda 投影卡与无图槽的组件版式
+            # （hero 封面/带走清单、statement 文字海报、points 要点列表）本来就是
+            # 一屏静态信息，"动了"反而是干扰。死帧判据针对的是**讲解段**——那里
+            # 每 3 秒都该有一件新事情发生。
+            if layout in NO_SLOT_LAYOUTS:
                 continue
             issues.append(_issue(
                 "dead_seconds", sid,
@@ -674,24 +707,44 @@ def analyze(frames, segments, aspect="portrait"):
     #     就放过（`test_page_switch_ahead_of_voice_is_flagged` 钉的就是这一条：
     #     画面 4.3s 翻页、下一段 8.0s 才开口）。
     #
-    # 所以排除的只有一种：**读数整个落在某个多句段的区间内部**（`t0 >= 段起点`
-    # 且 `t1 <= 段终点`）——那是页内演进。**单句段不排除**：一句话的段内部不会
-    # 发生"整屏翻新"（配图入场补间在 0.8s 内完成，采样间隔不会正好落在里面），
-    # 而段区间是按"下一段起点"算的，单句段的区间里出现大翻新只可能是换页提前
-    # 或延后了——那正是要报的东西。
+    # 所以排除的有两种：**读数整个落在某个多句段的区间内部**（`t0 >= 段起点`
+    # 且 `t1 <= 段终点`）——那是页内演进；以及**同一段已经有过一次换页读数之后**
+    # 仍落在本段里的大变化（`_switched`）——那是这一页自己的入场编排（配图收拢 /
+    # 标题揭示）。单句段的入场补间可以跨过一个采样间隔，不设这条就把入场尾巴读成
+    # 第二次换页。单句段**第一次**出现的大变化仍然要判：一句话的段内部不会有别的
+    # 整屏翻新，它只可能是换页提前或延后了——那正是要报的东西。
+    # 开屏自己的入场编排不是换页。首屏 t=0 就在场、不做擦除（见 html_renderer
+    # 的首屏规则），它的标题/水印/强调线从首帧起演——大位移会让相邻采样帧的
+    # 变化率超过 `SWITCH_RATIO`，被下面的"与段起点对齐"读数当成一次迟到的
+    # 换页。窗口上界从模板 `animation.opening.hero` 的收尾时刻算，不抄数字。
+    _opening_entrance = 0.0
+    if spans and spans[0][1] == "hero":
+        _open_seg = next((sg for sg in segments if sg["id"] == spans[0][0]), {})
+        _opening_entrance = _hero_opening_seconds(_open_seg.get("title") or "")
     _multi = {sid for sid, sents in
               ((s["id"], s.get("sentences") or []) for s in segments)
               if len(sents) > 1}
+    _switched = set()
     for c in changes:
         if c["ratio"] <= SWITCH_RATIO:
             continue
         t = c["t1"]
         if not spans:
             continue
+        # 看**窗口起点**：变化发生在 (t0, t1] 之间，t0 还在入场窗口里就是入场
+        # 编排的尾巴（读数用 t1 会把那一帧的落定算到窗口外面去）。
+        if _opening_entrance > 0.0 and c["t0"] < spans[0][2] + _opening_entrance:
+            continue                      # 开屏自己的入场编排，不是换页
         inside = any(sid in _multi and s0 <= c["t0"] and t <= s1
                      for sid, _lay, s0, s1 in spans)
         if inside:
             continue                      # 多句段内的页内演进，不是换页
+        _near0 = min(spans, key=lambda s: abs(s[2] - t))
+        if (_near0[0] in _switched and _near0[2] <= c["t0"] and t <= _near0[3]):
+            # 这一段已经有过一次换页读数（哪怕在容差内）——之后仍落在本段里的
+            # 大变化是该页自己的入场编排（配图收拢 / 标题揭示）或页内演进，
+            # 不是又一次换页。单句段同样成立：入场补间可以跨过一个采样间隔。
+            continue
         gap = t - c["t0"]
         # 容差 = 采样网格 + 渲染起点：帧是**采样时刻**拍的，一次换页的真实发生
         # 时刻落在 (上一次采样, 这一次采样] 之间，读数天然带一个"采样间隔"的
@@ -710,6 +763,8 @@ def analyze(frames, segments, aspect="portrait"):
         # [首段起点, 末段起点]，只有"页内错位"才可能是真的声画不同步。
         if spans and not (spans[0][2] <= t <= spans[-1][2]):
             near, off = None, None
+        if near is not None:
+            _switched.add(near[0])
         if near is not None and abs(off) > gap + SWITCH_TOLERANCE:
             issues.append(_issue(
                 "switch_skew", near[0],

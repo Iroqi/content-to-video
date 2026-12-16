@@ -767,6 +767,23 @@ class ComponentLayouts(unittest.TestCase):
         s["segments"][0]["points"] = ["一条", "两条"]
         bad(SRC.validate_segments_source, s, contains="points")
 
+    def test_enumerated_segment_suggests_points_layout(self):
+        """整段都以并列序号开头 → 打一条 layout:"points" 的推荐 hint；不拦稿。"""
+        from build_from_structured import build_parts
+        src = H.sample_source()
+        src["segments"][0]["text"] = "第一，先写想法。第二，再写结论。第三，最后检查。"
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            build_parts(src)
+        self.assertIn("[hint]", buf.getvalue())
+        self.assertIn('layout:"points"', buf.getvalue())
+        # 不写序号的普通段落不许被推荐（误报会把提示变成噪声）
+        src["segments"][0]["text"] = "先写想法。再写结论。最后检查一遍。"
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            build_parts(src)
+        self.assertNotIn("points", buf.getvalue())
+
     def test_component_pages_render_their_components(self):
         import contextlib as _ctx
         import io as _io

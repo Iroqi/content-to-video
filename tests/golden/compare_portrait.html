@@ -68,11 +68,18 @@ body{font-family:var(--ctv-font-family)}
 .micro{position:absolute;inset:0;background-image:radial-gradient(circle,color-mix(in srgb,var(--ctv-text-color) 30%,transparent) 0.8px,transparent 1px);background-size:15px 15px;-webkit-mask-image:radial-gradient(90% 70% at 50% 50%,transparent 34%,#000 100%);mask-image:radial-gradient(90% 70% at 50% 50%,transparent 34%,#000 100%);opacity:.22}
 /* 质感层：根层上的一枚固定颗粒（SVG feTurbulence，data-URI 内联，无外部请求、
    逐帧确定）。卡片自带的 ::after（氛围光/顶光/角光/暗角）已经叠了四道 background，
-   不再往里塞第五道——颗粒单独放 root 层的 .grain，z-index 高于卡片内容但低于
-   页底刻度（刻度读数是"标尺"，不该被颗粒糊掉），故用 z-index:4、pointer-events:none。
-   颗粒把大片纯渐变"做旧"，色带（banding）被噪声打散，暗底成片才像印刷品。浓度走
-   --ctv-bg-grain（root 一层即可，逐段不必重复）。 */
-.grain{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:var(--ctv-bg-grain);background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px}
+   不再往里塞第五道——颗粒单独放根层的伪元素（body::after），z-index 高于卡片内容
+   但低于页底刻度（刻度读数是"标尺"，不该被颗粒糊掉），故用 z-index:4、
+   pointer-events:none。颗粒把大片纯渐变"做旧"，色带（banding）被噪声打散，暗底
+   成片才像印刷品。浓度走 --ctv-bg-grain（root 一层即可，逐段不必重复）。
+
+   **为什么是伪元素而不是一枚真实的覆盖层元素**：hyperframes 的 Layout/Craft 审计
+   在发现带 clip-path 祖先的文字时，会把全页 `pointer-events:none` 的节点临时
+   改成 `auto` 做 `elementFromPoint` 探针（restoreHitTesting）。一枚真实元素会被
+   这轮探针扫到——它挡在所有文字之上，于是每页文字都被判"被裁掉"，审计从第二页
+   起彻底失明。伪元素不在 querySelectorAll 里、pointer-events 又是 none，探针
+   碰不到它，命中测试照常落在文字上。 */
+body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;opacity:var(--ctv-bg-grain);background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px}
 /* 段落氛围光：每段把自己的 accent 稀释成一团大半径径向光垫在内容之下
    （z-index:-1 + isolation 把它压在卡片内容之上、却仍在页面背景/网格之上），
    让不同段落各有色彩氛围，破除整片米白的单调。
@@ -456,7 +463,10 @@ body{font-family:var(--ctv-font-family)}
    前缀那一横（::before）是编号与画面的缝合线：编号不是浮在标题上的标签，
    而是从标题左上角引出来的一条边。颜色取 --seg-accent-text（对比度已兜底），
    不用装饰色 --seg-accent——这是要读的字。 */
-.chapter-num{position:absolute;top:var(--ctv-v-title-top);right:var(--ctv-v-pad-left);font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-tagline-font) * 0.62);font-weight:700;letter-spacing:.12em;color:var(--seg-accent-text);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:2}
+/* 章节编号（01/05）是读得出来的信息，不是纹理：字号不小于 28px（短边 2.6%，
+   手机可读下限，见 references/rendering.md 的 text_below_floor 条），竖屏原本的
+   0.62×tagline 只有 20px，官方 craft 审计实测报 text_below_floor。 */
+.chapter-num{position:absolute;top:var(--ctv-v-title-top);right:var(--ctv-v-pad-left);font-family:var(--ctv-font-mono);font-size:max(28px,calc(var(--ctv-tagline-font) * 0.62));font-weight:700;letter-spacing:.12em;color:var(--seg-accent-text);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:2}
 .chapter-num::before{content:"";position:absolute;right:calc(100% + .6em);top:50%;width:1.1em;height:1px;background:currentColor;opacity:.55}
 [data-aspect="landscape"] .chapter-num{top:calc(var(--ctv-l-margin) * 0.42);right:var(--ctv-l-margin)}
 /* 有 kicker 的页：编号抬到同一条抬头线，与左边那行小字**顶对齐、同盒高**。
@@ -730,9 +740,9 @@ body{font-family:var(--ctv-font-family)}
   --ctv-tagline-font:32px;--ctv-tagline-mt:8px;
   --ctv-tagline-lh:1.25;--ctv-tagline-weight:600;
   --ctv-tagline-indent:16px;--ctv-tagline-tick:8px;
-  --ctv-kick-font:20px;--ctv-kick-track:0.18em;
+  --ctv-kick-font:28px;--ctv-kick-track:0.18em;
   --ctv-kick-rule:24px;--ctv-kick-gap:10px;
-  --ctv-kick-mb:13px;--ctv-kick-top:47.00px;
+  --ctv-kick-mb:13px;--ctv-kick-top:39.00px;
   --ctv-prog-height:4px;--ctv-ch-tick-h:14px;
   --ctv-sub-font:40px;
   --ctv-verse-h:280px;--ctv-verse-clip:40px;
@@ -743,10 +753,10 @@ body{font-family:var(--ctv-font-family)}
   --ctv-ag-x:72px;--ctv-ag-t:88px;--ctv-ag-b:96px;
 
   --ctv-ag-title-lh:1.1;--ctv-ag-title-mt:18px;
-  --ctv-ag-kicker:24px;--ctv-ag-idx:30px;
-  --ctv-ag-kern-pad:3.36px;
+  --ctv-ag-kicker:28px;--ctv-ag-idx:30px;
+  --ctv-ag-kern-pad:3.92px;
   --ctv-ag-idx-min:52px;--ctv-ag-name:42px;
-  --ctv-ag-dur:26px;--ctv-ag-gap:10px;
+  --ctv-ag-dur:28px;--ctv-ag-gap:10px;
   --ctv-ag-row-pad:20px;--ctv-ag-verse-w:936px;--ctv-ag-list-mt:16px;
   --ctv-hero-kick:28px;--ctv-hero-meta:28px;
   --ctv-hero-ch-size:30px;--ctv-hero-ch-idx:40px;
@@ -822,7 +832,6 @@ body{font-family:var(--ctv-font-family)}
   <div class="bg"></div>
   <div class="grid"></div>
   <div class="micro"></div>
-  <div class="grain"></div>
 
   <div id="opening" class="clip seg-card agenda-card" data-start="0.00" data-duration="2.40" data-accent="#2dd4bf" data-track-index="1" style="--seg-accent:#2dd4bf;--seg-accent-text:#2dd4bf;">
     <div class="bg"></div>

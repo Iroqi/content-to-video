@@ -126,7 +126,6 @@ __CTV_STYLE__
   <div class="bg"></div>
   <div class="grid"></div>
   <div class="micro"></div>
-  <div class="grain"></div>
 
 __CTV_SEG_CARDS__
 
@@ -2067,11 +2066,10 @@ def _wipe_inline_style(rc, clip):
 
     原因不在观感而在审计：hyperframes 的 Layout/Craft 探针在发现**有** clip-path
     祖先的候选文字时，会临时把全页 `pointer-events:none` 的层改成 `auto` 再
-    `elementFromPoint` 探针（`restoreHitTesting`）。本模板的 `.grain` 是全屏
-    z-index 4 的 pointer-events:none 颗粒层——被临时改成 auto 后它挡在所有文字
-    之上，于是每个候选都被判"被裁掉"，首帧 `painted=false` 报 `first_frame_empty`。
-    第一页不写 clip-path（它本来就不该被裁），探针不进 `restoreHitTesting`，
-    第 0 帧的标题/水印被如实读到。
+    `elementFromPoint` 探针（`restoreHitTesting`）。本模板的颗粒层是 body::after
+    伪元素（不是真实元素，探针扫不到，见 composition.css「质感层」的注释），
+    所以这条不再是误伤的来源；保留首屏不写 clip-path 是因为它本来就不该被裁——
+    第 0 帧整张可见，动效交给版式自己的入场编排。
     """
     if _is_no_wipe_page(clip):
         return ""
@@ -4040,10 +4038,9 @@ def _card_timeline_lines(rc, card):
     alt = getattr(card, "wipe_alt", None)
     if card.win_start <= 0.0 and card.wipe == 0.0:
         # 第一页（开屏）：不做擦除入场，也**不写任何 clipPath 补间**——写了
-        # GSAP 会把 clipPath 写回 style（hasClipPath=true），审计探针又会进
-        # restoreHitTesting 把 .grain 临时改成可命中、把文字全判成被裁掉
-        # （见 `_wipe_inline_style`）。整页从 t=0 起整张可见，动效交给版式自己
-        # 的入场编排。
+        # GSAP 会把 clipPath 写回 style（hasClipPath=true），进审计的
+        # restoreHitTesting 探针（见 `_wipe_inline_style`）。整页从 t=0 起
+        # 整张可见，动效交给版式自己的入场编排。
         pass
     elif alt is None:
         lines.append(

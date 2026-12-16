@@ -76,8 +76,8 @@ npx -y hyperframes@0.8.185 doctor              # 依赖体检（Chrome / ffmpeg�
 
 | code | 它在说什么 | 模板为什么会有 | 怎么消 |
 |---|---|---|---|
-| `first_frame_empty` | 第 0 帧只有背景。**它就是社交平台的分享封面** | 开屏的标题/光斑/agenda 都从零态进场，`t=0` 什么都还没落定 | 开屏写 `opening_layout: "canvas"` 出静态海报；或给标题一条 `from` 起点非零的编排 |
+| `first_frame_empty` | 第 0 帧只有背景。**它就是社交平台的分享封面** | 已不是模板的默认：开屏默认 hero 且**第一页不做擦除**，标题从半程起点（`animation.opening.hero.title.start`）推到落位，第 0 帧就有标题/水印/强调线 | 手写 HTML/SVG 从零态进场才会再触发：给开屏写 `opening_layout: "canvas"` 出静态海报，或给标题一条起点非零的编排 |
 | `line_unread` | 某句停留短于可读下限（约 `0.5s + 0.3s × 词数`，片尾末句另要 ≥2s） | 句子时长来自 TTS，短句配长片时它就是那么短 | 回写稿：短句并进相邻句，或拆段让单句变长（`writing.md`「一句多长」） |
-| `text_below_floor` | 某处正文 < 28px（短边 2.6%，手机可读下限） | **模板自身**：`.ag-dur` 是 26px（竖屏）/24px（横屏） | 改 `_template.py` 的 `agenda.durSize` 到 ≥28，或该处只是装饰时打 `data-layout-ignore` |
+| `text_below_floor` | 某处正文 < 28px（短边 2.6%，手机可读下限） | 模板的阅读字号（`.chapter-num`、agenda 的 kicker/时长、内容段 kicker、横屏说话人标签）都已提到 ≥28px；仍会触发的是作者自己的 SVG/长文案 | 改 `_template.py` 对应字号到 ≥28，或该处只是装饰时打 `data-layout-ignore` |
 
 `check` 不会因为它们失败（warning 不进退出码），但成片确实有毛病。它们会被 `run.py` 以 `unregistered:<code>` 点名。**别登记进 `GATE_NOISE_CODES` 来消停**——那等于承认"封面是黑的、字幕读不完"可以接受。

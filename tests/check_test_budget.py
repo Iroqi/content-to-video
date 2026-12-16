@@ -96,7 +96,20 @@ TESTS = os.path.join(ROOT, "tests")
 # 不配图能渲染为准、points 与 layout 的互相绑定以契约层报错为准、组件页以
 # 渲染出的 DOM 类名（hero-ghost / recap-col / statement-title / points-list）
 # 为准、三主题以底色令牌互不相同且未知主题被拒为准。
-TOTAL_MAX_CASES = 1963
+# 1967：本轮修的是同一条链上的两处「官方审计看不见画面」——颗粒层从真实元素
+# 改成 body::after 伪元素（否则 restoreHitTesting 把全屏 pointer-events:none
+# 覆盖层临时改成可命中，带 clip-path 的页文字全被判裁掉，官方 craft 审计从
+# 第二页起失明），以及观感门禁认新组件版式（无图槽版式不量图槽、静态阅读页
+# 不判死帧、开屏入场编排不换算页）。新增 4 条用例并进既有契约文件：
+# tests/test_perceptual.py 2 条（组件页不被当槽位量 / 开屏入场不换算页），
+# tests/test_html_golden.py 2 条（颗粒层必须是伪元素 / 阅读字号不低于官方
+# 28px 下限）。判据都是产物级：前者以 analyze() 的判词集合为空为准，后者以
+# 渲染 HTML 无 `<div class="grain">`、有 `body::after`、模板字号 ≥ 28 为准。
+# 1968：build_from_structured 加一条版式推荐 [hint]（整段每句都以「第一/第二/
+# 首先/其次…」开头 → 建议试 layout:"points"），只提示不拦稿。新增 1 条用例并进
+# 既有契约文件 tests/test_contracts.py：判据是产物级——build_parts 的 stderr 里
+# 有 "[hint]" 与 'layout:"points"'，普通段落不得报（防止误报）。
+TOTAL_MAX_CASES = 1968
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

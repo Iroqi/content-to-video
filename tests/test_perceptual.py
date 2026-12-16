@@ -150,6 +150,50 @@ class TestPerceptual(unittest.TestCase):
         self.assertNotIn("dead_seconds", {i["kind"] for i in r["issues"]},
                          r["issues"])
 
+    def test_component_pages_are_not_measured_as_slots(self):
+        """文字组件（points/statement）没有配图槽：槽位判据与死帧判据都不该落到它们头上。
+
+        拿槽位矩形的坐标去量一页没有槽位的画面，量到的是标题与正文——
+        `canvas_thin` 会恒真（槽被文字撑不满），`dead_seconds` 会恒报（静态阅读页）。
+        """
+        for layout in ("points", "statement", "hero"):
+            with self.subTest(layout=layout):
+                segs = [{"id": "opening" if layout == "hero" else "seg1",
+                         "layout": layout,
+                         "sentences": [{"start_time": 0.0, "duration": 6.0}]}]
+
+                def paint(img, d):
+                    d.text((25, 40), "要点一", fill=FG)
+                    d.text((25, 90), "要点二", fill=FG)
+
+                r = self._run([paint] * 4, [0.6, 2.6, 4.6, 5.6], segs=segs)
+                kinds = {i["kind"] for i in r["issues"]}
+                self.assertNotIn("canvas_thin", kinds, r["issues"])
+                self.assertNotIn("dead_seconds", kinds, r["issues"])
+
+    def test_opening_hero_entrance_is_not_a_page_switch(self):
+        """开屏 hero 自己的入场编排（首帧起演）不是换页，不许报 switch_skew。
+
+        首屏 t=0 就在场、不做擦除（见 html_renderer 首屏规则），标题/水印从
+        首帧起按 animation.opening.hero 推到落位——相邻采样帧的变化率可以超过
+        SWITCH_RATIO，但那是开屏自己的编排，不是一次迟到的翻页。
+        """
+        segs = [{"id": "opening", "layout": "hero",
+                 "sentences": [{"start_time": 0.0, "duration": 7.0}]}]
+
+        def first(img, d):
+            d.text((25, 40), "大模型为什么突然会推理", fill=FG)
+
+        def settled(img, d):
+            img.paste((60, 90, 120), (0, 120, 320, 440))   # 标题落位 = 大幅位移
+            d.text((25, 40), "大模型为什么突然会推理", fill=FG)
+
+        # 变化窗口 (0.5, 1.3] 的起点还在开屏入场窗口内（11 字标题 ≈ 1.4s）
+        r = self._run([first, settled, settled, settled], [0.5, 1.3, 2.2, 3.0],
+                      segs=segs)
+        self.assertEqual([x for x in r["issues"] if x["kind"] == "switch_skew"], [],
+                         r["issues"])
+
     def test_moving_content_is_not_dead(self):
         """画面自己在变（运镜推进）时不许判死帧。"""
         def make(i):

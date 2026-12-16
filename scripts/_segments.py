@@ -111,6 +111,10 @@ CONTENT_ONLY_LAYOUTS = ("statement", "points")
 STRUCTURAL_ONLY_LAYOUTS = ("hero",)
 # 不依赖配图素材的版式（needs_image 豁免）
 NO_IMAGE_LAYOUTS = ("statement", "points")
+# 没有配图槽的版式：结构性页（agenda / hero）与文字组件（statement / points）。
+# 这些页的画面由排版承担——拿槽位矩形的坐标去量它，量到的是标题与正文，
+# 不是"图槽里的东西"。观感门禁的槽位判据（canvas_thin / canvas_top_gap）据此跳过。
+NO_SLOT_LAYOUTS = ("agenda", "hero", "statement", "points")
 # 要点页的数据约束：条目数与每条字数上限（两画幅同值）。超长的要点在行内
 # 折行会把固定编号列挤歪，超过 6 条则压到句子流窗口——两条都在契约层拦。
 POINTS_MAX_ITEMS = 6

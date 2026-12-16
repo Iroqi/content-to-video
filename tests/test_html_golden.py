@@ -653,7 +653,12 @@ class FullOpening(unittest.TestCase):
         # kicker：拆字 + 逐字 x 展开（letterSpacing 补间的 transform 等价式）
         self.assertIn('<span class="k-ch">A</span>', html)
         self.assertIn('<span class="k-ch">W</span>', html)
-        self.assertIn('#opening .k-ch",{x:(i)=>i*3.36', html)
+        # 步长从模板算（字号是字号真源，这里不抄档位）：24px × 0.14 = 3.36
+        from _template import load_template
+        _ak = load_template()["animation"]["opening"]["full"]["kicker"]
+        _ks = load_template()["layout"]["vertical"]["agenda"]["kickerSize"]
+        _step = round((_ak["tracking"] - _ak["rest"]) * _ks, 2)
+        self.assertIn(f'#opening .k-ch",{{x:(i)=>i*{_step:.2f}', html)
         # 门禁红线：reflow 属性（letterSpacing 等）不许进补间——它是 error，
         # 且 Lint 有 error 时 browser 五阶段整个被跳过（半副门禁失明）
         self.assertNotIn("letterSpacing", html)
@@ -672,8 +677,11 @@ class FullOpening(unittest.TestCase):
         "有点不对劲"，必须有数字兜。
         """
         from _template import load_template
-        a_k = load_template()["animation"]["opening"]["full"]["kicker"]
-        for aspect, size in (("portrait", 24), ("landscape", 26)):
+        _lt = load_template()
+        a_k = _lt["animation"]["opening"]["full"]["kicker"]
+        for aspect in ("portrait", "landscape"):
+            size = _lt["layout"]["vertical" if aspect == "portrait"
+                           else "landscape"]["agenda"]["kickerSize"]
             with self.subTest(aspect=aspect):
                 s = dict(H.sample_source(), opening_tagline="AI WEEKLY")
                 m = H.make_manifest(s)
@@ -1206,6 +1214,41 @@ class LineWipeGateSingleSource(unittest.TestCase):
             return render()
         finally:
             hr.load_template = orig
+
+
+class AuditVisibilityContracts(unittest.TestCase):
+    """两件让官方审计「看得见画面」的契约：颗粒层不是真实元素、阅读文字不低于字号下限。
+
+    都是实测出来的：颗粒层若是真实的 `<div class="grain">`，hyperframes 的
+    `restoreHitTesting` 会把它从 pointer-events:none 临时改成 auto 去
+    elementFromPoint——它挡在所有文字之上，于是带 clip-path 的每一页文字都被
+    判"被裁掉"，官方 craft/line 审计从第二页起彻底失明（line_unread、
+    text_below_floor 全查不到）。所以颗粒只能是伪元素。
+    """
+
+    def test_grain_layer_is_a_pseudo_element(self):
+        html = render()
+        self.assertNotIn('<div class="grain">', html)
+        self.assertNotIn(".grain{", html)
+        self.assertIn("body::after{", html)
+        self.assertIn("var(--ctv-bg-grain)", html)
+
+    def test_reading_text_clears_the_official_type_floor(self):
+        """短边 2.6% = 1080px 画幅下 28px；模型里这几处「要读的字」都不得低于它。"""
+        from _template import load_template
+        lt = load_template()["layout"]
+        for aspect in ("vertical", "landscape"):
+            L = lt[aspect]
+            for path in (("title", "kicker", "fontSize"), ("agenda", "kickerSize"),
+                         ("agenda", "durSize"), ("verse", "whoFontSize"),
+                         ("hero", "kickerSize"), ("hero", "metaSize"),
+                         ("hero", "chapterSize")):
+                node = L
+                for key in path:
+                    node = node[key]
+                self.assertGreaterEqual(node, 28, f"{aspect}.{'.'.join(path)} = {node}")
+        html = render()
+        self.assertIn("font-size:max(28px,calc(var(--ctv-tagline-font) * 0.62))", html)
 
 
 if __name__ == "__main__":

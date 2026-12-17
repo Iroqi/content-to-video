@@ -23,7 +23,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 **结构页按体裁加，不是默认件**：章节型（周报 / 宣传片 / 科普六步）才写 `opening`/`closing` 当钩子封面与带走清单（默认 hero 组件卡）；叙述展开型（故事 / 案例 / 影评）不写 `opening`，让首段第一句带钩子直接进场，见 `references/formats.md`「结构页按体裁路由」。这一步不用管 `layout`（默认槽位版式最稳，是省事的起点，不是限制）、配图（没图只是警告，槽位页照样出 HTML）、动画（版式自带；科普推演片的 `beats` 例外，必须在第 1 步写稿时定，见 `references/science.md`）。预览满意再补配图（`imagery.md`）、该演的段写 `beats`（`motion.md`）、节奏配色（`look.md`「动画：实现要点」）；**没有配音 key 时先看版式**。报错直接查下表，别通读文档。
 
 ## 这份文档怎么用
-按此刻这一步找那一行，出错按症状找同一张表。前五步对应 `run.py` 的五个阶段；第 3 步内部分 3a / 3b——**3a 选形式，看稿子就能答；3b 画图写编排，要等 `timing_manifest.json` 出来才卡得准点**。
+按此刻这一步找那一行，出错按症状找同一张表。前五步对应 `run.py` 的五个阶段；第 3 步内部分 3a / 3b——**3a 选形式，看稿子就能答；3b 画图写编排，要等 `timing_manifest.json` 出来才卡得准点**；**卡住时先跑一句** `python scripts/lookup.py "症状"`（按症状词直接答该读哪一节，如「画面空」「字幕太长」「渲染太慢」）——见 `references/capabilities.md`「怎么查」。
 | 你正要做的事 / 症状 | 读这一份 | 什么时候可以跳过 |
 | --- | --- | --- |
 | 不知道这一步用哪条命令、有哪些能力、输入输出契约是什么；哪些能跳过 | `references/capabilities.md`（或直接跑 `python scripts/capability.py list`，带「必经 / 可选」一列） | 已知命令怎么拼时 |

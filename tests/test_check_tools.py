@@ -1125,8 +1125,8 @@ class GateListChecker(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertTrue(any(p[0] == src and "check_new_gate.py" in p[2]
                                    for p in drift), drift)
-        # 4) 目录节道数写错
-        wrong = rd.replace("六道检查脚本", "五道检查脚本")
+        # 4) 目录节道数写错（"七道" 是当前数；改数时这里也改）
+        wrong = rd.replace("七道检查脚本", "六道检查脚本")
         self.assertNotEqual(wrong, rd)
         self.assertTrue(any("道" in p[3] for p in D.gate_lists(
             ci_text=ci, readme_text=wrong)))

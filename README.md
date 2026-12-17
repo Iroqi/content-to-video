@@ -82,16 +82,17 @@ python scripts/run.py --source S -o OUT                  # 定稿：TTS → 配�
 
 ## 5. 验证
 
-本地这套就是 CI `test` job 的同一套：六道检查 + 单元测试，再单独验出片。`tests/check_*.py` 的实际文件、CI 里真正调用的命令、下面给维护者抄的命令，三处由 `check_docs.py` 逐项对账——加一道闸时三处必须同步，否则本地会静默漏跑。对账认的是**真正会执行的命令行**：把一条命令注释掉、改成 `echo '…check_x.py…'`，或挂个 `|| true` 吞掉退出码，脚本名仍在文本里，但那道闸已经不跑了，检查器会报成漏闸。两段 `unittest` 各用子 shell 起，粘成一整块连续执行不会把工作目录越 `cd` 越深。
+本地这套就是 CI `test` job 的同一套：七道检查 + 单元测试，再单独验出片。`tests/check_*.py` 的实际文件、CI 里真正调用的命令、下面给维护者抄的命令，三处由 `check_docs.py` 逐项对账——加一道闸时三处必须同步，否则本地会静默漏跑。对账认的是**真正会执行的命令行**：把一条命令注释掉、改成 `echo '…check_x.py…'`，或挂个 `|| true` 吞掉退出码，脚本名仍在文本里，但那道闸已经不跑了，检查器会报成漏闸。两段 `unittest` 各用子 shell 起，粘成一整块连续执行不会把工作目录越 `cd` 越深。
 
 ```bash
-# 结构门禁：六道，与 .github/workflows/ci.yml 的 test job 逐条对上
+# 结构门禁：七道，与 .github/workflows/ci.yml 的 test job 逐条对上
 python tests/check_docs.py
 python tests/check_numbers.py
 python tests/check_examples.py
 python tests/check_image_snippets.py
 python tests/check_test_budget.py
 python tests/check_subprocess_encoding.py
+python tests/check_routes.py
 
 # 测试套件（十秒级，不含真渲染）
 (cd tests && python3 -m unittest discover -s .)
@@ -117,6 +118,7 @@ HYPERFRAMES_BROWSER_PATH=$(command -v google-chrome) \
 scripts/     脚本与页面资产（只依赖标准库）
   run.py         编排层：TTS → 配图 → HTML → check → render
   capability.py  能力接口：查目录 / 看能力卡 / 按能力名调用（目录真源 _capabilities.py）
+  lookup.py      症状 → 文档节：问一句「画面空」，答你该读哪一节（路由真源 _routes.py）
   pipeline.py    第 2 步：逐句配音与时间轴
   gen_hyperframes.py  第 3–4 步：配图校验、项目生成
   html_renderer.py    稿件时间轴 → 成片 HTML（含 GSAP 时间线）
@@ -131,7 +133,7 @@ scripts/     脚本与页面资产（只依赖标准库）
   _assets/            页面资产：composition.css / runtime.js / preview.js
                       只放结构与选择器，不放观感常量
 references/  分步文档，见下节
-tests/       契约测试 ＋ 六道检查脚本
+tests/       契约测试 ＋ 七道检查脚本
 ```
 
 **三条不许破的规则**（走模板这条路时）：随画幅变的观感常量写 `_template.py`，别在 CSS 里存第二份；配色写 `_theme.py`，别散在各处；`--ctv-*` 令牌的注入与消费两侧必须对得上（`var()` 取不到值时是静默失效，页面照样生成、门禁照样全绿——由 `test_every_consumed_token_is_injected` 钉住）。
@@ -140,7 +142,14 @@ tests/       契约测试 ＋ 六道检查脚本
 
 ## 7. 文档索引
 
-按"你此刻在做什么"取一份，不必通读：
+按"你此刻在做什么"取一份，不必通读。**说不出是哪一份、只记得症状**时用路由：
+
+```bash
+python scripts/lookup.py "画面空"     # → 该读哪一节（带「读这一节要多少字节」）
+python scripts/lookup.py --gaps       # 哪些问题还没有人答
+```
+
+路由表（`scripts/_routes.py`，49 条）与下表指向同一批锚点，由 `tests/check_routes.py` 盯着存在。
 
 | 你正要做的事 / 症状 | 读这一份 |
 | --- | --- |

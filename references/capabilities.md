@@ -15,6 +15,18 @@ python scripts/capability.py list --json          # 给程序或模型读（带 
 
 `list` 的 id 是**稳定接口**：内部脚本改名、参数重构都不改 id；`_*.py` 是内部件，不是接口。
 
+**卡住了、说不出该读哪份文档**——按症状查路由，而不是通读 30 份：
+
+```bash
+python scripts/lookup.py "画面空"        # 症状 → 该读哪一节（带「读这一节要多少字节」）
+python scripts/lookup.py --gaps          # 哪些问题还没有人答（下一波补文档的入口）
+python scripts/lookup.py --list          # 全表（49 条）
+```
+
+路由表（`scripts/_routes.py`）每条写 `doc` + `heading` 指向文档里的一节，`tests/check_routes.py`
+盯着它们真在文档里存在——改标题忘改路由会红。它与 `capability.py list` 分工不同：那个答
+「这一步有什么工具」，这个答「我现在这个问题，该读哪一段」。
+
 ## 怎么调
 
 ```bash

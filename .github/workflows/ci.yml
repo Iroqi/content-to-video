@@ -81,6 +81,11 @@ jobs:
       # 测试套件的增长也要有闸，理由与上面那份文档上限同构：一份测试文件服务
       # 一个契约，按改动开文件会让"改一个模块该读哪个测试文件"答不上来。
       # 它守三件事：总量、单文件、以及不许用轮次编号命名文件。
+      # 路由表对账：routes 里每条 doc+heading 都在文档里真实存在。
+      # 改文档标题、改文件名时忘改路由，这里红——否则模型查到的是一条死链接。
+      - name: Doc routes
+        run: python tests/check_routes.py
+
       - name: Test budget
         run: python tests/check_test_budget.py
 

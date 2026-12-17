@@ -214,6 +214,21 @@ class LayoutDispatch(unittest.TestCase):
         # 结构性页漏盖 layout 时按 id 兜回 agenda，而不是塌成槽位页
         self.assertEqual(SEG.seg_layout({"id": "opening"}), "agenda")
         self.assertEqual(SEG.seg_layout({"id": "closing", "layout": "canvas"}), "canvas")
+        # 渲染侧三列（卡片类名 / 组件版式 / 字幕层）也来自同一张注册表：渲染器
+        # 从这些列读分派，不再写 if 链。类名表只收"有专属卡片类"的版式（compare
+        # 与槽位共用 `.seg-card`，不改卡片类，只换图槽内部结构）——每个类名必须
+        # 唯一（拼错一个类名 = 那一版式在 CSS 里整层失效，而产物看着"正常"）。
+        import _layouts as L
+        self.assertEqual(set(L.CARD_CLASS_BY_LAYOUT),
+                         set(L.LAYOUT_VALUES) - {"compare"})
+        self.assertEqual(len(set(L.CARD_CLASS_BY_LAYOUT.values())),
+                         len(L.CARD_CLASS_BY_LAYOUT))
+        self.assertEqual(set(L.COMPONENT_LAYOUTS),
+                         {"hero", "statement", "points", "blocks"})
+        self.assertEqual(set(L.CAPTION_LAYOUTS), {"canvas"})
+        # 注册表的表序就是报错里的可选顺序：别随手重排
+        self.assertEqual(L.LAYOUT_VALUES, ("canvas", "compare", "agenda", "hero",
+                                           "statement", "points", "blocks"))
 
     def test_needs_image(self):
         self.assertTrue(SEG.needs_image({"id": "seg1"}))

@@ -125,7 +125,7 @@ scripts/     脚本与页面资产（只依赖标准库）
   check_svg.py        画好的 SVG 过一遍几何/对比度/字号/数据自查
   attach_media.py     主管线之外：预渲染视频素材接成合规 images.json 条目
   _template.py        视觉真源：版式、字体、动画参数的**唯一**来源
-  _layouts.py         版式注册表：每种 layout 的元数据一张表（其余枚举由它推出）
+  _layouts.py         版式注册表：元数据 + 渲染分派（卡片类名/组件/字幕层）一张表
   _blocks.py          场景块注册表：stat / quote / bullets / steps / compare 的校验与 DOM
   _theme.py           配色真源
   _assets/            页面资产：composition.css / runtime.js / preview.js

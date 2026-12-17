@@ -308,6 +308,23 @@ class Structure(unittest.TestCase):
                 self.assertEqual(
                     re.findall(r'tl\.fromTo\("#(?!rev-)[\w-]+",'
                                r'\{clipPath:"inset\(100% 0 0 0\)"', html), [])
+        # `cycle` 档：按**换页序号**在三档几何间轮换（同一份 clips 预处理一次
+        # 编好号）。fixture 会擦的只有 seg-a(0)/closing(1)，再往后 wrap 回
+        # vertical——所以 seg-a 是 vertical、closing 是 diagonal（反向档 =
+        # 同一档几何的 `_wipe_reverse` 反写，from/to 同源）。
+        # 按段序取模是错的：画布页（seg-b）是瞬切，它不占一次换页。
+        html = self._render_with_style("cycle")
+        self.assertIn('clip-path:inset(0 100% 0 0);', html)          # seg-a 0 号 vertical
+        # closing 1 号 = diagonal 的反向档（自页顶遮下来）
+        self.assertIn('clip-path:polygon(0% 100%, 100% 230%, 100% 130%, 0% 200%)', html)
+        self.assertIn('tl.fromTo("#closing",{clipPath:"polygon(0% 100%, 100% 230%,'
+                      ' 100% 130%, 0% 200%)"', html)
+        # 内联 clip-path 与补间的 from 必须同源（同一档几何），否则 JS 加载那帧
+        # 会先按旧几何装一次再跳回新几何
+        self.assertNotIn('tl.fromTo("#closing",{clipPath:"inset(0 100% 0 0)"', html)
+        # 轮换只换几何：时长/曲线/双向交替照旧（与显式档同一套）
+        self.assertIn('duration:0.28,ease:"expo.out"},2.12)', html)
+        self.assertIn('tl.to("#opening",{clipPath:"inset(92% 0 0 0)",', html)
 
     def test_unknown_wipe_style_rejected(self):
         with self.assertRaises(ValueError):

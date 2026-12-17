@@ -27,6 +27,8 @@ from _images_schema import (classify_media_path, is_svg_path,  # noqa: E402
                             validate_svg_attr_map, validate_svg_attr_name)
 from _segments import (FULL_BLEED_LAYOUTS, is_content_sid,  # noqa: E402
                        is_full_bleed, seg_layout, seg_subtitle)
+from _layouts import (CARD_CLASS_BY_LAYOUT, COMPONENT_LAYOUTS,  # noqa: E402
+                      CAPTION_LAYOUTS, PAIRED_LAYOUTS)
 from _path_morph import make_morph, interp as _morph_interp
 from _ease import curve as ease_curve
 from _ease import validate_ease as ease_validate
@@ -1669,15 +1671,13 @@ def _prepare_card(rc, clip):
     # 要点总结填充。gen_hyperframes 已把 agenda 版式的 opening/closing 键弹出，
     # 库调用方仍带映射时这里也强制忽略。
     layout = seg_layout(seg)
+    # 版式身份全部来自 `_layouts` 注册表（一张表推出全部集合）：这里只读派生集，
+    # 不再一条条写 `layout == "…"`——此前六个布尔各写一遍字面量，加一种版式要
+    # 同时改注册表与这里两处。
     is_agenda = layout == "agenda"
-    # 组件化版式：hero（结构性页强钩子封面 / 带走清单）、statement（文字海报）、
-    # points（编号要点页）。三者由 _components.py 产出完整列 DOM，不需要配图，
-    # 也不走旧 agenda 的投影表结构。
+    is_component = layout in COMPONENT_LAYOUTS
     is_hero = layout == "hero"
-    is_statement = layout == "statement"
-    is_points = layout == "points"
-    is_blocks = layout == "blocks"
-    is_component = is_hero or is_statement or is_points or is_blocks
+    is_canvas = layout in FULL_BLEED_LAYOUTS
     # 开屏整页编排：开屏页（sid="opening"）且是 agenda 版式时**默认强绑定**——
     # 不读任何可配置键（opening_animation 已随默认强绑定从契约移除，见
     # _source_schema）。closing 页与内容段不进入这条编排；开屏页写 canvas
@@ -1689,7 +1689,7 @@ def _prepare_card(rc, clip):
     # 并置对比（layout: "compare"）：图槽一分为二，左右各一张。两张图的记录被
     # 摊平成 `{sid}:0` / `{sid}:1`，所以 has_image 要按分格重新判——单看
     # `sid in rc.images` 在这一版式上永远为假，会走进"缺图"那条分支。
-    is_compare = layout == "compare"
+    is_compare = layout in PAIRED_LAYOUTS
     if is_compare:
         has_image = all(f"{sid}:{i}" in rc.images for i in (0, 1))
         if not has_image:
@@ -1702,12 +1702,12 @@ def _prepare_card(rc, clip):
     # 整页画布（layout: "canvas"）：配图就是这一页——槽位拉满全屏，HTML 的
     # 标题层与句子流层都不渲染，标题/文字由画布自己画。取值已由
     # _segments._validate_layout 把守；这里只认 canvas 且必须有配图。
-    is_canvas = layout == "canvas"
+    is_canvas = layout in FULL_BLEED_LAYOUTS
     # 页底字幕（整页画布的可选层）：一条钉在页底的等高槽窗口，一屏一句，换句靠
     # 整列滚动（`_plate_caption_html` / `_plate_scroll_lines`）。它填的是"整页画布
     # 一个字都没有"与"槽位版式一墙句子"之间的空档：画面仍然全归作者，观众有了
     # 一条跟着念的字幕。判据在 `_segments.seg_subtitle`——默认开，写 false 才关。
-    has_caption = is_canvas and seg_subtitle(seg)
+    has_caption = layout in CAPTION_LAYOUTS and seg_subtitle(seg)
     if is_canvas and not has_image:
         # 不拦就会出一帧只有进度条的空页：画布没图，标题和字幕又都不画。
         raise ValueError(
@@ -1727,7 +1727,7 @@ def _prepare_card(rc, clip):
         title_size = ""
     elif is_hero:
         title_size = _component_title_px(rc, seg, "recap" if sid == "closing" else "hero")
-    elif is_statement:
+    elif layout == "statement":
         title_size = _component_title_px(rc, seg, "statement")
     else:
         title_size = _title_font_px(rc, seg, sid, is_agenda)
@@ -1826,10 +1826,7 @@ def _prepare_card(rc, clip):
     # 只认第一个，第二个静默丢弃——章节刻度会整层不画，而产物看起来完全正常）。
     card_attrs = (
         f'  <div id="{sid}" class="clip seg-card'
-        + (" agenda-card" if is_agenda else " seg-canvas" if is_canvas
-           else " hero-card" if is_hero else " statement-card" if is_statement
-           else " points-card" if is_points else " blocks-card" if is_blocks
-           else "")
+        + (f' {CARD_CLASS_BY_LAYOUT[layout]}' if layout in CARD_CLASS_BY_LAYOUT else "")
         + (" text-only" if no_image_slot else "")
         + f'" data-start="{win_start:.2f}" data-duration="{vis_d:.2f}" '
         + f'data-accent="{ac_attr}" data-track-index="1" '
@@ -1873,12 +1870,13 @@ def _prepare_card(rc, clip):
         vis=vis_d,
         peel=clip.get("peel"), gets_peeled=clip["gets_peeled"],
         wipe_alt=clip.get("wipe_alt"), wipe_alt_prev=clip.get("wipe_alt_prev"),
+        # 这一页在"几何档轮换"里的序号（clips 预处理算定）：内联 clip-path 与
+        # 时间线的 from/to 必须取同一档几何，两处各读各的 -> 揭到一半两页的边不咬合。
+        wipe_ordinal=int(clip.get("wipe_ordinal", 0) or 0),
         gets_line=clip["gets_line"],
         is_closure=bool(clip.get("closure")),
         ac=ac, ac_attr=ac_attr,
         ac_text_attr=ac_text_attr, layout=layout, is_agenda=is_agenda,
-        is_hero=is_hero, is_statement=is_statement, is_points=is_points,
-        is_blocks=is_blocks, is_component=is_component,
         hero_opening=hero_opening, is_recap=(sid == "closing" and is_hero),
         has_image=has_image, is_canvas=is_canvas, is_caption=has_caption,
         title_size=title_size,
@@ -1945,53 +1943,81 @@ def _plate_caption_html(seg, sid, ac_text_attr):
     )
 
 
-def _assemble_card(rc, card, clips, manifest):
-    """按版式把部件拼成卡片 DOM：四种形态只差部件取舍与顺序。"""
-    if card.is_hero:
-        rows, tail_rows = _agenda_rows(card.sid, clips, manifest, rc.ag)
-        card.agenda_row_count = len(rows) + len(tail_rows)
-        card.has_recap_cta = bool(tail_rows)
-        if card.sid == "closing":
-            col = comp.recap_html(card.seg, rows, tail_rows,
-                                  card.title_size, card.verse_html)
-        else:
-            col = comp.hero_cover_html(card.seg, rows,
-                                       card.title_size, card.verse_html)
-        return (card.card_open + col + card.progress_html + '  </div>')
-    if card.is_statement:
-        col = comp.statement_html(card.seg, card.title_size, card.kicker_row,
-                                  card.chapter_html, card.verse_html)
-        return (card.card_open + col + card.progress_html + '  </div>')
-    if card.is_points:
-        col = comp.points_html(card.seg, card.seg.get("points") or [],
-                               card.title_size, card.kicker_row,
-                               card.chapter_html, card.verse_html)
-        return (card.card_open + col + card.progress_html + '  </div>')
-    if card.is_blocks:
-        col = blk.blocks_html(card.seg, card.seg.get("blocks") or [],
-                              card.title_size, card.kicker_row,
+def _assemble_hero(rc, card, clips, manifest):
+    """hero 卡（结构页的强钩子封面 / 带走清单）：整列 DOM 由 `_components` 出。"""
+    rows, tail_rows = _agenda_rows(card.sid, clips, manifest, rc.ag)
+    card.agenda_row_count = len(rows) + len(tail_rows)
+    card.has_recap_cta = bool(tail_rows)
+    if card.sid == "closing":
+        col = comp.recap_html(card.seg, rows, tail_rows,
+                              card.title_size, card.verse_html)
+    else:
+        col = comp.hero_cover_html(card.seg, rows,
+                                   card.title_size, card.verse_html)
+    return card.card_open + col + card.progress_html + '  </div>'
+
+
+def _assemble_statement(rc, card, clips, manifest):
+    col = comp.statement_html(card.seg, card.title_size, card.kicker_row,
                               card.chapter_html, card.verse_html)
-        return (card.card_open + col + card.progress_html + '  </div>')
-    if card.is_agenda:
-        # agenda 卡：head+列表在 .agenda-col 内，verse 收在列尾（锚底），
-        # 进度条留在卡底部（col 之外，贴屏底）。
-        return (card.card_open
-                + _agenda_col_html(card.seg, clips, manifest, rc.ag,
-                                   card.ac, card.ac_attr, card.title_size,
-                                   rc.bgs, card.full_opening, card, rc)
-                + f'    {card.verse_html}\n    </div>\n'
-                + card.progress_html
-                + '  </div>')
-    if card.is_canvas:
-        # 整页画布：画布 + （可选的）页底字幕 + 进度条。标题层与句子流层连 DOM 都
-        # 不生成（不是 display:none）：留着的空盒子会给 Layout/Contrast 门禁添一
-        # 笔不存在的账，标题补间也会指向一个永远看不见的元素。字幕层是唯一例外，
-        # 它由 `subtitle:true` 显式打开，盒几何全在 CSS（.seg-canvas .plate-caption）。
-        return (card.card_open
-                + f'{card.image_html}\n'
-                + card.progress_html
-                + (f'    {card.verse_html}\n' if card.is_caption else '')
-                + '  </div>')
+    return card.card_open + col + card.progress_html + '  </div>'
+
+
+def _assemble_points(rc, card, clips, manifest):
+    col = comp.points_html(card.seg, card.seg.get("points") or [],
+                           card.title_size, card.kicker_row,
+                           card.chapter_html, card.verse_html)
+    return card.card_open + col + card.progress_html + '  </div>'
+
+
+def _assemble_blocks(rc, card, clips, manifest):
+    col = blk.blocks_html(card.seg, card.seg.get("blocks") or [],
+                          card.title_size, card.kicker_row,
+                          card.chapter_html, card.verse_html)
+    return card.card_open + col + card.progress_html + '  </div>'
+
+
+def _assemble_agenda(rc, card, clips, manifest):
+    # agenda 卡：head+列表在 .agenda-col 内，verse 收在列尾（锚底），
+    # 进度条留在卡底部（col 之外，贴屏底）。
+    return (card.card_open
+            + _agenda_col_html(card.seg, clips, manifest, rc.ag,
+                               card.ac, card.ac_attr, card.title_size,
+                               rc.bgs, card.full_opening, card, rc)
+            + f'    {card.verse_html}\n    </div>\n'
+            + card.progress_html
+            + '  </div>')
+
+
+def _assemble_canvas(rc, card, clips, manifest):
+    # 整页画布：画布 + （可选的）页底字幕 + 进度条。标题层与句子流层连 DOM 都
+    # 不生成（不是 display:none）：留着的空盒子会给 Layout/Contrast 门禁添一
+    # 笔不存在的账，标题补间也会指向一个永远看不见的元素。字幕层是唯一例外，
+    # 它由 `subtitle:true` 显式打开，盒几何全在 CSS（.seg-canvas .plate-caption）。
+    return (card.card_open
+            + f'{card.image_html}\n'
+            + card.progress_html
+            + (f'    {card.verse_html}\n' if card.is_caption else '')
+            + '  </div>')
+
+
+# 版式 → 卡片装配：表里没有的（槽位 / compare）走下面「slot」那条竖屏/横屏
+# 分支——它们是同一套三层结构，只换图槽内部（compare 是分格版槽位）。
+_ASSEMBLE_BY_LAYOUT = {
+    "hero": _assemble_hero,
+    "statement": _assemble_statement,
+    "points": _assemble_points,
+    "blocks": _assemble_blocks,
+    "agenda": _assemble_agenda,
+    "canvas": _assemble_canvas,
+}
+
+
+def _assemble_card(rc, card, clips, manifest):
+    """按版式把部件拼成卡片 DOM。分派表见 `_ASSEMBLE_BY_LAYOUT`。"""
+    fn = _ASSEMBLE_BY_LAYOUT.get(card.layout)
+    if fn is not None:
+        return fn(rc, card, clips, manifest)
     if rc.aspect == "landscape":
         # 横屏内容段：左栏（标题组+句子流）垂直居中成一块，媒体卡居右。
         return (card.card_open
@@ -2030,14 +2056,49 @@ _WIPES = {
     "line": ("inset(100% 0 0 0)", "inset(0% 0 0 0)"),
 }
 
+# 几何档轮换的顺位（`segmentWipe.style="cycle"`）：全片同一个形状时，每次换页
+# 读到的都是同一条边，翻到第 5 页就只剩"翻页机器"的节奏。轮换的只有**几何**，
+# 时长/曲线/双向交替/旧页退场全部照旧——"换了个方向"是最便宜的 pattern
+# interrupt，而它不新增契约键：作者什么都不写就拿到。
+# 只收**几何档**：`line` 的旧页退场是 peel（手写版），混进别的几何要让 peel 的
+# 透视与图形一起换，那是另一套编排，不在这里。
+#
+# 它是一个**显式**的档位而不是"几何档默认就轮换"：`style:"vertical"` 是一个人
+# 写下的决定（全片同一条边），默认轮换会让"我就要 vertical"变成"一段 vertical、
+# 一段 diagonal、一段 circle"。想要轮换的人自己写 `style:"cycle"`。
+_WIPE_CYCLE = ("vertical", "diagonal", "circle")
 
-def _wipe_pair(rc):
+
+def _is_line_wipe(rc):
+    """这一条片子走不走引导线转场（line 档专属的 peel / 引导线 / 暗边）。
+
+    只有 `style == "line"` 走；`cycle` 是几何档的轮换，不是 line 的一个变体。
+    """
+    return rc.anim["segmentWipe"]["style"] == "line"
+
+
+def _wipe_style(rc, ordinal=0):
+    """这一次换页用哪一档擦除几何。
+
+    `style:"cycle"` → 几何档（vertical / diagonal / circle）按**换页序号**轮换；
+    其它档（含 `line`）→ 全片就是 `style` 那一个值。写错的档当场报错。
+
+    序号的唯一来源是 `clip["wipe_ordinal"]`：在 clips 预处理里按"这一页会不会
+    真擦"编号一次算定（`generate_html`）。内联 clip-path、fromTo、反向档、退场
+    四处都读同一个序号——两处各算一套奇偶，页界就会两页的边对不上。
+    """
     style = rc.anim["segmentWipe"]["style"]
-    if style not in _WIPES:
+    if style != "cycle" and style not in _WIPES:
         raise ValueError(
             f'animation.segmentWipe.style 不认识 "{style}"，可选：'
-            + "、".join(f'"{k}"' for k in _WIPES))
-    return _WIPES[style]
+            + "、".join(f'"{k}"' for k in (*_WIPES, "cycle")))
+    if style != "cycle":
+        return style
+    return _WIPE_CYCLE[ordinal % len(_WIPE_CYCLE)]
+
+
+def _wipe_pair(rc, ordinal=0):
+    return _WIPES[_wipe_style(rc, ordinal)]
 
 
 def _card_wipe_from(rc, clip):
@@ -2047,7 +2108,7 @@ def _card_wipe_from(rc, clip):
     分家就是"JS 加载时露一次、退场时走错边"。
     """
     alt = clip.get("wipe_alt")
-    return alt if alt else _wipe_pair(rc)
+    return alt if alt else _wipe_pair(rc, int(clip.get("wipe_ordinal", 0) or 0))
 
 
 def _is_no_wipe_page(clip):
@@ -2157,9 +2218,9 @@ def _wipe_alternate_lines(rc, card, wipe_dur):
 def _wipe_ease(rc):
     """揭开曲线唯一口径：clip-path 与引导线必须同一条（线骑边缘的咬合靠它，
     两处各读各的=漂移穿帮）。line 档走 propLine.ease 的书写节奏（慢起—快行—
-    慢收），几何档沿用 segmentWipe.ease。"""
+    慢收），几何档（含 cycle 轮换）沿用 segmentWipe.ease。"""
     a_ = rc.anim
-    if a_["segmentWipe"]["style"] == "line":
+    if _is_line_wipe(rc):
         return a_["propLine"]["ease"]
     return a_["segmentWipe"]["ease"]
 
@@ -2190,13 +2251,15 @@ def _wipe_reverse(shape):
     raise ValueError(f"转场反向档认不出这串几何：{shape!r}")
 
 
-def _alternate_wipe_pair(rc, k, _wipe):
+def _alternate_wipe_pair(rc, k, _wipe, ordinal=0):
     """第 k 次换页的 (from, to)：奇数页反向从页顶揭下来。
 
     方向的真源只有 `_WIPES` 一张表：反向档 = from/to 各过一遍 `_wipe_reverse`，
     新增一档几何不用另写"反向写法"。`segmentWipe.alt` 关掉即全片同向。
+    ordinal 是这一页在"几何档轮换"里的序号（`segmentWipe.cycle`）：方向与几何
+    都从同一份 (from, to) 推出来，两处各算一套奇偶就是页界两边对不上。
     """
-    frm, to = _wipe_pair(rc)
+    frm, to = _wipe_pair(rc, ordinal)
     if k % 2 == 0:
         return frm, to
     return _wipe_reverse(frm), _wipe_reverse(to)
@@ -2379,7 +2442,7 @@ def _derive_timeline_lines(rc, card):
     # 并置对比的两格各挂各的参数（`rc.images["{sid}:{i}"]`，见 _normalize_images）。
     # 单图版式读 `rc.images[sid]`，那一条的 sid 不会是分格键，两条路互不串台。
     targets = ([f"{card.sid}:{i}" for i in (0, 1)]
-               if getattr(card, "layout", None) == "compare" else [card.sid])
+               if getattr(card, "layout", None) in PAIRED_LAYOUTS else [card.sid])
     out = []
     for key in targets:
         out.extend(_derive_lines_for(rc, card, key))
@@ -2983,7 +3046,7 @@ def _compare_timeline_lines(rc, card):
     这一版式上不接相机：两个格子的景别本来就是要**并排对照**的——一格推近另一格
     不动，读作"这两件事不一样大"，而作者想说的是"这两件事形状不同"。
     """
-    if not card.has_image or getattr(card, "layout", None) != "compare":
+    if not card.has_image or getattr(card, "layout", None) not in PAIRED_LAYOUTS:
         return []
     out = []
     for i in (0, 1):
@@ -3457,6 +3520,16 @@ def _blocks_lines(rc, card):
             f'tl.from("#{sid} .block-item:nth-child({i + 1})",{{opacity:0,y:22,'
             f'duration:0.45,ease:"power3.out"}},{at:.2f})')
     return lines
+
+
+# 组件版式 → 它专属的时间线编排（`_card_timeline_lines` 末尾按 layout 查表）。
+# hero 的两种开屏（full_opening / hero_opening）与 recap 走各自的闸门，不在
+# 这张表里——它们由"哪一页在演哪种编排"决定，不是版式本身一条。
+_COMPONENT_LINES = {
+    "statement": _statement_lines,
+    "points": _points_lines,
+    "blocks": _blocks_lines,
+}
 
 
 def _still_image_carrier_sid(rc, card):
@@ -3999,7 +4072,7 @@ def _pane_carriers(rc, card):
     哪一格不参与也在这里判：写着 animate 的那格是作者已手写编排的
     内联 SVG（`> svg` 不是 `> img`，选择器本来就落空），视频同理。
     """
-    if getattr(card, "layout", None) == "compare":
+    if getattr(card, "layout", None) in PAIRED_LAYOUTS:
         out = []
         for i in (0, 1):
             media = _pane_media(rc, card.sid, i)
@@ -4031,7 +4104,7 @@ def _card_timeline_lines(rc, card):
     # 于是预览与成片分家）。给 0.01s 让它成为真 tween：加载时渲染 from 态
     # （inset 100%，与内联样式一致），回退 seek 时也回滚到 from 态，预览/渲染
     # 两端口径一致；0.01s 在 30fps 下不足一帧，视觉上仍是"瞬间切"。
-    w_from, w_to = _wipe_pair(rc)
+    w_from, w_to = _wipe_pair(rc, card.wipe_ordinal)
     wipe_dur = max(card.wipe, 0.01)
     alt = getattr(card, "wipe_alt", None)
     if card.win_start <= 0.0 and card.wipe == 0.0:
@@ -4089,12 +4162,9 @@ def _card_timeline_lines(rc, card):
         lines.extend(_hero_opening_lines(rc, card))
     if getattr(card, "is_recap", False):
         lines.extend(_recap_lines(rc, card))
-    if getattr(card, "is_statement", False):
-        lines.extend(_statement_lines(rc, card))
-    if getattr(card, "is_points", False):
-        lines.extend(_points_lines(rc, card))
-    if getattr(card, "is_blocks", False):
-        lines.extend(_blocks_lines(rc, card))
+    fn = _COMPONENT_LINES.get(card.layout)
+    if fn is not None:
+        lines.extend(fn(rc, card))
     if card.has_image and not is_full_bleed_card(card) and not card.is_keep:
         a_img = a_["imageEntrance"]
         # 配图卡（两画幅）从下方滑入（y）。agenda 卡无配图，不入场。
@@ -4115,7 +4185,7 @@ def _card_timeline_lines(rc, card):
         # _compare_html）：照抄 `#img-{sid}` 会选到 0 个元素，GSAP 静默不报错，
         # 成片里这一页就是"啪一下出现"。两格共用一个容器，整块一起入场——
         # 两格各入各的会读成"两张无关的图先后到场"，而它们要对照着看。
-        _frame_sel = (f"#cmp-{sid}" if getattr(card, "layout", None) == "compare"
+        _frame_sel = (f"#cmp-{sid}" if getattr(card, "layout", None) in PAIRED_LAYOUTS
                       else f"#img-{sid}")
         # 容器层那条补间的起点与时长提出来：副轴（弧）必须与它**同一个锚、同一段
         # 时长**，两处各算一份"起点+时长"就会漂（`_frame_arc_lines`）。
@@ -4238,12 +4308,13 @@ def generate_html(manifest, audio_src, images=None,
             "gets_line": False,
             "wipe_alt": None,      # (from, to) 反向档；None = 全片同向
             "wipe_alt_prev": None,  # (上一页 sid, 窗口)：上一页的反向下场
+            "wipe_ordinal": 0,     # 几何档轮换序号（下面的预处理按"会擦的页"编号）
         })
     # 擦除转场几何一次算齐（_prepare_card 与 timeline 共用）。引擎按
     # data-start/data-duration 硬切 clip 可见性（实测补间排在窗口外等于没写，
     # 边界全黑帧），所以元素窗口必须精确覆盖"这张页在屏幕上"的全程：从自己的
     # 擦除起点（本句音频起点 − 擦除时长）到下一页擦除完成把它盖住的时刻。
-    _is_line = rc.anim["segmentWipe"]["style"] == "line"
+    _is_line = _is_line_wipe(rc)
     # line 档自带时长档（0.40 > 几何档 0.28）：书写感需要更多笔程，gap 钳制兜底。
     _wd = (rc.anim["propLine"]["duration"] if _is_line
            else rc.anim["segmentWipe"]["duration"])
@@ -4293,21 +4364,39 @@ def generate_html(manifest, audio_src, images=None,
         # 可见），但笔程仍是 `_wd`，线与它的时间窗都从 t=0 起。
         clip["gets_line"] = bool(_is_line and clip["wipe_clip"] > 0)
         clip["peel"] = None
-        # 方向感知转场（几何档专属）：第 i 页的 from 取自 `_alternate_wipe_pair`，
-        # 同时给**上一页**排一条反向下场（压在同一窗口里，停在 hold 处）。
-        # 两件事的闸门在这里一次算定，与 gets_line 同理——补间与 from 值必须同源，
-        # 一处按奇偶、一处按窗口，分家就是"揭到一半两页的边不咬合"。
-        clip["wipe_alt"] = None
-        clip["wipe_alt_prev"] = None
-        if (_is_geometric_wipe and i and clip["wipe"] > 0
-                and bool(rc.anim["segmentWipe"].get("alt", True))):
-            clip["wipe_alt"] = _alternate_wipe_pair(rc, i, clip["wipe"])
-            clip["wipe_alt_prev"] = (clips[i - 1]["seg"]["id"], clip["wipe"])
         if (_is_line and i and clip["wipe"] > 0
                 and not is_full_bleed(clips[i - 1]["seg"])):
             prev_sid = clips[i - 1]["seg"]["id"]  # sid 由契约把守，见 _prepare_card
             clip["peel"] = (prev_sid, clip["wipe"])
             clips[i - 1]["gets_peeled"] = True  # 旧卡要挂底缘暗边（_peel_shade_html）
+
+    # 几何档轮换的序号：只给**真会擦**的页编号（`wipe > 0`），首屏没有擦除入场但
+    # 仍要一档几何给内联 clip-path 用——它拿 0 号，后面每次会擦的页依次递增。
+    # 按"几次换页"算而不是按段序：画布页 / 接续页是瞬时切，它们不占一次换页，
+    # 按段序取模会让轮换跳过一档（两页连撞同一形状）。
+    # 必须在 `wipe_alt` 之前算：反向档取的是**同一序号**那一档几何的反写，
+    # 晚一步编号，反向档读到的永远是 0 号（两页的 from/to 各取一档，页界咬不上）。
+    clip_ord = {}
+    _ord = 0
+    for clip in clips:
+        clip_ord[id(clip)] = _ord
+        if clip["wipe"] > 0:
+            _ord += 1
+    for clip in clips:
+        clip["wipe_ordinal"] = clip_ord[id(clip)]
+
+    # 方向感知转场（几何档专属）：第 i 页的 from 取自 `_alternate_wipe_pair`，
+    # 同时给**上一页**排一条反向下场（压在同一窗口里，停在 hold 处）。
+    # 两件事的闸门在这里一次算定，与 gets_line 同理——补间与 from 值必须同源，
+    # 一处按奇偶、一处按窗口，分家就是"揭到一半两页的边不咬合"。
+    for i, clip in enumerate(clips):
+        clip["wipe_alt"] = None
+        clip["wipe_alt_prev"] = None
+        if (_is_geometric_wipe and i and clip["wipe"] > 0
+                and bool(rc.anim["segmentWipe"].get("alt", True))):
+            clip["wipe_alt"] = _alternate_wipe_pair(rc, i, clip["wipe"],
+                                                    clip["wipe_ordinal"])
+            clip["wipe_alt_prev"] = (clips[i - 1]["seg"]["id"], clip["wipe"])
 
     # 章节编号：只给"有标题、要读、并且整页都在画面上"的内容段编号。
     # 编号一次算定（编号与总数同源，不能在卡片里各算一遍——一处跳号就是

@@ -25,6 +25,8 @@
   exit     退出码语义（给调用方判断失败类型）
   example  一条可直接抄的命令（里面必须出现 entry，否则不是这个能力的示例）
   docs     参考文档（相对仓库根，必须存在）
+  tier     这一步是「怎么用」（none · 自定）还是「可以不用」（core · 旁路）：
+           可选能力不调它，链照样走得通
 
 Python 3.9 兼容，只用标准库。
 """
@@ -56,7 +58,18 @@ ARTIFACTS = {
 }
 
 KEYS = ("id", "stage", "title", "summary", "when", "entry", "inputs",
-        "outputs", "exit", "example", "docs")
+        "outputs", "exit", "example", "docs", "tier")
+
+# 「可选到什么程度」——这一列只回答一件事：**不调它，链还走不走得通**。
+# 这条 skill 对弱模型是补强（按目录照做），对强模型不是枷锁：能力目录是
+# 可用清单，不是被强制的工序。tier 让这条边界变成机器能读的字段。
+#   required   链的必经工序（少它或缺它，交付物不成立）
+#   optional   不调它链照样走，只是少一层保障/少一种解法
+# 文案上的口径见 references/capabilities.md「哪些必须、哪些可选」。
+TIERS = {
+    "required": "少它交付物不成立",
+    "optional": "不调它链照样走，少一层保障或多一种解法",
+}
 
 _ID_RE = re.compile(r"^[a-z]+(?:\.[a-z][a-z0-9]*)+$")
 _ENTRY_RE = re.compile(r"^scripts/[\w./-]+\.py$")
@@ -75,6 +88,7 @@ CAPABILITIES = [
         "exit": "0 通过；非 0 为稿件或参数契约错误（stderr 有 [error] 行）。",
         "example": "python scripts/run.py --source segments_source.json --dry-run",
         "docs": ["references/writing.md"],
+        "tier": "required",
     },
     {
         "id": "script.audit",
@@ -88,6 +102,7 @@ CAPABILITIES = [
         "exit": "0 跑完（有 hint/warn 仍 0）；2 稿件或参数错误；5 在 --strict 下有 warn 级判词。",
         "example": "python scripts/audit.py --source segments_source.json --manifest audio_output/timing_manifest.json --json",
         "docs": ["references/viral.md"],
+        "tier": "optional",
     },
     {
         "id": "tts.synthesize",
@@ -101,6 +116,7 @@ CAPABILITIES = [
         "exit": "0 成功；2 稿件/参数契约错误；1 合成或外部依赖失败。",
         "example": "python scripts/pipeline.py --source segments_source.json -o audio_output --resume",
         "docs": ["references/tts_pipeline.md"],
+        "tier": "required",
     },
     {
         "id": "svg.check",
@@ -114,6 +130,7 @@ CAPABILITIES = [
         "exit": "0 无 error（可有 warn）；1 有 error；2 没找到 SVG。",
         "example": "python scripts/check_svg.py images/ --layout auto",
         "docs": ["references/canvas.md"],
+        "tier": "optional",
     },
     {
         "id": "canvas.scaffold",
@@ -127,6 +144,7 @@ CAPABILITIES = [
         "exit": "0 成功；2 spec 契约错误。",
         "example": "python scripts/canvas_kit.py --spec spec.json -o images/seg2.svg --emit-steps steps.json",
         "docs": ["references/canvas.md"],
+        "tier": "optional",
     },
     {
         "id": "extension.compile",
@@ -140,6 +158,7 @@ CAPABILITIES = [
         "exit": "0 成功（产物已过统一校验）；1 契约或校验失败。",
         "example": "python scripts/extension.py --extension scripts/extensions/sketch --spec spec.json -o images/seg1.svg",
         "docs": ["references/extensions.md"],
+        "tier": "optional",
     },
     {
         "id": "media.attach",
@@ -153,6 +172,7 @@ CAPABILITIES = [
         "exit": "0 成功；2 参数或素材契约错误。",
         "example": "python scripts/attach_media.py --images hf-project/images.json --segment seg2 --src images/clip.mp4",
         "docs": ["references/formats.md"],
+        "tier": "optional",
     },
     {
         "id": "html.build",
@@ -166,13 +186,15 @@ CAPABILITIES = [
         "exit": "0 成功（warn 不拦）；1 契约错误或素材缺失。",
         "example": "python scripts/gen_hyperframes.py -m audio_output/timing_manifest.json -o hf-project --images hf-project/images.json --theme paper",
         "docs": ["references/look.md"],
+        "tier": "required",
     },
     {
         "id": "video.render",
         "stage": 4,
         "title": "一键编排（预览到成片）",
         "summary": "按 --until 逐级停（tts/images/html/check/render）；定稿档渲染 MP4 并写成片报告。",
-        "when": "日常入口：迭代用 --until html 看版式，过了再走 check / render（默认）。",
+        "when": "日常入口：迭代用 --until html 看版式，过了再走 check / render（默认）；"
+                "自带 Hyperframes 项目用 --html-project <目录> 跳过生成直接渲染。",
         "entry": "scripts/run.py",
         "inputs": ["segments_source.json"],
         "outputs": ["timing_manifest.json", "images.json", "index.html", "out.mp4",
@@ -180,6 +202,7 @@ CAPABILITIES = [
         "exit": "0 成功；1 步骤失败或官方门禁有 error；2 入口参数/契约/缺图；3 降级产物未放行；4 成片时长短于容差。",
         "example": "python scripts/run.py --source segments_source.json -o audio_output --until html",
         "docs": ["references/rendering.md"],
+        "tier": "optional",
     },
     {
         "id": "look.perceive",
@@ -193,6 +216,7 @@ CAPABILITIES = [
         "exit": "0 跑完（有 warn 仍 0）；5 --strict 下有 error 级判词；6 取帧失败。",
         "example": "python scripts/perceptual.py -m audio_output/timing_manifest.json --project hf-project",
         "docs": ["references/perceptual.md"],
+        "tier": "optional",
     },
 ]
 
@@ -212,6 +236,16 @@ def catalog():
 
 def ids():
     return [cap["id"] for cap in CAPABILITIES]
+
+
+def optional_ids():
+    """可以整段跳过的能力：不调它链照样走得通（目录是可用清单，不是强制工序）。"""
+    return [cap["id"] for cap in CAPABILITIES if cap["tier"] == "optional"]
+
+
+def required_ids():
+    """必经工序：少它交付物不成立。"""
+    return [cap["id"] for cap in CAPABILITIES if cap["tier"] == "required"]
 
 
 def get(cap_id):
@@ -259,6 +293,10 @@ def validate_catalog(caps=None, root=None):
             problems.append("%s：stage 必须是 1–4 的整数" % cap_id)
         else:
             stages.add(stage)
+        tier = cap["tier"]
+        if tier not in TIERS:
+            problems.append("%s：tier 是 %r，只能是 %s 之一（不调它链还走不走得通）"
+                            % (cap_id, tier, " / ".join(sorted(TIERS))))
         for key in ("title", "summary", "when", "exit", "example"):
             val = cap[key]
             if not isinstance(val, str) or not val.strip():

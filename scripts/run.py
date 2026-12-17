@@ -16,6 +16,7 @@ TTS / 生成 HTML 两步**进程内直调**子脚本的 main(argv)（参数校�
 import argparse
 import datetime
 import os
+import re
 import sys
 import time
 
@@ -404,13 +405,39 @@ _HIDDEN_OPTIONS = frozenset({
     "--allow-degraded", "--allow-best-effort", "--placeholder-missing",
     "--on-fail", "--allow-ease", "--allow-infinite-loop",
     "--voice-style", "--gap", "--check-frames", "--slot-no-image",
-    "--render-resume",
+    "--render-resume", "--html-project",
 })
 
 
 # 只作用于 TTS 步骤的旗标集中定义在这里；render 侧参数
 # （--fps/--quality/--render-workers）走 hyperframes 字面透传，不复制第二份默认值。
 # pipeline.py 的 --workers 是 TTS 并发数，与本名无关；旧名在本入口保留为 alias。
+def read_html_duration(project):
+    """从自带项目的 index.html 的 `#root[data-duration]` 读片长（没有就 None）。
+
+    「自带 HTML 直接渲染」这条路没有 timing_manifest：时长只能从 composition
+    自己带的那份数取——`<div id="root" data-duration="…">` 是 Hyperframes
+    读的那个属性，也是本仓库生成器写进去的那一个。缺这个属性时返回 None，
+    调用方退化成"不做时长对账"，而不是编一个数出来。
+    """
+    path = os.path.join(project, "index.html")
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return None
+    m = re.search(r'\bid="root"[^>]*\bdata-duration="([0-9.]+)"', text)
+    if not m:
+        m = re.search(r'\bdata-duration="([0-9.]+)"[^>]*\bid="root"', text)
+    if not m:
+        return None
+    try:
+        v = float(m.group(1))
+    except ValueError:
+        return None
+    return v if v > 0 else None
+
+
 def _build_parser(show_all=False):
     parser = argparse.ArgumentParser(
         prog="run.py",
@@ -422,7 +449,10 @@ def _build_parser(show_all=False):
                "完整取值与优先级见 pipeline.py --help 与 references/tts_pipeline.md。\n"
                "全部 27 个参数（渲染调参 / 低配兜底 / 四个 --allow-* 逃生口）"
                "见：run.py --help-all")
-    parser.add_argument("--source", required=True, help="segments_source.json 路径")
+    parser.add_argument("--source", default=None, help="segments_source.json 路径")
+    parser.add_argument("--html-project", default=None, metavar="DIR",
+                        help="已有 Hyperframes 项目（自带 index.html）：跳过写稿/TTS/生成，"
+                             "直接过门禁并渲染。与 --source 二选一")
     parser.add_argument("-o", "--output", default="audio_output",
                         help="音频/中间产物输出目录（默认 audio_output）")
     parser.add_argument("--project", default=None,
@@ -554,6 +584,100 @@ def _build_parser(show_all=False):
 
 
 
+def _run_html_project(args, project):
+    """自带项目直通：不写稿、不 TTS、不生成 HTML，直接过门禁并渲染。
+
+    这是「用则用，不用可以自己 vibe」的工程出口：模型自己写了一份 Hyperframes
+    composition（或从别处拿来一份），仍然可以借 `hyperframes check` 与
+    `hyperframes render` 这两道——它们本来就只吃一个项目目录 + index.html。
+    这里只做编排层该做的三件事：读时长、报缺项、复用同一个官方门禁与渲染调用。
+
+    不做的事：不补 manifest、不校验 images.json 的字段（项目不是本仓库生成的，
+    契约无从谈起）、不改 HTML 一个字节。缺 index.html 直接报人话退出。
+    """
+    index = os.path.join(project, "index.html")
+    if not os.path.isfile(index):
+        raise SystemExit(
+            f"[run] --html-project 里没有 index.html：{index}\n"
+            "      自带项目要有一个 Hyperframes composition 入口（index.html）；"
+            "没有就先在该目录生成一份，或改用 --source 走完整链。")
+    _REPORT["skipped"].append("写稿 / TTS / 生成 HTML（--html-project：直接用现成项目）")
+    tm_duration = read_html_duration(project)
+    _REPORT["params"]["duration_source"] = (
+        "index.html data-duration" if tm_duration is not None else "unknown")
+
+    _HF_COMMAND = hyperframes_command()
+    _verdict, _node_msg = node_version_gate()
+    if _verdict == "block":
+        raise SystemExit(f"[run] {_node_msg}")
+    if _verdict == "warn":
+        print(f"[run][warn] {_node_msg}", file=sys.stderr)
+
+    if args.until == "check":
+        for sev, kind, msg in _official_gate(project, _HF_COMMAND):
+            print(f"[run][{sev}] 官方门禁 {kind}: {msg}", file=sys.stderr)
+        _write_report(_report_path())
+        _print_report_summary()
+        return 0
+
+    _ff_verdict, _ff_msg = ffmpeg_render_gate()
+    if _ff_verdict == "block":
+        raise SystemExit(f"[run] {_ff_msg}")
+    if _ff_verdict == "warn":
+        print(f"[run][warn] {_ff_msg}", file=sys.stderr)
+
+    for sev, kind, msg in _official_gate(project, _HF_COMMAND):
+        print(f"[run][{sev}] 官方门禁 {kind}: {msg}", file=sys.stderr)
+        if sev == "error":
+            _write_report(_report_path())
+            raise SystemExit("[run] 官方门禁有 error，未进渲染；修完再跑")
+
+    out_video = os.path.join(project, "out.mp4")
+    _best_effort = args.allow_best_effort or args.draft
+    hf_render = build_render_command(
+        out_video, args.quality, args.fps, args.render_workers, command=_HF_COMMAND,
+        low_memory=args.low_memory, allow_best_effort=_best_effort,
+        resume_segments=False,
+    )
+    _render_cap = (max(DEFAULT_MAX_WAIT, tm_duration * 10 + 600)
+                   if tm_duration else DEFAULT_MAX_WAIT)
+    t0_render = time.monotonic()
+    try:
+        render_wait(hf_render, out_video, cwd=project, max_wait=_render_cap)
+    except SystemExit:
+        _REPORT["steps"].append({"name": "渲染", "seconds": round(time.monotonic() - t0_render, 1),
+                                 "ok": False})
+        _write_report(_report_path())
+        raise
+    _REPORT["steps"].append({"name": "渲染", "seconds": round(time.monotonic() - t0_render, 1),
+                             "ok": True})
+
+    _actual = probe_video_duration(out_video)
+    _REPORT["video"] = {"path": out_video, "seconds": None if _actual is None else round(_actual, 3),
+                        "expected_seconds": None if tm_duration is None else round(tm_duration, 3),
+                        "check": "skipped"}
+    if _actual is None:
+        print("[run][warn] 成片时长未校验（ffmpeg 不可用或读不出 Duration）", file=sys.stderr)
+    elif tm_duration is None:
+        print("[run][warn] index.html 没有 data-duration：无法对账片长（只看渲染是否成功）",
+              file=sys.stderr)
+    else:
+        _tol = duration_tolerance(tm_duration)
+        _REPORT["video"]["tolerance_seconds"] = round(_tol, 3)
+        if _actual + _tol < tm_duration:
+            _REPORT["video"]["check"] = "short"
+            _write_report(_report_path())
+            print(f"[run] 成片比 data-duration 短：实测 {_actual:.2f}s，"
+                  f"应到 {tm_duration:.2f}s（容差 {_tol:.2f}s）", file=sys.stderr)
+            return 4
+        _REPORT["video"]["check"] = "ok" if abs(_actual - tm_duration) <= _tol else "long"
+
+    _write_report(_report_path())
+    print(f"[run] 完成（自带项目直通）。成片：{out_video}", flush=True)
+    _print_report_summary()
+    return 0
+
+
 def main():
     setup_stdio()
     # --help-all 要在 argparse 之前拦：它和 --source 的 required 检查无关，
@@ -571,6 +695,16 @@ def main():
     parser = _build_parser()
     args = parser.parse_args()
     _DRY_RUN = args.dry_run
+
+    # --source 与 --html-project 二选一：前者走完整链，后者只渲染一个已有项目。
+    # 两个都给时不做"谁优先"的猜测——静默忽略其中一个会让"我以为它渲染了新稿"
+    # 这种错觉烧出一条旧片。
+    if not args.source and not args.html_project:
+        parser.error("要给 --source segments_source.json，或用 --html-project <已有项目目录> "
+                     "直接渲染（自带 index.html 的 Hyperframes 项目）")
+    if args.source and args.html_project:
+        parser.error("--source 与 --html-project 二选一：前者从稿件走完整链，"
+                     "后者直接渲染已有项目")
 
     # ── 入参校验：这两条看起来像 pipeline 的重复，其实都承重 ────────────
     # --speed 必定透传给 pipeline，两边文案也一致，但校验不能只留下游那份：
@@ -609,14 +743,28 @@ def main():
                      "不成立。定稿时把 repeat:-1 改成实际遍数")
 
     out = os.path.abspath(args.output)
-    project = os.path.abspath(args.project) if args.project else \
-        os.path.join(os.path.dirname(out) or ".", "hf-project")
+    if args.html_project:
+        # 自带项目：--project 不必再给，也**不许**再给（两个项目目录谁说了算
+        # 没有答案）；报告落在 <项目>/production_report.json 旁边，与 --output 无关。
+        if args.project:
+            parser.error("--html-project 已经指明了项目目录，不要再给 --project")
+        project = os.path.abspath(args.html_project)
+    else:
+        project = os.path.abspath(args.project) if args.project else \
+            os.path.join(os.path.dirname(out) or ".", "hf-project")
     # 两画幅共用同一个项目目录（--aspect 只影响生成的 HTML）。
     # --dry-run 承诺不写任何文件，不需要拦产物路径
     if not args.dry_run:
-        guard_not_in_skill_dir(("-o/--output", out), ("--project", project))
-    _REPORT_DIR = out
-    _REPORT["source"] = os.path.abspath(args.source)
+        # 自带项目直通只写项目目录（报告与成片都落那儿），--output 用不上——
+        # 不拿它去撞守卫：那条路没有"输出目录"这个角色。
+        guard_not_in_skill_dir(("-o/--output", out), ("--project", project)) \
+            if not args.html_project else guard_not_in_skill_dir(
+                ("--html-project", project))
+    _REPORT_DIR = project if args.html_project else out
+    _REPORT["source"] = (os.path.abspath(args.source) if args.source
+                         else None)
+    if args.html_project:
+        _REPORT["html_project"] = project
     _REPORT["output"] = out
     _REPORT["project"] = project
     _REPORT["started_at"] = datetime.datetime.now().isoformat(timespec="seconds")
@@ -638,6 +786,9 @@ def main():
         # 草稿档总开关：报告记 draft=true，并把"哪些判据被放松"写进 skipped，
         # 翻报告能对出这一版不是按交付红线出的。
         _REPORT["draft"] = True
+
+    if args.html_project:
+        return _run_html_project(args, project)
 
     # ── 第 2 步：TTS ──────────────────────────────────────────────
     # --resume 恒开（指纹缓存能证明一致才复用；要整重跑时直接调 pipeline.py，
@@ -1099,4 +1250,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    _rc = main()
+    sys.exit(_rc if isinstance(_rc, int) else 0)

@@ -5,6 +5,7 @@
     python scripts/capability.py list --stage 3       # 只看第 3 步
     python scripts/capability.py show tts.synthesize  # 一张卡：输入/输出/退出码/示例/文档
     python scripts/capability.py list --json          # 给程序或模型读（schema_version）
+    python scripts/capability.py list --tier optional # 只看可以整段跳过的能力
     python scripts/capability.py show svg.check --json
     python scripts/capability.py run svg.check -- images/ --layout auto
 
@@ -49,19 +50,25 @@ def _unknown(cap_id):
     return _fail("未知能力 '%s'。可用能力：%s" % (cap_id, known))
 
 
-def _fmt_list(caps, stage=None):
+def _fmt_list(caps, stage=None, tier=None):
     if stage is not None:
         caps = [c for c in caps if c["stage"] == stage]
+    if tier is not None:
+        caps = [c for c in caps if c["tier"] == tier]
     if not caps:
-        return "第 %s 步没有能力。" % stage
+        return "这一步（或这个可选档）没有能力。"
     width = max(len(c["id"]) for c in caps)
-    lines = ["%s  步  做什么" % "id".ljust(width)]
+    lines = ["%s  步  取舍  做什么" % "id".ljust(width)]
     for c in caps:
-        lines.append("%s  %d   %s —— %s"
-                     % (c["id"].ljust(width), c["stage"], c["title"], c["summary"]))
+        lines.append("%s  %d   %s  %s —— %s"
+                     % (c["id"].ljust(width), c["stage"],
+                        "必经" if c["tier"] == "required" else "可选",
+                        c["title"], c["summary"]))
     lines.append("")
     lines.append("看一张卡：python scripts/%s show <id>；机器可读：list --json；"
                  "按能力调用：run <id> -- [参数]" % PROG)
+    lines.append("这一列是「不调它链还走不走得通」：必经 = 少它交付物不成立；可选 = 旁路，"
+                 "不调它照样走（`list --tier optional` 只看可跳过的）。")
     return "\n".join(lines)
 
 
@@ -70,6 +77,9 @@ def _fmt_show(cap):
     lines.append("  做什么  %s" % cap["summary"])
     lines.append("  何时用  %s" % cap["when"])
     lines.append("  入口    %s" % cap["entry"])
+    lines.append("  取舍    %s（%s）"
+                 % ("必经" if cap["tier"] == "required" else "可选",
+                    C.TIERS[cap["tier"]]))
     lines.append("  输入    %s" % ("、".join(cap["inputs"]) or "（无）"))
     lines.append("  输出    %s" % ("、".join(cap["outputs"]) or "（无产物，判词写 stdout）"))
     lines.append("  退出码  %s" % cap["exit"])
@@ -113,6 +123,8 @@ def main(argv=None):
                     help="机器可读输出（带 schema_version）")
     ap.add_argument("--stage", type=int, choices=[1, 2, 3, 4],
                     help="list 只看某一步（1 写稿 / 2 配音 / 3 配图 / 4 出片）")
+    ap.add_argument("--tier", choices=sorted(C.TIERS),
+                    help="list 只看必经或可选（optional = 不调它链照样走）")
     args = ap.parse_args(argv)
 
     caps = _catalog_or_report()
@@ -135,6 +147,8 @@ def main(argv=None):
     if args.id:
         return _fail("list 不接受位置参数 '%s'；看一张卡用 show %s" % (args.id, args.id))
     caps = [c for c in caps if args.stage is None or c["stage"] == args.stage]
+    if args.tier is not None:
+        caps = [c for c in caps if c["tier"] == args.tier]
     if args.as_json:
         # 词表一起给出来：消费方不必再翻源码就知道输出契约名指的是什么。
         print(json.dumps({"schema_version": C.SCHEMA_VERSION,

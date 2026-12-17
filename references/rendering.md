@@ -21,6 +21,22 @@ python scripts/gen_hyperframes.py -m audio_output/timing_manifest.json \
 
 直接跑 `run.py`（不带 `--until`）：它会重新生成 HTML 再 render。落盘后还有一道**成片时长对账**（量实际时长与 `total_duration` 比，容差 `max(1s, 2%)`，短于容差**退出码 4** 拦下），结果进 `production_report.json` 的 `video` 字段。它是交付前四道验收的第二道，四道怎么排、各自拦什么 → `look.md`「交付前四道」。
 
+### 3'. 自带项目：不生成 HTML，直接渲染
+
+已经有一份 Hyperframes 项目（自己写的 `index.html`，或从别处拿来的）就不必走写稿 →
+TTS → 生成这三步，直接把项目交给同一个门禁与渲染：
+
+```bash
+python scripts/run.py --html-project hf-project            # 过 check 再渲染
+python scripts/run.py --html-project hf-project --until check   # 只过门禁
+```
+
+`--html-project` 与 `--source` **二选一**（都写会直接报错，不替你猜哪个算数）。这条路
+只做三件事：读 `index.html` 里 `#root[data-duration]` 当片长、跑 `hyperframes check`、
+调 `hyperframes render`；不补 manifest、不校验 images.json（不是本仓库生成的，契约无从
+谈起）、不改 HTML 一个字节。缺 `index.html` 一句人话退出。时长对账同上一条：成片比
+`data-duration` 短于容差 → 退出码 4；没有 `data-duration` 只 warn（对不了账，不编数）。
+
 `--best-effort` / `--draft` 这类"放行"开关的错误用法也归那一节：**能出无声片不是本事，交付前没验过才是问题**。`run.py` 默认 `--no-best-effort`（CLI 自带 `--best-effort` 默认开，会让缺帧也出成片），只想看节奏才加 `--allow-best-effort`；`--draft` 一次全开降级，report 记 `draft: true`。
 
 ## 渲染性能：什么时候该动这几个参数

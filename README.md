@@ -124,7 +124,7 @@ scripts/     脚本与页面资产（只依赖标准库）
   audit.py            爆款体检：钩子/留存节奏/收束/证据的只报不拦判词
   check_svg.py        画好的 SVG 过一遍几何/对比度/字号/数据自查
   attach_media.py     主管线之外：预渲染视频素材接成合规 images.json 条目
-  _template.py        视觉真源：版式、字体、动画参数的**唯一**来源
+  _template.py        视觉真源：版式、字体、动画参数的默认值来源（可被 --set 覆写）
   _layouts.py         版式注册表：元数据 + 渲染分派（卡片类名/组件/字幕层）一张表
   _blocks.py          场景块注册表：stat / quote / bullets / steps / compare 的校验与 DOM
   _theme.py           配色真源
@@ -134,7 +134,9 @@ references/  分步文档，见下节
 tests/       契约测试 ＋ 六道检查脚本
 ```
 
-**三条不许破的规则**：随画幅变的观感常量写 `_template.py`，别在 CSS 里存第二份；配色写 `_theme.py`，别散在各处；`--ctv-*` 令牌的注入与消费两侧必须对得上（`var()` 取不到值时是静默失效，页面照样生成、门禁照样全绿——由 `test_every_consumed_token_is_injected` 钉住）。
+**三条不许破的规则**（走模板这条路时）：随画幅变的观感常量写 `_template.py`，别在 CSS 里存第二份；配色写 `_theme.py`，别散在各处；`--ctv-*` 令牌的注入与消费两侧必须对得上（`var()` 取不到值时是静默失效，页面照样生成、门禁照样全绿——由 `test_every_consumed_token_is_injected` 钉住）。
+
+**用则用，不用可以自己 vibe**：这是**补强**，不是强制工序。`capability.py list` 的「取舍」列标出每一步哪些是必经、哪些能跳过（`--tier optional` 只看可跳的）；只取一道门禁（`check_svg` / `audit` / `perceptual`）、绕过 `run.py` 自己拼、甚至自带一份 Hyperframes `index.html` 都成立——见 `references/capabilities.md`「可以自己 vibe 的地方」。
 
 ## 7. 文档索引
 

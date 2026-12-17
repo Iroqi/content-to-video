@@ -133,7 +133,24 @@ TESTS = os.path.join(ROOT, "tests")
 # 按句绑定的时间线——与字段契约、版式组件契约各是两回事）。判据都是产物级：
 # 坏块型/坏字段/超限文字以 validate_segments_source 真抛 ValueError 为准，渲染以
 # HTML 里五种块型的 DOM 与转义结果为准，时间线以生成的 GSAP 行字面相等为准。
-TOTAL_MAX_CASES = 2000
+# 2005：本轮补的是**自带项目直通**（`run.py --html-project`）：模型自己写一份
+# Hyperframes composition，不走写稿/TTS/生成，直接用同一套官方门禁与渲染。
+# 新增 3 条用例全部在 tests/test_run_orchestration.py 的 HtmlProjectBypass
+# （服务「编排层边界」这一个契约，不新建文件）：一条判**不碰前序步骤**（假 TTS /
+# 假装失败一次都没被调用、门禁与渲染各一次、时长对账 ok）、一条判**门禁 error 不
+# 进渲染**、一条判**两条前提都是人话错误**（二选一入参、缺 index.html）。
+# 判据都是产物级：以假入口记下的 argv/calls 与 production_report.json 的
+# steps[video] 字段为准；时长对账另以"成片 2.0s vs data-duration 6.0s → short"
+# 为判据（不是"函数被调用了"）。
+# 2002：本轮补的是**能力目录的取舍层**——`tier` 字段（required / optional）把
+# "不调它链还走不走得通"变成机器能读的一列，外加 `list --tier` 筛选与
+# `references/capabilities.md` 的「哪些必须、哪些可选」「可以自己 vibe 的地方」两节。
+# 新增 2 条用例仍在 tests/test_capabilities.py（服务同一个契约文件，不新建）：
+# 一条判**目录真的能筛出旁路**（required 只剩三项、--tier optional 只返回可选），
+# 一条判**入口文档说了可跳过**（SKILL.md 那句「用则用，不用可以自己 vibe」与
+# 能力文档那两个节标题在场）。判据是产物级而非"实现没变"：前者以 CLI 的 JSON
+# 输出与文本清单的「取舍」列为准，后者以文件里是否真有那句话为准。
+TOTAL_MAX_CASES = 2005
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

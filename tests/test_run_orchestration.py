@@ -168,8 +168,8 @@ class Harness:
                 self.last_out, self.last_err = out.getvalue(), err.getvalue()
         return self.last_out, self.last_err
 
-    def report(self):
-        with open(os.path.join(self.out, "production_report.json"),
+    def report(self, where=None):
+        with open(os.path.join(where or self.out, "production_report.json"),
                   encoding="utf-8") as f:
             return json.load(f)
 
@@ -710,6 +710,86 @@ class HappyPath(unittest.TestCase):
         self.assertEqual(os.path.basename(call["out"]), "out.mp4")
         self.assertGreaterEqual(call["max_wait"], 1800.0)
         self.assertIn("fakehf", call["cmd"])
+
+
+class HtmlProjectBypass(unittest.TestCase):
+    """`--html-project`：自带 Hyperframes 项目直接过门禁并渲染（用则用，不用自己 vibe）。
+
+    这条路绕开写稿 / TTS / 生成三步——它要成立只需两件东西：一个项目目录，
+    和里面一份 index.html。判据全是产物级：TTS 与生成器的假入口**一次都没被调用**、
+    门禁与渲染各被调用一次、片长按 index.html 的 data-duration 对账。
+    """
+
+    def setUp(self):
+        self.h = Harness()
+        self.addCleanup(self.h.cleanup)
+        os.makedirs(self.h.project, exist_ok=True)
+        with open(os.path.join(self.h.project, "index.html"), "w", encoding="utf-8") as f:
+            f.write('<div id="root" data-duration="6.00" data-aspect="vertical"></div>')
+
+    def _invoke(self, extra=()):
+        argv = ["run.py", "--html-project", self.h.project] + list(extra)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for p in (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(R.pipeline, "main", self.h.fake_pipeline),
+                mock.patch.object(R.gen_hyperframes, "main", self.h.fake_gen),
+                mock.patch.object(R, "render_wait", self.h.fake_render),
+                mock.patch.object(R, "hyperframes_command", lambda: ["fakehf"]),
+                mock.patch.object(R, "run_check_cached", self.h.fake_check),
+                mock.patch.object(R, "probe_video_duration", self.h.fake_probe),
+                mock.patch.object(R, "node_version_gate", lambda: ("ok", "")),
+                mock.patch.object(R, "ffmpeg_render_gate", lambda: ("ok", "")),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+            ):
+                stack.enter_context(p)
+            try:
+                R.main()
+            finally:
+                self.h.last_out, self.h.last_err = out.getvalue(), err.getvalue()
+        return self.h.last_out, self.h.last_err
+
+    def test_bypass_never_touches_tts_or_generator(self):
+        self.h.video_duration = 6.0    # 与 data-duration 对齐，时长闸放行
+        out, _ = self._invoke()
+        self.assertIsNone(self.h.tts_argv, "自带项目不该调 TTS")
+        self.assertIsNone(self.h.gen_argv, "自带项目不该重新生成 HTML")
+        self.assertEqual(self.h.gate_calls, 1)
+        self.assertEqual(len(self.h.render_calls), 1)
+        rep = self.h.report(self.h.project)
+        self.assertIn("html_project", rep)
+        self.assertTrue(any("写稿" in s for s in rep["skipped"]))
+        self.assertEqual([s["name"] for s in rep["steps"] if s["ok"]][-1], "渲染")
+        self.assertEqual(rep["video"]["check"], "ok")
+        self.assertIn("自带项目直通", out)
+        # 同一条通路：成片比 data-duration 短一截时判 short（不静默通过）
+        self.h.render_calls.clear()
+        self.h.video_duration = 2.0
+        _, err = self._invoke()
+        self.assertIn("比 data-duration 短", err)
+        self.assertEqual(self.h.report(self.h.project)["video"]["check"], "short")
+
+    def test_gate_error_stops_before_render(self):
+        self.h.gate_findings = [("error", "missing_composition_duration", "没有时长")]
+        with self.assertRaises(SystemExit) as cm:
+            self._invoke()
+        self.assertIn("官方门禁", str(cm.exception))
+        self.assertEqual(self.h.render_calls, [])
+
+    def test_preconditions_are_human_errors(self):
+        """这条路的前提只有两条：二选一的入参、一个带 index.html 的项目。"""
+        with self.assertRaises(SystemExit) as cm:
+            self.h.invoke(["--html-project", self.h.project])
+        self.assertEqual(cm.exception.code, 2)       # argparse 的用法错误
+        self.assertIn("二选一", self.h.last_err)
+        os.remove(os.path.join(self.h.project, "index.html"))
+        with self.assertRaises(SystemExit) as cm:
+            self._invoke()
+        self.assertIn("index.html", str(cm.exception))
+        self.assertNotIn("Traceback", str(cm.exception))
+        self.assertEqual(self.h.render_calls, [])     # 两条都没进渲染
 
 
 class ArchitecturePin(unittest.TestCase):

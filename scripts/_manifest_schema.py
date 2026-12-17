@@ -17,6 +17,7 @@ from _segments import (CONTENT_SID_PREFIX, KICKER_MAX_CHARS,  # noqa: E402
                        is_content_sid,
                        ON_SCREEN_SEGMENT_KEYS)  # noqa: E402  与 _source_schema 共用 ON_SCREEN_SEGMENT_KEYS
 from _beats import validate_beats  # noqa: E402  台词板形状校验（与 source 侧同一份）
+from _blocks import validate_blocks  # noqa: E402  场景块形状校验（与 source 侧同一份）
 from _timeline import TIMELINE_TOLERANCE  # noqa: E402
 from _validate import (_reject_unknown_keys, _validate_accent,  # noqa: E402
                        _validate_display_text, _validate_finite_number,
@@ -53,7 +54,9 @@ MANIFEST_SEGMENT_KEYS = ("id", "title", "tagline", "kicker", "accent",
                          # 意图层，_beats.audit 拿它和本文件的句子时间轴对账。
                          "beats",
                          # 要点页组件数据（layout:"points" 时必填，且只服务该版式）
-                         "points")
+                         "points",
+                         # 积木页组件数据（layout:"blocks" 时必填，且只服务该版式）
+                         "blocks")
 # 顶层也一起封闭：只封下面两层会留一半——combined_audio / closing_cta 都是可选键，
 # 拼错了读侧 .get() 兜默认值，一声不吭（清单在 17 份真实 manifest 上实测稳定）。
 MANIFEST_TOP_KEYS = ("schema_version", "status", "degraded", "sentences",
@@ -334,6 +337,14 @@ def validate_timing_manifest(data):
         if sg.get("points") is not None and sg.get("layout") != "points":
             raise ValueError(
                 f"{_where_mp} 写了 'points'，它只配合 layout=\"points\" 使用")
+        if sg.get("blocks") is not None:
+            validate_blocks(sg.get("blocks"), _where_mp)
+        if sg.get("layout") == "blocks" and not sg.get("blocks"):
+            raise ValueError(
+                f"{_where_mp} 写了 layout=\"blocks\" 但没有 'blocks' 字段")
+        if sg.get("blocks") is not None and sg.get("layout") != "blocks":
+            raise ValueError(
+                f"{_where_mp} 写了 'blocks'，它只配合 layout=\"blocks\" 使用")
         # 页底字幕开关（整页画布）：只认布尔，写 "false" 会静默当真值。
         if sg.get("subtitle") is not None and not isinstance(sg["subtitle"], bool):
             raise ValueError(

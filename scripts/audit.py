@@ -202,7 +202,7 @@ def analyze(source, manifest=None):
         verdicts.append(_verdict(
             "hint", "low_visual_variety", "",
             "所有内容段都是默认槽位版式：至少挑一段（章首或转折）用 layout:\"canvas\"，"
-            "或把结论段换成 statement / points——换版式是「换了一件事」最便宜的画面信号"))
+            "或把结论段换成 statement / points / blocks——换版式是「换了一件事」最便宜的画面信号"))
     if total_seconds > LONG_VIDEO_SECONDS:
         verdicts.append(_verdict(
             "hint", "long_video", "",

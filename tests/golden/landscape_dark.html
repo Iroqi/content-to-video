@@ -689,7 +689,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    （verse 的静态豁免走 .agenda-col .verse，一条规则服务全部组件页）。这里只写
    它们自己的排印层级：巨型标题、序号刻度、横排章节与编号要点；几何尺寸走
    --ctv-hero-* / --ctv-pt-* 令牌（模板 layout.<画幅>.hero）。 */
-.hero-col,.statement-col,.points-col,.recap-col{z-index:1}
+.hero-col,.statement-col,.points-col,.recap-col,.blocks-col{z-index:1}
 .hero-top{display:flex;align-items:baseline;justify-content:space-between;gap:24px}
 .hero-kicker{display:flex;align-items:center;gap:12px;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-kick);font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--seg-accent-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-kick-rule{flex:none;width:30px;height:3px;border-radius:2px;background:var(--seg-accent)}
@@ -705,7 +705,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 [data-aspect] .hero-title,[data-aspect] .recap-title,[data-aspect] .statement-title,[data-aspect] .points-title{display:block;overflow:visible;-webkit-line-clamp:none;max-height:none}
 [data-aspect="vertical"] .hero-ghost{right:-5%;bottom:-9%}
 [data-aspect="landscape"] .hero-chapters{margin-top:30px}
-[data-aspect] .statement-col .seg-kicker,[data-aspect] .points-col .seg-kicker{position:static;margin-bottom:18px}
+[data-aspect] .statement-col .seg-kicker,[data-aspect] .points-col .seg-kicker,[data-aspect] .blocks-col .seg-kicker{position:static;margin-bottom:18px}
 .recap-title{line-height:1.12;letter-spacing:-.02em;margin-top:18px}
 .recap-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden}
 .recap-row{display:flex;align-items:baseline;gap:26px;padding:18px 0;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
@@ -722,6 +722,34 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .point-row{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * 1.4);padding:var(--ctv-pt-gap) 0;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
 .point-idx{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-pt-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
 .point-text{font-size:var(--ctv-pt-size);font-weight:700;line-height:1.35;letter-spacing:.01em}
+
+/* ── 场景块（layout:"blocks"）：一页由若干块型拼成，块型自己决定长什么样 ──
+   块栈纵向排、垂直居中；每块只声明语义（大数字 / 引文 / 清单 / 步骤 / 对照）。
+   尺寸全部由 --ctv-pt-size / --ctv-pt-gap（模板 layout.<画幅>.hero 的要点字号
+   与行距）派生，两画幅同一套比例；颜色只走主题与段落强调色令牌。 */
+.blocks-title{display:block;line-height:1.2;letter-spacing:-.015em}
+.blocks-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden;gap:calc(var(--ctv-pt-gap) * 1.1)}
+.block-item{min-width:0}
+.blk-stat{display:flex;flex-direction:column;gap:4px;padding-left:calc(var(--ctv-pt-gap) * 1.1);border-left:6px solid var(--seg-accent)}
+.blk-stat-value{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * 3.4);font-weight:900;line-height:.98;letter-spacing:-.04em;color:var(--seg-accent-text)}
+.blk-stat-label{font-size:calc(var(--ctv-pt-size) * .92);font-weight:600;line-height:1.35;color:color-mix(in srgb,var(--ctv-text-color) 66%,transparent)}
+.blk-quote{display:flex;flex-direction:column;gap:6px;padding:2px 0 2px calc(var(--ctv-pt-gap) * 1.1);border-left:3px solid color-mix(in srgb,var(--seg-accent) 55%,transparent)}
+.blk-quote-text{font-size:calc(var(--ctv-pt-size) * 1.12);font-weight:700;line-height:1.45}
+.blk-quote-by{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 58%,transparent)}
+.blk-bullets{display:flex;flex-direction:column;gap:calc(var(--ctv-pt-gap) * .55)}
+.blk-bullet{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * .7)}
+.blk-bullet-dot{flex:none;width:calc(var(--ctv-pt-size) * .4);height:calc(var(--ctv-pt-size) * .4);border-radius:50%;background:var(--seg-accent)}
+.blk-bullet-text{font-size:var(--ctv-pt-size);font-weight:600;line-height:1.4}
+.blk-steps{display:flex;align-items:stretch;gap:calc(var(--ctv-pt-gap) * .7)}
+.blk-step{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:2px solid var(--seg-accent)}
+.blk-step-idx{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);font-weight:700;letter-spacing:.06em;color:var(--seg-accent-text)}
+.blk-step-text{font-size:calc(var(--ctv-pt-size) * .88);font-weight:700;line-height:1.3}
+.blk-compare{display:flex;align-items:stretch;gap:calc(var(--ctv-pt-gap) * .7)}
+.blk-cmp{flex:1 1 0;min-width:0;padding:calc(var(--ctv-pt-gap) * .8) calc(var(--ctv-pt-gap) * .9);border-radius:calc(var(--ctv-sf-card-radius) * .8);background:color-mix(in srgb,var(--ctv-text-color) 6%,transparent);border:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
+.blk-cmp-r{border-color:color-mix(in srgb,var(--seg-accent) 46%,transparent);background:color-mix(in srgb,var(--seg-accent) 10%,transparent)}
+.blk-cmp-label{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .58);letter-spacing:.1em;color:color-mix(in srgb,var(--ctv-text-color) 58%,transparent);margin-bottom:6px}
+.blk-cmp-text{font-size:calc(var(--ctv-pt-size) * .92);font-weight:700;line-height:1.35}
+.blk-cmp-vs{flex:none;align-self:center;font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);font-weight:700;letter-spacing:.14em;color:var(--seg-accent-text)}
 
 :root{
   --ctv-w:1920px;--ctv-h:1080px;

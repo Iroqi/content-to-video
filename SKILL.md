@@ -28,7 +28,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 | 你正要做的事 / 症状 | 读这一份 | 什么时候可以跳过 |
 | --- | --- | --- |
 | 不知道这一步用哪条命令、有哪些能力、输入输出契约是什么 | `references/capabilities.md`（或直接跑 `python scripts/capability.py list`） | 已知命令怎么拼时 |
-| 第 1 步写稿：`segments_source.json`；契约报错（字段名/取值/上墙字数）；**顺带定"演什么"**（`layout` / `beats`）；**科普片按六步推演写、推演段必写 `beats`** → `references/science.md`（含可跑示例） | `references/writing.md` | 从不（第 1 步就要用） |
+| 第 1 步写稿：`segments_source.json`；契约报错（字段名/取值/上墙字数）；**顺带定"演什么"**（`layout` / `beats`）；一页拼几块场景块（`layout:"blocks"`）→ `references/blocks.md`；**科普片按六步推演写、推演段必写 `beats`** → `references/science.md`（含可跑示例） | `references/writing.md` | 从不（第 1 步就要用） |
 | 想判断稿子有没有爆款相：前三秒钩子、留存节奏、收束与 CTA、具体证据（`python scripts/audit.py`） | `references/viral.md` | 只求跑通链路、不追留存时 |
 | 第 2 步配音 | `references/tts_pipeline.md` | 参数与音色全走默认时 |
 | 第 3a 步选形式：这一页要不要演、配图从哪来；缺图 / 图糊 / 被裁 / 生图崩字；「像手画的 / 像素风 / 要个会转的东西」这类说不出名字的画面 | `references/imagery.md` | 全片只要默认版式、不挑画风时 |
@@ -65,7 +65,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 **③ 视觉契约**（违反则画面就散）
 - **视觉真源**：版式/字体/动画参数在 `scripts/_template.py`（经 `--ctv-*` 注入），配色在 `scripts/_theme.py`，`scripts/_assets/` 只放样式表与运行时脚本。随画幅变的观感常量写那两个 py，别在 CSS 里存第二份。令牌两侧必须对得上：CSS/JS 用到的每一枚都得注进 `:root`，注进去的每一枚都得有人读——`var()` 取不到值是静默失效，页面照样生成、门禁照样全绿。
 - **双画幅**：`--aspect portrait|landscape`，默认 portrait（1080×1440），landscape 为 1920×1080。画幅在生成 HTML 时一次性确定。
-- **先定编排，再选版式**：`canvas` = 整页一张画面（可以静态，不必逐拍演）；不写 `layout` = 槽位版式（标题区 + 配图槽 + 句子流）；`statement` = 一页一句的文字海报、`points` = 编号要点列表（都不必配图，`points` 必带 `points` 字段）；开局与收尾默认是 `hero` 组件卡（开屏钩子封面 / 结尾带走清单，`opening_layout` 写 `"agenda"` 才退回老目录卡）。选型见 `references/look.md`「组件化版式」与 `references/writing.md`「哪些段值得交给 canvas」。
+- **先定编排，再选版式**：`canvas` = 整页一张画面（可以静态，不必逐拍演）；不写 `layout` = 槽位版式（标题区 + 配图槽 + 句子流）；`statement` = 一页一句的文字海报、`points` = 编号要点列表、`blocks` = 一页拼几块的场景块栈（都不必配图，`points`/`blocks` 必带同名字段）；开局与收尾默认是 `hero` 组件卡（开屏钩子封面 / 结尾带走清单，`opening_layout` 写 `"agenda"` 才退回老目录卡）。选型见 `references/look.md`「组件化版式」与 `references/writing.md`「哪些段值得交给 canvas」。
 
 **④ 交付纪律**（违反则出片没验过）
 - **演的决策在第 1 步定**：画面要跟着旁白变，就在写稿时把 `beats`（第几句旁白时画面变成什么，人话）写进那一段，再落 `animate`。`on` 必填，写不出说明这一拍没想清楚；句序只按终止标点切、由文本定死，配音不改句子也不改编号，配音后核一遍只是兜底（越界 exit 2）。见 `references/writing.md` 与 `references/motion.md`。

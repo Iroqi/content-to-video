@@ -67,6 +67,13 @@ EXAMPLES = [
         "anchor": '"title": "多数人的两个答案"',
         "argv": ["scripts/run.py", "--source", "{spec}", "--dry-run"],
     },
+    # 场景块（layout:"blocks"）的三页样板：stat/quote、steps/bullets、compare
+    # 各一页，整稿过 dry-run（块型字段、字数上限、与版式的双向绑定一并验）。
+    {
+        "doc": os.path.join("references", "blocks.md"),
+        "anchor": '"title": "为什么这一步留不住人"',
+        "argv": ["scripts/run.py", "--source", "{spec}", "--dry-run"],
+    },
     # 体裁适配矩阵的网页导览稿：B 档素材段也按普通解说写，整稿可过 dry-run。
     # 与同文档里那份 images.json 片段配对，抄过去就能直接出预览。
     {

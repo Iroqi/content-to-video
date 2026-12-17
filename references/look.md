@@ -35,24 +35,25 @@ verse 句子流（竖屏钉底；横屏排在左文字栏末、随栏垂直居�
 
   换句由时间线驱动（`_plate_scroll_lines`）：句子排成一列、每句占一个**等高槽**，换句时整列上移一个槽高，字滑过 `.plate-clip` 那条固定的边；运行时（`plateSync`）只决定哪一句吃 accent。槽高（`(钳制行数 + 槽隙) × 行高 × 字号`）既是滚动一步的距离、也是窗口高度，真源只有 `_plate_slot_px` 一份。字幕超过 `captionMaxLines`（2 行）判 `error` 而不是缩字号。几何真源是 `_template.py` 顶层 `plate.<画幅>`，CSS 只放选择器。写稿与留白约束见 `references/canvas.md`「字幕层」。
 
-### 组件化版式：hero / statement / points
+### 组件化版式：hero / statement / points / blocks
 
-模板不再只有「标题 + 图槽 + 句子流」一张壳。三类**组件版式**不依赖配图（不走 `needs_image`），由 `scripts/_components.py` 产出整列 DOM，尺寸真源 `_template.py` 的 `layout.<画幅>.hero`（经 `--ctv-hero-*` 注入）：
+模板不再只有「标题 + 图槽 + 句子流」一张壳。四类**组件版式**不依赖配图（不走 `needs_image`），由 `scripts/_components.py` 与 `scripts/_blocks.py` 产出整列 DOM，尺寸真源 `_template.py` 的 `layout.<画幅>.hero`（经 `--ctv-hero-*` 注入）：
 
 | 版式 | 哪一页 | 画面 |
 | --- | --- | --- |
 | `hero` | **结构性页默认**（opening / closing） | 开场**钩子封面**：巨型标题 + 水印 `01` + 章节横排 + 强调线，标题从半程起点推到落位（首帧就有半张脸）。收尾**带走清单**：大序号 + 结论 + `→` CTA 行 |
 | `statement` | 内容段（可不配图） | 一页站一句话：巨型标题 + 强调线 + 等宽 tagline |
 | `points` | 内容段（可不配图，**必带 `points`**） | 大标题 + 编号短结论列表（2–6 条、每条 ≤18 字） |
+| `blocks` | 内容段（可不配图，**必带 `blocks`**） | 标题 + 场景块栈：stat 大数字 / quote 引文 / bullets 清单 / steps 步骤 / compare 对照，1–4 块、按句落位 |
 
-- `points` 与版式**双向绑定**：写了 `layout:"points"` 没给 `points` 报错，写了 `points` 没写该版式也报错——都在契约层拦。
+- `points` / `blocks` 与版式**双向绑定**：写了版式没给字段报错，写了字段没写该版式也报错——都在契约层拦。块型与上限见 `references/blocks.md`。
 - 结构性页换版式用 `opening_layout` / `closing_layout`：不写 = `"hero"`（新默认），`"agenda"` 退回老目录卡，`"canvas"` 走整页海报；字段与上限**以 `references/writing.md` 为准**。
 
 #### agenda 卡的行数：少于 3 行撑不住这一版式
 
 列表区吃满列内剩余高度、再按 `space-evenly` 把余量均分给「行上 / 行间 / 行下」——行多时几乎无剩余可分，行少时每一份都很可观。竖屏实测（1080×1440，1 行）：题头底到首行顶 **390px**、末行底到句子流顶 **374px**，一页只有一行字却被拆到画面的首、中、尾三处，读起来是散的。
 
-生成期在 **≤2 行**时打 `[warn]`（3 行起每处留白降到 132px 以下，仍能成段）——行数少本身不是错，错的是**用 agenda 版式装一行内容**。两种改法：补一个能形成对比的内容段（开屏行数等于内容段数），或把这页换成 `canvas` 版式当海报。
+生成期在 **≤2 行**时打 `[warn]`（3 行起每处留白降到 132px 以下，仍能成段）——行数少本身不是错，错的是**用 agenda 版式装一行内容**。改法：补一个能形成对比的内容段（开屏行数=内容段数），或换成 `canvas` 当海报。
 
 判据是纯静态算出来的（`html_renderer._agenda_list_budget`），不启动浏览器。横屏不判——那边 agenda 列是左栏文档流的一部分，剩余空间不归 `.agenda` 独占。
 
@@ -64,7 +65,7 @@ hero 开屏（新默认）的编排真源 `animation.opening.hero`：标题从�
 
 ### 氛围与底色
 
-- 每段 accent 派生氛围光、槽位外发光、tagline 刻度条与进度条辉光（经 `color-mix`）——**选 accent 时注意它染整帧**；`bare-media` 的 SVG 槽位不吃外发光与描边。**背景网格中性无相**（细线走背景网格色、每四格叠一条更淡的主网格线，两道 mask 衰减把显形收回页缘），浓度按**成片**定在页底 1.20:1（别信浏览器预览）。外观比例全部收在 `_template.py` 的 `glow`、`frame`、`bg`（`grainOpacity`、`gridMaskStart/End`、`vignette`、`cornerGlowAlpha`）与 `surface`（`cardFillMix`、`cardRadius`、`mediaPad`/`mediaRadius`/`mediaShadow*`/`mediaGlowAlpha`、`titleAccentRule`）四块，渲染器单源注入 `--ctv-glow-*` / `--ctv-fr-*` / `--ctv-bg-*` / `--ctv-sf-*`，CSS 不写字面比例——改样子只改模板一处，测试双向核对每枚令牌都有注入且都被消费。**卡片内多一道光照层**：`.seg-card::after` 的 background 叠了主光（`ambience.rx/ry/cx/cy`）、第二道暖光（`ambience.warm*`）、右下角 accent 回光（`bg.cornerGlowAlpha`）与暗角（`bg.vignette`）；根层另有颗粒伪元素 `body::after`（SVG feTurbulence）与 `.micro`（15px 点阵）——颗粒必须是伪元素，真实元素会被审计探针改成可命中、挡掉文字。**媒体取景框**：`.seg-image` 自身是带 `padding:--ctv-sf-media-pad` 的玻璃板（圆角、深投影、accent 柔光），图片/视频/SVG 各自裁内圆角；`bare-media`（SVG 配图）仍撤外发光与描边。**卡片内框**：`.seg-card>.grid` 内收 `--ctv-sf-card-radius` 的圆角内晕 —— 卡片本身不切角（切角会在页角露底）。**句子流暗垫（仅竖屏）**：`.verse::before` 渐隐到底色；垫层要求 `.verse` 是层叠上下文（`isolation`），否则掉到 `.bg/.grid` 下面。
+- 每段 accent 派生氛围光、槽位外发光、tagline 刻度条与进度条辉光（经 `color-mix`）——**选 accent 时注意它染整帧**；`bare-media` 的 SVG 槽位不吃外发光与描边。**背景网格中性无相**（细线走背景网格色、每四格叠一条更淡的主网格线，两道 mask 衰减把显形收回页缘），浓度按**成片**定在页底 1.20:1（别信浏览器预览）。外观比例收在 `_template.py` 的 `glow`、`frame`、`bg`、`surface` 四块，渲染器单源注入 `--ctv-glow-*` / `--ctv-fr-*` / `--ctv-bg-*` / `--ctv-sf-*`，CSS 不写字面比例——测试双向核对每枚令牌都有注入且都被消费。**卡片内多一道光照层**：`.seg-card::after` 的 background 叠了主光（`ambience.rx/ry/cx/cy`）、第二道暖光（`ambience.warm*`）、右下角 accent 回光（`bg.cornerGlowAlpha`）与暗角（`bg.vignette`）；根层另有颗粒伪元素 `body::after`（SVG feTurbulence）与 `.micro`（15px 点阵）——颗粒必须是伪元素，真实元素会被审计探针改成可命中、挡掉文字。**媒体取景框**：`.seg-image` 自身是带 `padding:--ctv-sf-media-pad` 的玻璃板（圆角、深投影、accent 柔光），图片/视频/SVG 各自裁内圆角；`bare-media`（SVG 配图）仍撤外发光与描边。**卡片内框**：`.seg-card>.grid` 内收 `--ctv-sf-card-radius` 的圆角内晕 —— 卡片本身不切角（切角会在页角露底）。**句子流暗垫（仅竖屏）**：`.verse::before` 渐隐到底色；垫层要求 `.verse` 是层叠上下文（`isolation`），否则掉到 `.bg/.grid` 下面。
 
 ### 章节读数：`03/04` 与页底刻度排
 
@@ -74,7 +75,7 @@ hero 开屏（新默认）的编排真源 `animation.opening.hero`：标题从�
 - **刻度别画在进度条那条线上**：压在 4px 轨道上的竖线会读成"进度条断了一节"；它站在轨道上方。
 - **结尾页收束**：不编号，n 格依次亮满（`chapterIndex.duration` 均分，单格 ≤0.08s）。
 
-hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；statement / points 是内容段，照常编号。
+hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；statement / points / blocks 是内容段，照常编号。
 
 ## 配图
 

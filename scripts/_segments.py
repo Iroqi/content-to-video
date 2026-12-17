@@ -73,7 +73,7 @@ def needs_image(seg):
     seg 是已过契约的 manifest 段（id 非空由 _manifest_schema 把守），直接下标；
     留 .get 兜底等于宣称"id 可能缺失"，而那种数据根本到不了这里。
     """
-    # 文字组件（statement / points）的画面由 HTML 排版承担，不依赖配图素材；
+    # 文字组件（statement / points / blocks）的画面由 HTML 排版承担，不依赖配图素材；
     # 把它们算进覆盖率只会逼作者给文字页硬塞一张无关的图。
     if seg_layout(seg) in NO_IMAGE_LAYOUTS:
         return False
@@ -104,17 +104,15 @@ def sids_needing_image(manifest):
 #   hero      —— 结构性页（opening/closing）专属：强钩子封面 / 带走清单
 #   statement —— 内容段文字海报（大标题即画面，无需配图）
 #   points    —— 内容段要点页（points 字段驱动的编号列表，无需配图）
-LAYOUT_VALUES = ("canvas", "compare", "agenda", "hero", "statement", "points")
-# 内容段专属组件（结构性页不能借用：它们没有 points/标题带的语义）
-CONTENT_ONLY_LAYOUTS = ("statement", "points")
-# 结构性页专属组件（内容段不能借用：hero 的行来自全片投影）
-STRUCTURAL_ONLY_LAYOUTS = ("hero",)
-# 不依赖配图素材的版式（needs_image 豁免）
-NO_IMAGE_LAYOUTS = ("statement", "points")
-# 没有配图槽的版式：结构性页（agenda / hero）与文字组件（statement / points）。
-# 这些页的画面由排版承担——拿槽位矩形的坐标去量它，量到的是标题与正文，
-# 不是"图槽里的东西"。观感门禁的槽位判据（canvas_thin / canvas_top_gap）据此跳过。
-NO_SLOT_LAYOUTS = ("agenda", "hero", "statement", "points")
+#   blocks    —— 内容段积木页（blocks 字段驱动的场景块拼装，见 references/blocks.md）
+#
+# 版式元数据（哪些档只能给内容段/结构页、要不要配图、有没有图槽、是否满幅、
+# 是否成对图）统一登记在 `_layouts.py` 的一张表里，这里只做转出——别再在
+# 本文件里写第二份元组。
+from _layouts import (  # noqa: E402
+    CONTENT_ONLY_LAYOUTS, FULL_BLEED_LAYOUTS, LAYOUT_VALUES,
+    NO_IMAGE_LAYOUTS, NO_SLOT_LAYOUTS, PAIRED_LAYOUTS,
+    STRUCTURAL_ONLY_LAYOUTS)
 # 要点页的数据约束：条目数与每条字数上限（两画幅同值）。超长的要点在行内
 # 折行会把固定编号列挤歪，超过 6 条则压到句子流窗口——两条都在契约层拦。
 POINTS_MAX_ITEMS = 6
@@ -125,13 +123,6 @@ RETIRED_LAYOUTS = {
     "plate": ('"plate" 已并入 "canvas"：版式按 canvas 渲染，字幕层默认打开（等价于 '
               'subtitle:true）——想彻底不要字幕就写 "subtitle": false'),
 }
-
-# 满幅版式：配图铺满整页，标题层与句子流层都不生成。渲染端据此把图槽盒拉到整幅、
-# 并在 clips 预处理里把 wipe 归零（画面主导的页不参与翻页转场）。**只有这一份
-# 判据**：html_renderer 的图槽几何、wipe 归零、字体图槽体检的分派、check_svg 的
-# 框尺寸都从这里读——各处各写一份 `== "canvas"` 的代价是加新满幅档时漏掉某一处，
-# 那一处就静默按 4:3 槽位量一张整页的图。
-FULL_BLEED_LAYOUTS = ("canvas",)
 
 # 整页画布的配比下限：内容段够多时，整页画布至少要占几段。
 #
@@ -166,12 +157,6 @@ def seg_subtitle(seg):
 # 满幅页上不那么上画面的字段：`title` / `tagline` 照旧写（它们是 agenda 投影与别的
 # 版式的数据源），只是这一页不画——别因为画面上没有就删掉。
 STRUCTURAL_SIDS = ("opening", "closing")
-
-# 需要"一对图"的版式：images.json 里对应条目写成 {"src": ["左", "右"], ...}。
-# 这个清单同时是"这条 entry 该按哪套校验"的唯一分派依据——_images_schema 校验
-# 形状、html_renderer 装配、check_svg 量尺寸都从它读，不各抄一份。
-PAIRED_LAYOUTS = ("compare",)
-
 
 def seg_layout(seg):
     """渲染层的唯一版式分派入口：'slot' / 'canvas' / 'compare' / 'agenda'。
@@ -242,16 +227,16 @@ def _validate_layout(value, where, *, content=False, retired_ok=True):
             f"{where} 的 layout={value!r} 不是合法版式：只接受 "
             f"{'、'.join(repr(v) for v in LAYOUT_VALUES)}，或整个不写"
             "（不写 = 槽位版式：标题区 + 配图槽 + 句子流）")
-    if content and value in ("agenda",) + STRUCTURAL_ONLY_LAYOUTS:
+    if content and value in STRUCTURAL_ONLY_LAYOUTS:
         raise ValueError(
             f"{where} 写了 layout={value!r}，但 {value} 只属于 opening/closing："
             "它的行是对全片其它段的投影（开屏=各段标题+时长，结尾=各段 takeaway），"
             "不是这一段自己的文字——内容段用它在画面上印别人的目录。"
-            "内容段请用 canvas / compare / statement / points 或不写")
+            "内容段请用 canvas / compare / statement / points / blocks 或不写")
     if not content and value in CONTENT_ONLY_LAYOUTS:
         raise ValueError(
             f"{where} 写了 layout={value!r}，但 {value} 是内容段组件"
-            "（要 points 字段 / 标题带），结构性页只接受 agenda / hero / canvas")
+            "（要 points / blocks 字段 / 标题带），结构性页只接受 agenda / hero / canvas")
 
 
 def _validate_sid(sid, where, seen):

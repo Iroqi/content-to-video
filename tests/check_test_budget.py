@@ -125,7 +125,15 @@ TESTS = os.path.join(ROOT, "tests")
 # 产物级：每条判词以 analyze() 对真实稿件的输出为准，合格稿必须零 warn
 # （防止退化成满屏噪音）；CLI 三条钉住 --json、坏输入退 2、--strict 只在
 # warn 时退 5。没有新增第二套生产逻辑：时长估算与分句都复用既有真源。
-TOTAL_MAX_CASES = 1992
+# 2000：本轮补的是**模板打散的第二层**——版式元数据收口进 scripts/_layouts.py
+# （一张注册表推出全部枚举），新增 scripts/_blocks.py 场景块（layout:"blocks"：
+# stat / quote / bullets / steps / compare 五种块型按 1–4 块拼一页）与
+# references/blocks.md。新增 8 条用例单独成文件 tests/test_blocks.py（服务「场景块」
+# 这一个契约：块型注册表校验、与版式双向绑定、透传进 manifest、渲染 DOM/转义、
+# 按句绑定的时间线——与字段契约、版式组件契约各是两回事）。判据都是产物级：
+# 坏块型/坏字段/超限文字以 validate_segments_source 真抛 ValueError 为准，渲染以
+# HTML 里五种块型的 DOM 与转义结果为准，时间线以生成的 GSAP 行字面相等为准。
+TOTAL_MAX_CASES = 2000
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

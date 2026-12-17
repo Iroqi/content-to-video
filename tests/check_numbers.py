@@ -687,6 +687,73 @@ FACTS = [
         [("references/viral.md", r"标题 ≤ 22 字")],
         "封面/开屏标题单行容量；超了折行或降字号",
     ),
+    # ── 场景块 blocks：一页拼几块的上限（写稿侧硬约束，作者按 references/blocks.md 写） ──
+    (
+        "blocks-max",
+        ("const", "scripts/_blocks.py", "BLOCKS_MAX"), 4,
+        [("references/blocks.md", r"一页最多 4 块")],
+        "积木页一页最多几块：竖屏块栈高有限，再多压到句子流",
+    ),
+    (
+        "blocks-stat-value-max",
+        ("const", "scripts/_blocks.py", "STAT_VALUE_MAX"), 10,
+        [("references/blocks.md", r"大数字 ≤ 10 字")],
+        "大数字块字数上限；超了巨型数字会折行撑破块高",
+    ),
+    (
+        "blocks-stat-label-max",
+        ("const", "scripts/_blocks.py", "STAT_LABEL_MAX"), 16,
+        [("references/blocks.md", r"说明 ≤ 16 字")],
+        "大数字块的说明行字数上限",
+    ),
+    (
+        "blocks-quote-text-max",
+        ("const", "scripts/_blocks.py", "QUOTE_TEXT_MAX"), 36,
+        [("references/blocks.md", r"引文 ≤ 36 字")],
+        "引文块正文字数上限（两行以内）",
+    ),
+    (
+        "blocks-quote-by-max",
+        ("const", "scripts/_blocks.py", "QUOTE_BY_MAX"), 14,
+        [("references/blocks.md", r"出处 ≤ 14 字")],
+        "引文块出处字数上限",
+    ),
+    (
+        "blocks-bullet-items-max",
+        ("const", "scripts/_blocks.py", "BULLET_ITEMS_MAX"), 4,
+        [("references/blocks.md", r"2–4 条")],
+        "清单块最多几条",
+    ),
+    (
+        "blocks-bullet-item-max",
+        ("const", "scripts/_blocks.py", "BULLET_ITEM_MAX"), 18,
+        [("references/blocks.md", r"每条 ≤ 18 字")],
+        "清单块每条字数上限",
+    ),
+    (
+        "blocks-step-items-max",
+        ("const", "scripts/_blocks.py", "STEP_ITEMS_MAX"), 4,
+        [("references/blocks.md", r"2–4 步")],
+        "步骤块最多几步（横排一行的格数）",
+    ),
+    (
+        "blocks-step-item-max",
+        ("const", "scripts/_blocks.py", "STEP_ITEM_MAX"), 12,
+        [("references/blocks.md", r"每步 ≤ 12 字")],
+        "步骤块每步字数上限",
+    ),
+    (
+        "blocks-cmp-text-max",
+        ("const", "scripts/_blocks.py", "CMP_TEXT_MAX"), 16,
+        [("references/blocks.md", r"正文 ≤ 16 字")],
+        "对照块两侧各自的正文上限",
+    ),
+    (
+        "blocks-cmp-label-max",
+        ("const", "scripts/_blocks.py", "CMP_LABEL_MAX"), 6,
+        [("references/blocks.md", r"标签 ≤ 6 字")],
+        "对照块两侧的标签上限",
+    ),
 ]
 
 

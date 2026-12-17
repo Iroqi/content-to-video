@@ -12,6 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _script_utils import read_json_file  # noqa: E402
 from _beats import validate_beats  # noqa: E402  台词板（beats）形状校验
+from _blocks import validate_blocks  # noqa: E402  场景块（blocks）形状校验
 from _segments import (CANVAS_MIN_SEGMENTS, CANVAS_TRIGGER_SEGMENTS,  # noqa: E402
                        CONTENT_SID_PREFIX, KICKER_MAX_CHARS, _validate_layout,
                        _validate_sid, is_content_sid,
@@ -35,7 +36,7 @@ SOURCE_KEYS = ("title", "opening", "opening_title", "opening_tagline",
                "speakers", "segments")
 SEGMENT_KEYS = ("id", "title", "tagline", "kicker", "text", "dialogue",
                 "accent", "speed", "voice_id", "voice_style", "takeaway",
-                "layout", "subtitle", "beats", "points")
+                "layout", "subtitle", "beats", "points", "blocks")
 SPEAKER_KEYS = ("voice_id", "voice_style", "label")
 # 对话轮次只认这两个键：音色一律查顶层 speakers，per-turn 的 voice_id
 # 写了也不会生效（读侧只取 speaker/text），必须出声而不是静悄悄当没看见。
@@ -246,6 +247,19 @@ def validate_segments_source(data):
             raise ValueError(
                 f"{_where_seg} 写了 'points'，但它只配合 layout=\"points\" 使用"
                 "（其它版式不会画要点列表）。请补上 layout 或删掉 points")
+        # 积木页（layout:"blocks"）：与 points 同一条双向绑定——写了版式必须
+        # 给 blocks（否则只剩标题与字幕），写了 blocks 不给版式则被静默忽略。
+        if seg.get("blocks") is not None:
+            validate_blocks(seg.get("blocks"), _where_seg)
+        if seg.get("layout") == "blocks" and not seg.get("blocks"):
+            raise ValueError(
+                f"{_where_seg} 写了 layout=\"blocks\" 但没有提供 'blocks' 字段："
+                "积木页的内容来自 blocks（1–4 块场景块，每块含 type 与该块型的"
+                "字段），不写就只剩标题与字幕")
+        if seg.get("blocks") is not None and seg.get("layout") != "blocks":
+            raise ValueError(
+                f"{_where_seg} 写了 'blocks'，但它只配合 layout=\"blocks\" 使用"
+                "（其它版式不会画场景块）。请补上 layout 或删掉 blocks")
         # 页底字幕（整页画布）：只认布尔，写 "false" 这种字符串会静默当真值。
         if seg.get("subtitle") is not None and not isinstance(seg["subtitle"], bool):
             raise ValueError(

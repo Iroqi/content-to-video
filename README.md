@@ -125,6 +125,8 @@ scripts/     脚本与页面资产（只依赖标准库）
   check_svg.py        画好的 SVG 过一遍几何/对比度/字号/数据自查
   attach_media.py     主管线之外：预渲染视频素材接成合规 images.json 条目
   _template.py        视觉真源：版式、字体、动画参数的**唯一**来源
+  _layouts.py         版式注册表：每种 layout 的元数据一张表（其余枚举由它推出）
+  _blocks.py          场景块注册表：stat / quote / bullets / steps / compare 的校验与 DOM
   _theme.py           配色真源
   _assets/            页面资产：composition.css / runtime.js / preview.js
                       只放结构与选择器，不放观感常量
@@ -142,6 +144,7 @@ tests/       契约测试 ＋ 六道检查脚本
 | --- | --- |
 | 不知道这一步用哪条命令、有哪些能力、输入输出契约是什么（能力接口） | [`references/capabilities.md`](references/capabilities.md) |
 | 第 1 步写稿、字段报错、字数上墙；顺带定"演什么"（`layout` / `beats`） | [`references/writing.md`](references/writing.md) |
+| 一页拼几块场景块（`layout:"blocks"`）：块型、上限、按句落位 | [`references/blocks.md`](references/blocks.md) |
 | 爆款结构：前三秒钩子、留存节奏、好奇心缺口、收束与 CTA；`scripts/audit.py` 判词表 | [`references/viral.md`](references/viral.md) |
 | 八类体裁各能交到什么程度；三维 / 着色器 / 网页导览共用的预渲染素材接入片段与管家 CLI | [`references/formats.md`](references/formats.md) |
 | 第 2 步配音、音色表、降级行为 | [`references/tts_pipeline.md`](references/tts_pipeline.md) |

@@ -218,6 +218,10 @@ def _collect_blocks(source):
         # _source_schema 在入口先校验过。
         if seg.get("points") is not None:
             extra["points"] = [str(x).strip() for x in seg["points"]]
+        # 积木页组件的数据（layout:"blocks"）：深拷贝透传，形状由
+        # _source_schema 在入口先校验过；这里只清掉字符串首尾空白。
+        if seg.get("blocks") is not None:
+            extra["blocks"] = _strip_blocks(seg["blocks"])
         # 缺省段落 id 用中性前缀 seg（配图键与文件名同源）。
         sid = (seg.get("id") or "").strip()
         if not sid:
@@ -283,6 +287,25 @@ def _segments_from_blocks(blocks):
             ]
         segments.append(seg_obj)
     return segments
+
+
+def _strip_blocks(blocks):
+    """blocks 透传前的空白清理：只清字符串叶子，不动对象形状。"""
+    out = []
+    for block in blocks:
+        item = {}
+        for k, v in block.items():
+            if isinstance(v, str):
+                item[k] = v.strip()
+            elif isinstance(v, dict):
+                item[k] = {sk: (sv.strip() if isinstance(sv, str) else sv)
+                           for sk, sv in v.items()}
+            elif isinstance(v, list):
+                item[k] = [x.strip() if isinstance(x, str) else x for x in v]
+            else:
+                item[k] = v
+        out.append(item)
+    return out
 
 
 def build_parts(source):

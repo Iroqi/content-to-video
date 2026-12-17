@@ -50,6 +50,7 @@ import _swarm  # noqa: E402  闭式邻域场 / 元素互为源 / 生成期采样
 from _stage_carry import (carry_pages, inline_svg_author_view, judging_row,
                           rewrite_inline_svg_animate_targets)
 import _components as comp  # 组件化版式（hero / statement / points）
+import _blocks as blk  # 场景块（layout:"blocks"：一页拼几块可换的积木）
 
 
 # ── 离散帧档的统一分派表 ────────────────────────────────────────────────
@@ -1675,7 +1676,8 @@ def _prepare_card(rc, clip):
     is_hero = layout == "hero"
     is_statement = layout == "statement"
     is_points = layout == "points"
-    is_component = is_hero or is_statement or is_points
+    is_blocks = layout == "blocks"
+    is_component = is_hero or is_statement or is_points or is_blocks
     # 开屏整页编排：开屏页（sid="opening"）且是 agenda 版式时**默认强绑定**——
     # 不读任何可配置键（opening_animation 已随默认强绑定从契约移除，见
     # _source_schema）。closing 页与内容段不进入这条编排；开屏页写 canvas
@@ -1826,7 +1828,8 @@ def _prepare_card(rc, clip):
         f'  <div id="{sid}" class="clip seg-card'
         + (" agenda-card" if is_agenda else " seg-canvas" if is_canvas
            else " hero-card" if is_hero else " statement-card" if is_statement
-           else " points-card" if is_points else "")
+           else " points-card" if is_points else " blocks-card" if is_blocks
+           else "")
         + (" text-only" if no_image_slot else "")
         + f'" data-start="{win_start:.2f}" data-duration="{vis_d:.2f}" '
         + f'data-accent="{ac_attr}" data-track-index="1" '
@@ -1875,7 +1878,7 @@ def _prepare_card(rc, clip):
         ac=ac, ac_attr=ac_attr,
         ac_text_attr=ac_text_attr, layout=layout, is_agenda=is_agenda,
         is_hero=is_hero, is_statement=is_statement, is_points=is_points,
-        is_component=is_component,
+        is_blocks=is_blocks, is_component=is_component,
         hero_opening=hero_opening, is_recap=(sid == "closing" and is_hero),
         has_image=has_image, is_canvas=is_canvas, is_caption=has_caption,
         title_size=title_size,
@@ -1963,6 +1966,11 @@ def _assemble_card(rc, card, clips, manifest):
         col = comp.points_html(card.seg, card.seg.get("points") or [],
                                card.title_size, card.kicker_row,
                                card.chapter_html, card.verse_html)
+        return (card.card_open + col + card.progress_html + '  </div>')
+    if card.is_blocks:
+        col = blk.blocks_html(card.seg, card.seg.get("blocks") or [],
+                              card.title_size, card.kicker_row,
+                              card.chapter_html, card.verse_html)
         return (card.card_open + col + card.progress_html + '  </div>')
     if card.is_agenda:
         # agenda 卡：head+列表在 .agenda-col 内，verse 收在列尾（锚底），
@@ -3430,6 +3438,27 @@ def _points_lines(rc, card):
     return lines
 
 
+def _blocks_lines(rc, card):
+    """积木页：第 i 块绑到旁白句子（均匀映射，不靠手写 beats），句到哪块落哪块。
+    行数多于句数时同一句起跑、用 0.08s 错峰分开（与 points 同一口径）。"""
+    sid = card.sid
+    blocks = card.seg.get("blocks") or []
+    if not blocks:
+        return []
+    sents = card.seg.get("sentences") or []
+    n, ns = len(blocks), len(sents)
+    lines = []
+    for i in range(n):
+        at = card.s + i * 0.08
+        if ns:
+            si = min(ns - 1, (i * ns) // n)
+            at = max(card.s, float(sents[si]["start_time"]) + i * 0.08)
+        lines.append(
+            f'tl.from("#{sid} .block-item:nth-child({i + 1})",{{opacity:0,y:22,'
+            f'duration:0.45,ease:"power3.out"}},{at:.2f})')
+    return lines
+
+
 def _still_image_carrier_sid(rc, card):
     """这张卡有没有可独立收拢的静态图载体（有则返回 sid，否则 None）。
 
@@ -4064,6 +4093,8 @@ def _card_timeline_lines(rc, card):
         lines.extend(_statement_lines(rc, card))
     if getattr(card, "is_points", False):
         lines.extend(_points_lines(rc, card))
+    if getattr(card, "is_blocks", False):
+        lines.extend(_blocks_lines(rc, card))
     if card.has_image and not is_full_bleed_card(card) and not card.is_keep:
         a_img = a_["imageEntrance"]
         # 配图卡（两画幅）从下方滑入（y）。agenda 卡无配图，不入场。

@@ -39,7 +39,7 @@
 
 - **一段一个信息点**：一条片子 5–7 个内容段，每段只讲一件事。内容段数上限由 agenda 行数决定（7 行，留 `cta` 要 ≤6 段），写稿阶段就有 `[warn]`。
 - **每 15 秒画面要变一次**：内容段超过 15 秒且没有 `beats` 判 `long_segment_no_beats`。配图入场演完画面就静了，旁白却还在推进——在写稿时把"第几句旁白时画面变成什么"写进 `beats`（见 `references/motion.md`「先写台词板，再写补间」），落成 `animate`。判据是"旁白还在讲同一件事吗"：同一件事留在同一页接着演。
-- **版式换挡是免费的节奏信号**：3 段以上全是默认槽位版式判 `low_visual_variety`。章首/转折段用 `layout:"canvas"`（整页画布），结论段可以 `statement`（一页一句），并列要点用 `points`——观众对"换了一页的样子"最敏感，这是最便宜的 pattern interrupt。整页画布下限仍按 `references/writing.md`「先定编排：哪些段值得交给 canvas」的写稿门禁。
+- **版式换挡是免费的节奏信号**：3 段以上全是默认槽位版式判 `low_visual_variety`。章首/转折段用 `layout:"canvas"`（整页画布），结论段可以 `statement`（一页一句），并列要点用 `points`，一页混搭数字与对照用 `blocks`——观众对"换了一页的样子"最敏感，这是最便宜的 pattern interrupt。整页画布下限仍按 `references/writing.md`「先定编排：哪些段值得交给 canvas」的写稿门禁。
 - **句子 15–25 字最稳**：超长句判 `long_sentence`（>45 字），字幕会折行、念着喘；短于 5 字会被分句器并进相邻句。一句只放一个事实。
 - **时长**：预计成片超过 180 秒判 `long_video`。先问"哪一段可以被砍掉"，别用加速解决结构问题。
 
@@ -87,7 +87,7 @@ python scripts/audit.py --source segments_source.json --strict   # 有 warn 级�
 | `title_long` | hint | 标题 >22 字 | 压短或单独设 `opening_title` |
 | `long_sentence` | warn | 单句 >45 字 | 在逗号处拆两句 |
 | `long_segment_no_beats` | hint | 内容段 ≥15 秒且无 `beats` | 写 `beats` 或拆段 |
-| `low_visual_variety` | hint | 3 段以上全是槽位版式 | 挑一段用整页画布 / statement / points |
+| `low_visual_variety` | hint | 3 段以上全是槽位版式 | 挑一段用整页画布 / statement / points / blocks |
 | `long_video` | hint | 预计 >180 秒 | 砍段，别全局加速 |
 | `ending_rushed` | warn | 末句 <2 秒 | 收尾句写长 / `closing_speed` 1.0 |
 | `no_cta` | hint | 无 `cta` | 补一条行动号召或下期预告 |

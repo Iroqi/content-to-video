@@ -20,12 +20,28 @@ python scripts/capability.py list --json          # 给程序或模型读（带 
 ```bash
 python scripts/lookup.py "画面空"        # 症状 → 该读哪一节（带「读这一节要多少字节」）
 python scripts/lookup.py --gaps          # 哪些问题还没有人答（下一波补文档的入口）
-python scripts/lookup.py --list          # 全表（49 条）
+python scripts/lookup.py --list          # 全表（50 条）
 ```
 
 路由表（`scripts/_routes.py`）每条写 `doc` + `heading` 指向文档里的一节，`tests/check_routes.py`
 盯着它们真在文档里存在——改标题忘改路由会红。它与 `capability.py list` 分工不同：那个答
 「这一步有什么工具」，这个答「我现在这个问题，该读哪一段」。
+
+## 怎么验收
+
+```bash
+python scripts/gate.py --profile delivery --source segments_source.json -o out/
+python scripts/gate.py --check look.hook --source segments_source.json
+python scripts/gate.py --list        # 有哪些检查（8 条）
+python scripts/gate.py --profiles    # 四套验收档：delivery / viral / science / quick
+```
+
+一次跑一组判据，判词摊平成同一张表 `{id, level, msg, where}`，`level` 只有
+hard / soft / info：**hard 才拦（退出码 1），soft 只报**。`--profile` 与 `--check`
+二选一；`--json` 给程序读。它**不重算判据**——每一条仍由原脚本判（契约校验、
+`audit.py`、`check_svg.py`、`perceptual.py`、`_beats.audit`），所以判词的真源永远
+只有一处。它答的是「我这份东西过没过、差在哪」，与 `capability.py list`（有什么工具）、
+`lookup.py`（该读哪一段）是三件不同的事。
 
 ## 怎么调
 
@@ -52,6 +68,7 @@ python scripts/capability.py run svg.check -- images/ --layout auto
 | `html.build` | 4 | 必经 | 直接基于 manifest 出 HTML（不走 run.py） | `timing_manifest.json`、`images.json` → `index.html` | `scripts/gen_hyperframes.py` | `references/look.md` |
 | `video.render` | 4 | 可选 | 日常入口：--until html 看版式，再 check / render | `segments_source.json` → 全程产物 | `scripts/run.py` | `references/rendering.md` |
 | `look.perceive` | 4 | 可选 | 出 HTML 或成片后自检画面有没有东西 | `timing_manifest.json`、`index.html` → `perceptual_report.json` | `scripts/perceptual.py` | `references/perceptual.md` |
+| `gate.check` | 4 | 可选 | 交付前想知道"过没过、差在哪"：一次跑一组判据 | `segments_source.json`、`timing_manifest.json`、`images.json` → — | `scripts/gate.py` | `references/look.md` |
 
 这张表不是手写的第二份：能力目录的真源是 `scripts/_capabilities.py`，
 `tests/test_capabilities.py` 逐行对账（id、步、取舍、入口、文档），漂了会红。

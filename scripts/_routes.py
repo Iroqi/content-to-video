@@ -440,6 +440,15 @@ ROUTES = [
         "when": "交付前对一遍四道验收",
         "level": "full",
     },
+    {
+        "id": "look.gate",
+        "keywords": ("gate", "一次跑完", "统一判词", "profile", "判词表", "过没过"),
+        "doc": "references/capabilities.md",
+        "heading": "怎么查",
+        "stage": 4,
+        "when": "一次跑一组判据、拿统一判词表（gate.py --profile）",
+        "level": "tldr",
+    },
 
     # ── 症状（troubleshooting）──────────────────────────────────────
     {

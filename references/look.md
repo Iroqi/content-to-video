@@ -152,9 +152,9 @@ hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；state
 | 3 | 屏幕上有东西没有 | `--perceptual`（下面三节） | 四条判据；`perceptual.py --strict` 才真拦（CI 交付档） |
 | 4 | 对不对得上旁白 | 翻 `contact-sheet.jpg` | **只能人看**：机器只证明"没有明显坏"，好不好看没有判词 |
 
-第 1、2 道自动跑，第 3、4 道要显式加 `--perceptual`。前两道能过而第 3 道照样可能全军覆没——`lint` 管确定性、`Layout` 量盒子、`Contrast` 算色、`check_svg` 量源码坐标，都答不出"这一页在屏幕上那十几秒，观众看到了什么"。
+第 1、2 道自动跑，第 3、4 道要显式加 `--perceptual`。前两道能过而第 3 道照样可能全军覆没——`lint` 管确定性、`Layout` 量盒子、`Contrast` 算色、`check_svg` 量源码坐标，都答不出"这一页在屏幕上那十几秒，观众看到了什么"。能机器判的并成一张表 `gate.py`
 
-**放行开关不是验收开关**：`--best-effort`（缺帧也出片）、`--draft`（占位 / ease / 缺 src 降级）都是"让链子别停"的逃生口，一次全开、report 记 `draft: true`。`run.py` 默认 `--no-best-effort`（CLI 自带的那面默认开，会出无声成片）。**交付档一定不带旗标跑一遍**；能不能交付看四道结果，不看"跑完没报错"。
+**放行开关不是验收开关**：`--best-effort`（缺帧也出片）、`--draft`（占位 / ease / 缺 src 降级）都是"让链子别停"的逃生口，全开时 report 记 `draft: true`。`run.py` 默认 `--no-best-effort`（会出无声成片）。**交付档一定不带旗标跑一遍**；能不能交付看四道结果，不看"跑完没报错"。
 
 > **观感门禁（`--perceptual`）的判据、口径、证据与"两条刻意不做"**见
 > [`perceptual.md`](perceptual.md)：四条判据各量什么、为什么必须走局部对比度、

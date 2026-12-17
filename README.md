@@ -119,6 +119,7 @@ scripts/     脚本与页面资产（只依赖标准库）
   run.py         编排层：TTS → 配图 → HTML → check → render
   capability.py  能力接口：查目录 / 看能力卡 / 按能力名调用（目录真源 _capabilities.py）
   lookup.py      症状 → 文档节：问一句「画面空」，答你该读哪一节（路由真源 _routes.py）
+  gate.py        交付验收：一次跑一组判据（--profile / --check），判词摊平成一张表
   pipeline.py    第 2 步：逐句配音与时间轴
   gen_hyperframes.py  第 3–4 步：配图校验、项目生成
   html_renderer.py    稿件时间轴 → 成片 HTML（含 GSAP 时间线）
@@ -149,7 +150,7 @@ python scripts/lookup.py "画面空"     # → 该读哪一节（带「读这一
 python scripts/lookup.py --gaps       # 哪些问题还没有人答
 ```
 
-路由表（`scripts/_routes.py`，49 条）与下表指向同一批锚点，由 `tests/check_routes.py` 盯着存在。
+路由表（`scripts/_routes.py`，50 条）与下表指向同一批锚点，由 `tests/check_routes.py` 盯着存在。
 
 | 你正要做的事 / 症状 | 读这一份 |
 | --- | --- |

@@ -218,6 +218,22 @@ CAPABILITIES = [
         "docs": ["references/perceptual.md"],
         "tier": "optional",
     },
+    {
+        "id": "gate.check",
+        "stage": 4,
+        "title": "交付验收（一次跑一套判据）",
+        "summary": "按 profile 或 check id 跑一组判据，判词摊平成 {id, level, msg, where}；"
+                   "hard 才拦（退出码 1），soft 只报。",
+        "when": "交付前想知道「这份东西到底过没过、差在哪」——配置写好了就照它跑，"
+                "不必记住四道各自的脚本与退出码；只要其中一两道用 --check。",
+        "entry": "scripts/gate.py",
+        "inputs": ["segments_source.json", "timing_manifest.json", "images.json"],
+        "outputs": [],
+        "exit": "0 没有 hard 判词；1 有 hard 判词；2 参数/缺件/注册表问题。",
+        "example": "python scripts/gate.py --profile delivery --source segments_source.json",
+        "docs": ["references/look.md"],
+        "tier": "optional",
+    },
 ]
 
 

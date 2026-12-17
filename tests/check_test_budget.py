@@ -155,7 +155,15 @@ TESTS = os.path.join(ROOT, "tests")
 # 自校验、校验器会响、查询真能命中想要的那条、`--gaps` 真会漏、三道门禁清单都认
 # 这道闸）。判据都是产物级：以 CLI 的 JSON 输出第一条 id 与「漂移的点名」为准，
 # 不是"函数被调用了"。另加一道结构门禁 tests/check_routes.py（三方对账第 7 道）。
-TOTAL_MAX_CASES = 2011
+# 2021：本轮补的是**统一交付验收层**（`scripts/_gate.py` 登记表 + `scripts/gate.py` CLI）。
+# 8 条检查 / 4 套 profile / 一条统一判词 {id, level, msg, where}：判据仍然在各
+# 自的脚本里（契约校验、audit.analyze、check_svg.check_file、perceptual.analyze、
+# _beats.audit），这一层只做组合与汇报，不重算任何一条。新增 10 条用例单独成文件
+# tests/test_gate.py（服务「验收组合层」这一个契约：表能自校验、校验器会响、
+# resolve 二选一且未知 id 会喊、aggregate 计数与顺序稳定、CLI 三个问题真的能答、
+# **hard 才拦**——契约坏退 1、只报告退 0、缺件退 2 并说清缺哪个）。判据都是产物
+# 级：以 CLI 的退出码与 JSON 判词表为准，不是"函数被调用了"。
+TOTAL_MAX_CASES = 2021
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

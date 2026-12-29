@@ -218,12 +218,21 @@ def audit(manifest, images=None):
     total = 0
     for seg in manifest.get("segments") or []:
         sid = seg.get("id") or "?"
+        sents = seg.get("sentences") or []
+        n = len(sents)
+        # diagram.cues 与 beats 共用同一套句序：cues 越界同样会让画面在错误的
+        # 句子提前变（渲染端夹取兜底），在这里按 error 点出来让作者改稿。
+        dcues = (seg.get("diagram") or {}).get("cues") or []
+        for i, cue in enumerate(dcues):
+            on = cue.get("on")
+            if isinstance(on, int) and not isinstance(on, bool) and on >= n:
+                errs.append(
+                    f"段落 '{sid}' 的 diagram.cues[{i}] on={on} 越界：这一段最终"
+                    f"只有 {n} 句旁白（句序从 0 起，最大 {n - 1 if n else '无'}）")
         beats = seg.get("beats")
         if not beats:
             continue
-        sents = seg.get("sentences") or []
         total += len(beats)
-        n = len(sents)
         for i, beat in enumerate(beats):
             on = beat["on"]
             if on >= n:
@@ -248,7 +257,8 @@ def audit(manifest, images=None):
         # 被烘焙成本页起点）。"接着上一页演、自己没写补间"是合法演法，把它报成
         # 愿望清单会教作者去删一条做对了的台词板。
         if (images is not None and not _declares_motion(images, sid)
-                and not _is_carried_page(manifest, images, sid)):
+                and not _is_carried_page(manifest, images, sid)
+                and not _html_choreographed(seg)):
             warns.append(
                 f"段落 '{sid}' 写了 {len(beats)} 拍，但 images.json 里这一段没有"
                 f"任何 animate 补间——「{beats[0]['change'][:24]}」只写在"
@@ -261,6 +271,16 @@ def count(manifest):
     """全片台词板总拍数（0 = 这一稿没写台词板）。生产报告里的数字用它。"""
     return sum(len(seg.get("beats") or [])
                for seg in manifest.get("segments") or [])
+
+# 画面动效由 HTML 渲染端按句序自动生成的版式：它们的补间不写在 images.json 里，
+# 而是渲染器按 points / blocks / diagram 与旁白句序直接产出——把它们的 beats
+# 报成「images.json 没有 animate」是误报（作者写了 beats 当 cue 锚，画面确实在动）。
+_HTML_CHOREOGRAPHED_LAYOUTS = frozenset(("points", "blocks", "diagram"))
+
+
+def _html_choreographed(seg):
+    return (seg.get("layout") or "") in _HTML_CHOREOGRAPHED_LAYOUTS
+
 
 def _declares_motion(images, sid):
     """images.json 里这一段声明了补间没有。

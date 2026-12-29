@@ -688,13 +688,13 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .hero-kick-rule{flex:none;width:30px;height:3px;border-radius:2px;background:var(--seg-accent)}
 .hero-meta{font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-meta);letter-spacing:.12em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap}
 .hero-main{margin-top:auto;padding-top:22px}
-.hero-title{display:block;line-height:var(--ctv-hero-title-lh);letter-spacing:-.03em;font-weight:900;word-break:break-word;text-wrap:balance;overflow:visible;-webkit-line-clamp:none;max-height:none}
+.hero-title{display:block;line-height:var(--ctv-hero-title-lh);letter-spacing:-.03em;font-weight:700;word-break:break-word;text-wrap:balance;overflow:visible;-webkit-line-clamp:none;max-height:none}
 .hero-rule{height:var(--ctv-hero-rule-h);width:min(38%,360px);margin-top:26px;border-radius:999px;background:linear-gradient(90deg,var(--seg-accent),color-mix(in srgb,var(--seg-accent) 26%,transparent));transform-origin:left center}
 .hero-chapters{display:grid;grid-template-columns:repeat(var(--ctv-hero-ch-cols),minmax(0,1fr));gap:18px 36px;margin-top:38px}
 .hero-ch{display:flex;align-items:baseline;gap:12px;min-width:0;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 18%,transparent)}
 .hero-ch-i{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-ch-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
 .hero-ch-t{font-size:var(--ctv-hero-ch-size);font-weight:600;line-height:1.3;color:color-mix(in srgb,var(--ctv-text-color) 66%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hero-ghost{position:absolute;right:-4%;bottom:-10%;z-index:0;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-ghost);font-weight:900;line-height:.78;letter-spacing:-.08em;color:color-mix(in srgb,var(--seg-accent) 9%,transparent);pointer-events:none;user-select:none}
+.hero-ghost{position:absolute;right:-4%;bottom:-10%;z-index:0;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-ghost);font-weight:900;line-height:.78;letter-spacing:-.08em;color:color-mix(in srgb,var(--seg-accent) 5.5%,transparent);pointer-events:none;user-select:none}
 [data-aspect] .hero-title,[data-aspect] .recap-title,[data-aspect] .statement-title,[data-aspect] .points-title{display:block;overflow:visible;-webkit-line-clamp:none;max-height:none}
 [data-aspect="vertical"] .hero-ghost{right:-5%;bottom:-9%}
 [data-aspect="landscape"] .hero-chapters{margin-top:30px}
@@ -707,7 +707,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .recap-cta{display:flex;align-items:center;gap:14px;padding:20px 0 0;border-top:1px solid color-mix(in srgb,var(--seg-accent) 46%,transparent);font-size:calc(var(--ctv-hero-ch-size) * 1.1);font-weight:700;color:var(--seg-accent-text)}
 .recap-arrow{font-family:var(--ctv-font-mono);font-weight:400}
 .statement-main{margin:auto 0;max-width:100%}
-.statement-title{display:block;line-height:1.14;letter-spacing:-.025em;font-weight:900;text-wrap:balance}
+.statement-title{display:block;line-height:1.14;letter-spacing:-.025em;font-weight:700;text-wrap:balance}
 .statement-rule{height:6px;width:120px;margin-top:32px;border-radius:3px;background:var(--seg-accent);transform-origin:left center}
 .statement-tagline{margin-top:22px;font-family:var(--ctv-font-mono);font-size:var(--ctv-tagline-font);font-weight:600;letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
 .points-title{display:block;line-height:1.2;letter-spacing:-.015em}
@@ -724,7 +724,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .blocks-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden;gap:calc(var(--ctv-pt-gap) * 1.1)}
 .block-item{min-width:0}
 .blk-stat{display:flex;flex-direction:column;gap:4px;padding-left:calc(var(--ctv-pt-gap) * 1.1);border-left:6px solid var(--seg-accent)}
-.blk-stat-value{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * 3.4);font-weight:900;line-height:.98;letter-spacing:-.04em;color:var(--seg-accent-text)}
+.blk-stat-value{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * 3.4);font-weight:700;line-height:.98;letter-spacing:-.04em;color:var(--seg-accent-text)}
 .blk-stat-label{font-size:calc(var(--ctv-pt-size) * .92);font-weight:600;line-height:1.35;color:color-mix(in srgb,var(--ctv-text-color) 66%,transparent)}
 .blk-quote{display:flex;flex-direction:column;gap:6px;padding:2px 0 2px calc(var(--ctv-pt-gap) * 1.1);border-left:3px solid color-mix(in srgb,var(--seg-accent) 55%,transparent)}
 .blk-quote-text{font-size:calc(var(--ctv-pt-size) * 1.12);font-weight:700;line-height:1.45}
@@ -743,5 +743,27 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .blk-cmp-label{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .58);letter-spacing:.1em;color:color-mix(in srgb,var(--ctv-text-color) 58%,transparent);margin-bottom:6px}
 .blk-cmp-text{font-size:calc(var(--ctv-pt-size) * .92);font-weight:700;line-height:1.35}
 .blk-cmp-vs{flex:none;align-self:center;font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);font-weight:700;letter-spacing:.14em;color:var(--seg-accent-text)}
+
+/* ── 组件题头弹性行（kicker 左、章节角标右）与推演图版式（layout:"diagram"）──
+   题头行替代此前 chapter-num 绝对定位进 .agenda-col 的写法：角标不再落入标题带，
+   与 kicker 同行左右分布，DOM 未生成任一项时另一项也按边对齐。 */
+.agenda-col .comp-eyebrow-row{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:14px}
+.agenda-col .comp-eyebrow-row .seg-kicker{position:static;left:auto;top:auto;margin-bottom:0;min-width:0;flex:0 1 auto}
+.agenda-col .comp-eyebrow-row .chapter-num{position:static;margin-left:auto;flex:none;font-size:max(28px,calc(var(--ctv-tagline-font) * .85));line-height:1.45}
+.diagram-col .diagram-title{display:block;line-height:1.36;letter-spacing:-.015em;margin-bottom:12px}
+.diagram-stage{position:relative;width:100%;flex:1 1 auto;min-height:0;margin-top:4px;display:flex;align-items:center;justify-content:center}
+.diagram-stage .dg-svg{display:block;width:100%;height:100%;max-width:100%;max-height:100%}
+.dg-notes{position:relative;width:100%;height:calc(var(--ctv-tagline-font) * 2.15);flex:none;margin-top:12px;overflow:hidden}
+.dg-note{position:absolute;left:0;right:0;top:0;height:100%;display:flex;align-items:center;justify-content:center;gap:14px;padding:0 20px;border-radius:999px;background:color-mix(in srgb,var(--seg-accent) 10%,var(--ctv-bg-color,#0a0e14));border:1px solid color-mix(in srgb,var(--seg-accent) 32%,transparent);font-size:max(28px,var(--ctv-tagline-font));font-weight:600;line-height:1.3;color:var(--seg-accent-text);white-space:nowrap}
+.dg-note-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--seg-accent)}
+.dg-note-text{white-space:nowrap}
+/* 推演图页底的单句字幕层：复用整页画布 plate 字幕的列滚动与 plateSync，
+   但放进 .diagram-col 的 flex 文档流底部（不用绝对定位），与舞台上下分区。 */
+.diagram-card .plate-caption{position:relative;width:100%;flex:none;margin-top:16px;z-index:2}
+.diagram-card .plate-clip{position:relative;height:var(--ctv-pl-slot);overflow:hidden}
+.diagram-card .plate-lines{position:absolute;left:0;right:0;top:0}
+.diagram-card .plate-slot{position:relative;height:var(--ctv-pl-slot)}
+.diagram-card .plate-line{position:absolute;left:0;right:0;bottom:0;font-size:var(--ctv-pl-cap-fs);line-height:var(--ctv-pl-cap-lh);font-weight:var(--ctv-pl-cap-weight);color:var(--ctv-text-color);text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--ctv-pl-cap-lines);overflow:hidden}
+.diagram-card .plate-line.plate-accent{color:var(--seg-accent-text)}
 
 __CTV_ROOT_VARS__

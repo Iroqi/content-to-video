@@ -72,7 +72,7 @@ def hero_cover_html(seg, rows, title_size, verse_html):
     )
     chapters_html = (f'<div class="hero-chapters">{chapters}</div>'
                      if chapters else "")
-    meta = _meta_line(f"{len(rows):02d} CHAPTERS") if rows else ""
+    meta = _meta_line(f"全篇 {len(rows)} 章") if rows else ""
     return (
         '<div class="hero-ghost" id="ghost-%s" aria-hidden="true"'
         ' data-layout-allow-overflow>01</div>'
@@ -101,7 +101,7 @@ def recap_html(seg, rows, tail_rows, title_size, verse_html):
     """结尾带走页：编辑式清单（大序号 + 结论），CTA 单独一行落款。"""
     sid = seg["id"]
     tagline = str(seg.get("tagline") or "").strip()
-    meta = _meta_line("RECAP", f"{len(rows):02d} POINTS") if rows else ""
+    meta = _meta_line("要点回顾", f"共 {len(rows)} 条") if rows else ""
     items = "".join(
         f'<div class="recap-row"><span class="recap-idx">{esc(idx)}</span>'
         f'<span class="recap-text">{esc(name)}</span></div>'
@@ -128,6 +128,13 @@ def recap_html(seg, rows, tail_rows, title_size, verse_html):
     )
 
 
+def _eyebrow_row(chapter_html, kicker_row):
+    """把章节角标与 kicker 装进同一行弹性题头：角标永远右对齐、绝不压标题。"""
+    if not chapter_html and not kicker_row:
+        return ""
+    return f'<div class="comp-eyebrow-row">{kicker_row}{chapter_html}</div>'
+
+
 def statement_html(seg, title_size, kicker_row, chapter_html, verse_html):
     """文字海报页：超大标题即画面，副标题退成落款小字。无需配图。"""
     sid = seg["id"]
@@ -136,7 +143,7 @@ def statement_html(seg, title_size, kicker_row, chapter_html, verse_html):
                 if tagline else "")
     return (
         '<div class="agenda-col statement-col">'
-        '%s%s'
+        '%s'
         '<div class="statement-main">'
         '<div class="title-reveal" id="rev-title-%s">'
         '<div class="seg-title statement-title" id="title-%s" '
@@ -145,7 +152,7 @@ def statement_html(seg, title_size, kicker_row, chapter_html, verse_html):
         '</div>'
         '%s'
         '</div>'
-        % (chapter_html, kicker_row, sid, sid, title_size,
+        % (_eyebrow_row(chapter_html, kicker_row), sid, sid, title_size,
            esc(seg["title"]), tag_html, verse_html)
     )
 
@@ -160,13 +167,13 @@ def points_html(seg, points, title_size, kicker_row, chapter_html, verse_html):
     )
     return (
         '<div class="agenda-col points-col">'
-        '%s%s'
+        '%s'
         '<div class="title-reveal" id="rev-title-%s">'
         '<div class="seg-title points-title" id="title-%s" '
         'style="font-size:%s">%s</div></div>'
         '<div class="points-list">%s</div>'
         '%s'
         '</div>'
-        % (chapter_html, kicker_row, sid, sid, title_size,
+        % (_eyebrow_row(chapter_html, kicker_row), sid, sid, title_size,
            esc(seg["title"]), rows, verse_html)
     )

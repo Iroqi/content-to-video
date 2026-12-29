@@ -939,7 +939,7 @@ def _reconcile_timeline(manifest_sentences, total_dur, degraded):
 # 加新字段只改这一行——漏在这里的键不报错，只会让下游那道闸门悄悄读不到输入。
 PASSTHROUGH_SEG_KEYS = ("speed", "layout", "voice_id", "voice_style",
                         "takeaway", "kicker", "turns", "beats", "points",
-                        "blocks", "subtitle")
+                        "blocks", "diagram", "subtitle")
 
 
 def _group_segments(seg_config, manifest_sentences, degraded):
@@ -961,10 +961,12 @@ def _group_segments(seg_config, manifest_sentences, degraded):
             # 列表"），gen_hyperframes 随之退出、整条视频出不来。剔除并点名。
             dropped.append(_seg_id)
             continue
-        # tagline 兜底只给 seg… 内容段（文案须内容中立）；opening/closing 是
-        # 结构段，留空即不显示小标题。
+        # tagline 兜底只给槽位内容段（文案须内容中立）；opening/closing 是结构段、
+        # 组件版式（statement/points/blocks/diagram）没有显式写就不挂"补充阅读"
+        # 占位小字——占位文案在干净组件页上看起来像没写完的模板。
         _tagline = seg["tagline"]
-        if not _tagline and is_content_sid(_seg_id):
+        if (not _tagline and is_content_sid(_seg_id)
+                and (seg.get("layout") or "") in ("", "compare")):
             _tagline = "补充阅读"
         # id/title/tagline/accent 由 _segments_from_blocks 保证存在：直接下标
         # 取值，缺键就是上游写坏了，不该被默认值掩盖。

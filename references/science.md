@@ -2,7 +2,7 @@
 
 这份只管一种片子：**把一个概念、机制或原理讲明白**。品牌叙事、产品评测、周报、播客摘要、书评各有写法，见 `references/writing.md` 的「内容类型举例」。财报解读与科普最接近，差在目的——财报是「把材料讲完整」，科普是「让观众建立起一个能自己用的模型」。
 
-科普片失败的样子几乎都一样：旁白已经推到第三步，画面还停在第一步；或者画面很炫，却没承担任何信息。**根因不是动效不够，是「演什么」没在写稿时定下来**。这份把已有能力按科普路径重排一遍，不新增档位。
+科普片失败的样子几乎都一样：旁白已经推到第三步，画面还停在第一步；或者画面很炫，却没承担任何信息。**根因不是动效不够，是「演什么」没在写稿时定下来**。这份把已有能力按科普路径重排一遍：机制、分层、数据、公式与对照矩阵段默认交给声明式推演图版式 `layout:"diagram"`（细则与六种上限表见 `references/diagram.md`），只有推演图表达不了的非常规几何与连续量演绎才手写 SVG 画布。
 
 ## 一、结构：一个概念六步走
 
@@ -29,13 +29,18 @@
 | `animate.steps` | 具体哪条属性从多少补到多少（实现） | `images.json` |
 | `--perceptual` | 成片里到底有没有变（验收） | 取帧判词 |
 
-**中间那台「意图 → 实现」的翻译机不存在，得人写。** 所以科普片有一条硬检查：跑完 `--until html` 看 `production_report.beats`，`warnings` 非 0 就是「提了没落实」——当前这道闸只 warn 不拦，必须人看。逐拍写法与红线见 `references/decode.md`、`references/motion.md`。
+三层怎么落地分版式：**`layout:"diagram"` 页翻译机已经内置**——画面结构写在 `diagram` 字段，节奏写 `diagram.cues`（或让代码按 `beats` 的 `on` 摊派），渲染端自动按句序生成补间，不需要 `images.json` 的 `animate.steps`；**手写 SVG 的 `layout:"canvas"` 页中间那台「意图 → 实现」翻译机仍要人写**，必须把 `beats` 落成 `animate.steps`。所以科普片有一条硬检查：跑完 `--until html` 看 `production_report.beats`，`warnings` 非 0 就是「提了没落实」（`diagram` 与组件版式已豁免「未配 animate」这条误报），当前这道闸只 warn 不拦，必须人看。逐拍写法与红线见 `references/decode.md`、`references/motion.md`。
 
 ## 三、科普意图 → 用哪个原语（不要先挑动效档）
 
 | 要让观众看到 | 用这个 | 别这么干 |
 |---|---|---|
-| 机制一步步走、流程逐格接上 | `beats` 配 `stagger`（逐项）或 `draw`（描线） | 一整段只贴一张画好的终态图 |
+| 机制流程、因果链、正反馈环流 | `layout:"diagram"` 的 `flow`（环流加 `cycle:true`）+ 自动编排或 `cues` | 一整段只贴一张画好的终态流程图 |
+| 分层剖面、结构层级 | `layout:"diagram"` 的 `layers` | 用普通列表文字干念层名 |
+| 数据占比/量对比、随时间趋势 | `layout:"diagram"` 的 `chart`（`bar`/`col`/`line`） | 凭手感写不等比柱高 |
+| 公式拆解、符号逐个释义 | `layout:"diagram"` 的 `formula`（配 `note` 释义卡） | 让生图画公式文字 |
+| 多方案多指标选型对照 | `layout:"diagram"` 的 `matrix` | 一页塞两张大表 |
+| 非常规机制的逐格接上、手绘路径描线 | `layout:"canvas"` 配 `beats` 与 `stagger` 或 `draw`（手绘契约见 `references/canvas.md`） | 一整段只贴一张画好的终态图 |
 | 公式代入、一个连续量驱动多个元素 | 参数演绎 `params` + `bind`（表达式逐帧重算几何） | 逐帧手算坐标写死在 steps 里 |
 | 数字长到目标值 | `count` | 直接换一张写着答案的图 |
 | 分布从尖到平、形状之间「变」而不是「换」 | `morph`（同拓扑） | 淡出淡入两张无关的图 |
@@ -73,7 +78,7 @@
 ## 六、科普专项验收（在通用四道之外补五条）
 
 1. **暂停一帧还成立**：每个推演段随手暂停，图能不能独立说明这一步，见 `references/canvas.md` 的整页画布密度与层次那节。
-2. **推演步数对得上**：每个推演段的 `beats` 条数 ≈ 旁白里的步数，且 `production_report.beats.warnings == 0`。
+2. **推演步数对得上**：`diagram` 页检查 `cues` 的 `on` 是否落在对应句子（没有越界报错），手写画布页检查 `beats` 条数 ≈ 旁白步数且 `production_report.beats.warnings == 0`。
 3. **每个数字都有单位 / 标尺**，坐标轴有刻度与量程。
 4. **术语首次出现有一句定义**，同一概念跨页同色、同叫法。
 5. **跑一次 `--perceptual`**：看「有没有长时间不动」与「换页对不对得上旁白」。它只报不拦，判词要人读。
@@ -82,7 +87,7 @@
 
 ## 七、最小可跑示例
 
-六段推演稿，`kicker` 当进度、`accent` 当概念身份、推演段带 `beats`。改稿时 `id` 固定，`images.json` 的键不用跟着变。
+六段科普稿：`kicker` 当进度、`accent` 当概念身份；机制分层/环流/温度对比三段用 `layout:"diagram"` 自动逐拍推演，错答段与收束段用默认槽位版式配 `beats`。
 
 ```json
 {
@@ -95,26 +100,32 @@
      "takeaway": "光滑与压化，都不是原因",
      "beats": [{"on": 0, "change": "亮出光滑与压化两个标签"},
                {"on": 2, "change": "两个标签打叉，留下问号"}]},
-    {"id": "seg2", "kicker": "第 2 步 · 建立模型", "tagline": "表面预融层",
-     "title": "冰面天生有一层水", "accent": "#2dd4bf",
+    {"id": "seg2", "kicker": "第 2 步 · 建立模型",
+     "title": "冰面天生有一层水", "accent": "#2dd4bf", "layout": "diagram",
+     "diagram": {"kind": "layers",
+                 "layers": [{"label": "准液态预融层", "sub": "最外层水分子排不进晶格", "tag": "纳米级"},
+                            {"label": "冰晶格本体", "sub": "规则排列的固体水分子", "tag": "有序"}]},
      "text": "真正的起点在冰的表面。即使在零下，最外层几层水分子也排不进晶格，形成一层准液态的预融层。它不是被压出来的，是本来就有的。",
-     "takeaway": "预融层本来就存在",
-     "beats": [{"on": 0, "change": "放大冰面并标出晶格"},
-               {"on": 1, "change": "晶格上方浮出预融层并标出量级"},
-               {"on": 2, "change": "压力箭头淡出，标注改为本来就有"}]},
-    {"id": "seg3", "kicker": "第 3 步 · 分步推演", "tagline": "摩擦生热",
-     "title": "滑动让水膜变厚", "accent": "#2dd4bf",
+     "takeaway": "预融层本来就存在"},
+    {"id": "seg3", "kicker": "第 3 步 · 分步推演",
+     "title": "滑动让水膜变厚", "accent": "#2dd4bf", "layout": "diagram",
+     "diagram": {"kind": "flow", "cycle": true, "center": "自增强",
+                 "nodes": [{"id": "slide", "label": "鞋底滑动"},
+                           {"id": "heat", "label": "摩擦生热", "tone": "warm"},
+                           {"id": "film", "label": "水膜变厚", "tone": "cool"},
+                           {"id": "slip", "label": "更滑更顺", "tone": "good"}]},
      "text": "滑不滑，取决于这层水膜有多厚。鞋底一摩擦，热量让预融层变厚，摩擦系数随之掉下去。所以是滑动生热，生热又让滑动更顺。",
-     "takeaway": "越滑越生热，越生热越滑",
-     "beats": [{"on": 0, "change": "水膜标一个初始厚度"},
-               {"on": 1, "change": "摩擦热箭头进入，水膜厚度升高"},
-               {"on": 2, "change": "摩擦系数读数下降，回扣成环"}]},
+     "takeaway": "越滑越生热，越生热越滑"},
     {"id": "seg4", "kicker": "第 4 步 · 排除错答", "tagline": "压力融化说",
      "title": "压强根本不够", "accent": "#94a3b8",
      "text": "再看压力融化说。要让冰的熔点降一两度，需要的压强远超一个人体重能给出的量。滑冰鞋刀刃确实压强高，但它解释不了穿着平底鞋在冰上也会滑。",
      "takeaway": "压力融化只在极端压强下成立"},
-    {"id": "seg5", "kicker": "第 5 步 · 结论与边界", "tagline": "适用范围",
-     "title": "不是越冷越滑", "accent": "#2dd4bf",
+    {"id": "seg5", "kicker": "第 5 步 · 结论与边界",
+     "title": "不是越冷越滑", "accent": "#2dd4bf", "layout": "diagram",
+     "diagram": {"kind": "chart", "style": "bar", "unit": "相对滑度",
+                 "items": [{"label": "接近熔点", "value": 88},
+                           {"label": "零下十度", "value": 52},
+                           {"label": "零下三十度", "value": 15}]},
      "text": "于是得到一个反直觉的结论：冰不是越冷越滑。温度降到零下三十度以下，预融层薄到几乎消失，冰面反而发涩。这个结论只在接近熔点的区间成立。",
      "takeaway": "只在接近熔点时成立"},
     {"id": "seg6", "kicker": "第 6 步 · 收束", "tagline": "回扣开头",
@@ -132,4 +143,4 @@ python scripts/run.py --source segments_source.json --dry-run   # 只验稿件�
 python scripts/run.py --source segments_source.json -o audio_output --until html
 ```
 
-`--until html` 之后按第六节的五条逐段过一遍，再把 `beats` 落成 `animate.steps`（`references/motion.md`）。配图按第三节选型：预融层、水膜厚度、摩擦系数、熔点曲线这几页都是**手绘 SVG**，不是生图。
+`--until html` 之后按第六节的五条逐段过一遍：四段 `diagram` 页不需要 `images.json` 映射，其余槽位段的 `beats` 若要图动再落成 `animate.steps`（`references/motion.md`）或配图。

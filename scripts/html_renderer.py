@@ -53,6 +53,7 @@ from _stage_carry import (carry_pages, inline_svg_author_view, judging_row,
                           rewrite_inline_svg_animate_targets)
 import _components as comp  # 组件化版式（hero / statement / points）
 import _blocks as blk  # 场景块（layout:"blocks"：一页拼几块可换的积木）
+import _diagram as dg  # 推演图编译器（layout:"diagram"：语义结构 → 矢量舞台与逐拍编排）
 
 
 # ── 离散帧档的统一分派表 ────────────────────────────────────────────────
@@ -1729,6 +1730,11 @@ def _prepare_card(rc, clip):
         title_size = _component_title_px(rc, seg, "recap" if sid == "closing" else "hero")
     elif layout == "statement":
         title_size = _component_title_px(rc, seg, "statement")
+    elif layout == "diagram":
+        # 推演图标题为舞台让位：56/54px 下大多数 14 字内标题稳在一行，
+        # 把纵向空间留给图形本体；章节角标与 kicker 同一行右上角对齐。
+        base_px = int(float(str(_title_font_px(rc, seg, sid, False)).replace("px", "")))
+        title_size = f"{min(base_px, 56 if rc.aspect == 'vertical' else 54)}px"
     else:
         title_size = _title_font_px(rc, seg, sid, is_agenda)
     # agenda 卡的副标题是 `.agenda-kicker`（`_agenda_col_html` 画在 `.agenda-head`
@@ -1934,7 +1940,7 @@ def _plate_caption_html(seg, sid, ac_text_attr):
             f'</div></div>'
         )
     return (
-        f'\n    <div class="plate-caption" id="cap-{sid}" '
+        f'\n    <div class="plate-caption" id="plcap-{sid}" '
         f'data-layout-allow-overflow data-layout-allow-overlap '
         f'data-layout-allow-occlusion>'
         f'<div class="plate-clip" data-accent="{ac_text_attr}">'
@@ -1977,6 +1983,14 @@ def _assemble_blocks(rc, card, clips, manifest):
     return card.card_open + col + card.progress_html + '  </div>'
 
 
+def _assemble_diagram(rc, card, clips, manifest):
+    col, meta = dg.diagram_col_html(
+        card.seg, card.title_size, card.kicker_row, card.chapter_html,
+        card.verse_html, card.ac, rc.bgs, rc.aspect, rc.theme_colors)
+    card.dg_meta = meta
+    return card.card_open + col + card.progress_html + '  </div>'
+
+
 def _assemble_agenda(rc, card, clips, manifest):
     # agenda 卡：head+列表在 .agenda-col 内，verse 收在列尾（锚底），
     # 进度条留在卡底部（col 之外，贴屏底）。
@@ -2008,6 +2022,7 @@ _ASSEMBLE_BY_LAYOUT = {
     "statement": _assemble_statement,
     "points": _assemble_points,
     "blocks": _assemble_blocks,
+    "diagram": _assemble_diagram,
     "agenda": _assemble_agenda,
     "canvas": _assemble_canvas,
 }
@@ -3410,10 +3425,14 @@ def _hero_opening_lines(rc, card):
         f'y:{g["y"] * (1.0 - fs) if fs else g["y"]},'
         f'scale:{round(1.0 + (g["scale"] - 1.0) * (1.0 - fs), 3) if fs else g["scale"]},'
         f'duration:{g["duration"] * k:.2f},ease:"{g["ease"]}"}},{t + g["delay"] * k:.2f})',
-        f'tl.from("#{sid} .hero-kicker",{{opacity:0,y:{kk["y"]},'
-        f'duration:{kk["duration"] * k:.2f},ease:"{kk["ease"]}"}},'
-        f'{t + kk["delay"] * k:.2f})',
     ]
+    # kicker 只在真有 tagline 时生成 DOM（_kicker_line 的空值行为），补间同闸：
+    # 否则无 tagline 的开屏必报 `GSAP target #opening .hero-kicker not found`。
+    if card.seg.get("tagline"):
+        lines.append(
+            f'tl.from("#{sid} .hero-kicker",{{opacity:0,y:{kk["y"]},'
+            f'duration:{kk["duration"] * k:.2f},ease:"{kk["ease"]}"}},'
+            f'{t + kk["delay"] * k:.2f})')
     rise_px = round(float(str(card.title_size).replace("px", "")) * float(tt["rise"]), 2)
     y0 = round(rise_px * (1.0 - fs), 2) if fs else rise_px
     lines.append(
@@ -3522,6 +3541,135 @@ def _blocks_lines(rc, card):
     return lines
 
 
+def _diagram_lines(rc, card):
+    """推演图页的逐拍编排：按 cue 的句序（on）点亮/压暗元素、画边、长柱、换注释条。
+
+    确定性保证（全部状态是时间 t 的纯函数、可任意 seek）：
+      - 初始状态直接写死在 SVG/HTML 属性里，并在 `card.s` 用 `tl.set` 锚定；
+      - 元素组只补间 `opacity`（SVG 属性几何不变，任何中间帧都不会发生文字位移重叠）；
+      - 同一元素的补间严格按时间先后、且只在目标状态真的改变时才发射（不堆重复轨）；
+      - note 横幅先退场再入场（0.16s 间隔错开），同一时刻只有一条注释文字可见。
+    """
+    meta = getattr(card, "dg_meta", None)
+    if not meta:
+        return []
+    sid = card.sid
+    sents = card.seg.get("sentences") or []
+    ns = len(sents)
+    s0 = card.s
+    vis_end = card.s + max(0.3, float(getattr(card, "vis", card.d) or card.d) - 0.35)
+    dim_op = dg.DIM_OPACITY
+    has_focus = meta["has_focus"]
+    cues = meta["cues"]
+    ids = meta["ids"]
+    halos = meta["halos"]
+    bars = meta["bars"]
+    draw_paths = meta["draw_paths"]
+    vis0 = set(meta.get("vis0") or [])
+    note_map = dict(meta["note_cues"])
+
+    def cue_at(on):
+        o = max(0, min(max(0, ns - 1), int(on)))
+        t = (float(sents[o]["start_time"]) + max(0.0, float(sents[o].get("onset") or 0.0))) if ns else s0
+        t = max(s0, t)
+        return round(min(t, vis_end), 2)
+
+    lines = []
+    # 起点基准 set：把初始可见性、初始 halo、边线收起态锚在段首，回 seek 到段头也复原
+    for eid in ids:
+        op0 = meta["op0"][eid]
+        if op0 != 1.0:
+            lines.append(f'tl.set("#{meta["el_groups"][eid]}",{{opacity:{op0:.2f}}},{s0:.2f})')
+    for eid, hid in halos.items():
+        if meta["hop0"].get(eid):
+            lines.append(f'tl.set("#{hid}",{{opacity:1}},{s0:.2f})')
+    for pid in draw_paths.values():
+        lines.append(f'tl.set("#{pid}",{{strokeDasharray:1,strokeDashoffset:1}},{s0:.2f})')
+    first_note_k = 0 if note_map.get(0) else None
+    for nk, _text in meta["note_cues"]:
+        lines.append(
+            f'tl.set("#dg-note-{sid}-{nk}",{{opacity:{1 if nk == 0 else 0}}},{s0:.2f})')
+
+    shown = set(vis0)
+    cur_op = dict(meta["op0"])
+    cur_hop = dict(meta["hop0"])
+    drawn_paths, grown_bars = set(), set()
+    prev_note_k = first_note_k
+
+    for k, c in enumerate(cues):
+        at = cue_at(c["on"])
+        for eid in c["show"]:
+            shown.add(eid)
+        focus = set(c["focus"]) if has_focus else set()
+
+        # 边线 / 折线主线的 draw：每个目标只画一次
+        to_draw = [eid for eid in c["show"] if eid in draw_paths and eid not in drawn_paths]
+        if k == 0:
+            to_draw += [eid for eid in draw_paths if eid not in ids and eid not in drawn_paths]
+        for eid in to_draw:
+            drawn_paths.add(eid)
+            dur = 1.0 if eid not in ids else 0.65
+            lines.append(
+                f'tl.to("#{draw_paths[eid]}",{{strokeDashoffset:0,duration:{dur:.2f},'
+                f'ease:"power2.out"}},{at:.2f})')
+
+        # 柱/条生长：首拍在场（vis0）的柱子保持完成态（初始几何即终态），
+        # 避免首帧主图空；只生长后续拍才揭示的柱。
+        for eid in c["show"]:
+            if eid in bars and eid not in vis0 and eid not in grown_bars:
+                grown_bars.add(eid)
+                # 直接补间 SVG 几何属性（width / height+y），不碰 scale+svgOrigin：
+                # 逐帧 seek 下矩阵分解零歧义，文字标签在组内不会被拉伸变形。
+                info = bars[eid]
+                if info[0] == "bar":
+                    _k, bar_id, bw, bh, x0, y0 = info
+                    from_js = "{attr:{width:0}}"
+                    to_js = ("{attr:{width:" + bw + "},duration:0.72,"
+                             "ease:\"power3.out\",immediateRender:false}")
+                else:
+                    _k, bar_id, bw, bh, x0, y0, base_y = info
+                    from_js = "{attr:{height:0,y:" + base_y + "}}"
+                    to_js = ("{attr:{height:" + bh + ",y:" + y0 + "},duration:0.72,"
+                             "ease:\"power3.out\",immediateRender:false}")
+                lines.append(
+                    f'tl.fromTo("#{bar_id}",{from_js},{to_js},{at:.2f})')
+
+        # 分组透明度与聚光 halo（只在目标值改变时发补间）
+        for eid in ids:
+            if eid not in shown:
+                target = 0.0
+            elif meta.get("dim_others") and has_focus and focus and eid not in focus:
+                target = dim_op
+            else:
+                target = 1.0
+            if abs(target - cur_op.get(eid, 1.0)) > 1e-3:
+                lines.append(
+                    f'tl.to("#{meta["el_groups"][eid]}",{{opacity:{target:.2f},'
+                    f'duration:0.42,ease:"power2.out"}},{at:.2f})')
+                cur_op[eid] = target
+            hid = halos.get(eid)
+            if hid and has_focus:
+                hop = 1.0 if (eid in shown and focus and eid in focus) else 0.0
+                if abs(hop - cur_hop.get(eid, 0.0)) > 1e-3:
+                    lines.append(
+                        f'tl.to("#{hid}",{{opacity:{hop:.2f},duration:0.36,'
+                        f'ease:"power2.out"}},{at:.2f})')
+                    cur_hop[eid] = hop
+
+        # 注释横幅接力（第一条初始已在位，只处理后续 note 的换场）
+        if c.get("note") and note_map.get(k) and prev_note_k != k:
+            if prev_note_k is not None:
+                lines.append(
+                    f'tl.to("#dg-note-{sid}-{prev_note_k}",{{opacity:0,'
+                    f'duration:0.16,ease:"power1.out"}},{at:.2f})')
+            lines.append(
+                f'tl.to("#dg-note-{sid}-{k}",{{opacity:1,duration:0.24,'
+                f'ease:"power1.out"}},{at + (0.16 if prev_note_k is not None else 0.0):.2f})')
+            prev_note_k = k
+
+    return lines
+
+
 # 组件版式 → 它专属的时间线编排（`_card_timeline_lines` 末尾按 layout 查表）。
 # hero 的两种开屏（full_opening / hero_opening）与 recap 走各自的闸门，不在
 # 这张表里——它们由"哪一页在演哪种编排"决定，不是版式本身一条。
@@ -3529,6 +3677,7 @@ _COMPONENT_LINES = {
     "statement": _statement_lines,
     "points": _points_lines,
     "blocks": _blocks_lines,
+    "diagram": _diagram_lines,
 }
 
 

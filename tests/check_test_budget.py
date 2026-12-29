@@ -163,7 +163,18 @@ TESTS = os.path.join(ROOT, "tests")
 # resolve 二选一且未知 id 会喊、aggregate 计数与顺序稳定、CLI 三个问题真的能答、
 # **hard 才拦**——契约坏退 1、只报告退 0、缺件退 2 并说清缺哪个）。判据都是产物
 # 级：以 CLI 的退出码与 JSON 判词表为准，不是"函数被调用了"。
-TOTAL_MAX_CASES = 2021
+# 2044：本轮补的是**声明式推演图版式**（真源 scripts/_diagram.py 的五种图种
+# 编译器与校验器、scripts/_layouts.py 注册表、scripts/html_renderer.py 的
+# _assemble_diagram / _diagram_lines 自动补间），以及题头弹性行与注释初始态两处
+# 缺陷修复。新增 23 条用例单独成文件 tests/test_diagram.py（服务「推演图」这
+# 一个契约：图种形状/字数/id/cues 校验、layout 双向绑定、透传深清理、自动与
+# 显式 cues 归一、SVG 渲染与 DOM id 唯一/转义、GSAP 补间目标存在与状态机不堆
+# 重复轨——与槽位字段契约、场景块契约各是两回事，不并入已超 60 条的
+# test_contracts.py）。判据都是产物级：坏输入以 validate_* 真抛 ValueError
+# 且消息含定位为准、渲染以真实 generate_html 产物的 viewBox/字号/唯一 id/
+# 转义文本与 GSAP 行字面模式为准、晚出现注释以 HTML style 与段首 tl.set 的
+# opacity=0 为准、确定性以两次渲染逐字节相等为准。
+TOTAL_MAX_CASES = 2044
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

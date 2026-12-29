@@ -9,7 +9,7 @@ NO_IMAGE_LAYOUTS / NO_SLOT_LAYOUTS / FULL_BLEED_LAYOUTS / PAIRED_LAYOUTS）—�
 其余集合全部由表推出；新增一种版式只改这一处 + 渲染侧对应分派。
 
 字段语义（都是"作者选它时要承担的后果"，校验与门禁从这些列读）：
-  content_only    只能写在内容段（statement / points / blocks）
+  content_only    只能写在内容段（statement / points / blocks / diagram）
   structural_only 只能写在 opening / closing（hero；agenda 另在 _validate_layout
                   里按"投影卡"单独拦）
   no_image        不依赖配图素材：needs_image 豁免、覆盖率不算它
@@ -21,8 +21,8 @@ NO_IMAGE_LAYOUTS / NO_SLOT_LAYOUTS / FULL_BLEED_LAYOUTS / PAIRED_LAYOUTS）—�
 版式字面量——此前"哪个版式挂哪个卡片类名、走不走组件列"全在渲染器里硬编码，
 加一种版式要同时改注册表与渲染器两处，漏改一处就静默按槽位渲染）：
   card_class      卡片 `<div class="clip seg-card <这个>">` 的版式后缀（槽位版式 = ""）
-  component       由 `_components.py` 出整列 DOM 的那几档（hero/statement/points/blocks）
-  caption         整页画布允许页底字幕层（canvas：`subtitle` 字段的唯一消费者）
+  component       由 `_components.py` / `_blocks.py` / `_diagram.py` 出整列 DOM 的那几档
+  caption         允许页底单句字幕层（canvas 整页画布；diagram 推演图页也用同一字幕层）
 """
 from collections import namedtuple
 
@@ -47,6 +47,8 @@ LAYOUT_SPECS = (
                "points-card", True, False),
     LayoutSpec("blocks", True, False, True, True, False, False,
                "blocks-card", True, False),
+    LayoutSpec("diagram", True, False, True, True, False, False,
+               "diagram-card", True, True),
 )
 
 LAYOUT_BY_ID = {s.id: s for s in LAYOUT_SPECS}

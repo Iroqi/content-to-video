@@ -222,6 +222,9 @@ def _collect_blocks(source):
         # _source_schema 在入口先校验过；这里只清掉字符串首尾空白。
         if seg.get("blocks") is not None:
             extra["blocks"] = _strip_blocks(seg["blocks"])
+        # 推演图页（layout:"diagram"）：深拷贝透传并清字符串首尾空白，形状由契约层把关。
+        if seg.get("diagram") is not None:
+            extra["diagram"] = _strip_blocks(seg["diagram"])
         # 缺省段落 id 用中性前缀 seg（配图键与文件名同源）。
         sid = (seg.get("id") or "").strip()
         if not sid:
@@ -289,23 +292,15 @@ def _segments_from_blocks(blocks):
     return segments
 
 
-def _strip_blocks(blocks):
-    """blocks 透传前的空白清理：只清字符串叶子，不动对象形状。"""
-    out = []
-    for block in blocks:
-        item = {}
-        for k, v in block.items():
-            if isinstance(v, str):
-                item[k] = v.strip()
-            elif isinstance(v, dict):
-                item[k] = {sk: (sv.strip() if isinstance(sv, str) else sv)
-                           for sk, sv in v.items()}
-            elif isinstance(v, list):
-                item[k] = [x.strip() if isinstance(x, str) else x for x in v]
-            else:
-                item[k] = v
-        out.append(item)
-    return out
+def _strip_blocks(data):
+    """blocks / diagram 透传前的空白清理：递归清所有字符串叶子，不动结构与数字。"""
+    if isinstance(data, str):
+        return data.strip()
+    if isinstance(data, dict):
+        return {k: _strip_blocks(v) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_strip_blocks(x) for x in data]
+    return data
 
 
 def build_parts(source):

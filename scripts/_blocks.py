@@ -204,15 +204,17 @@ def blocks_list_html(blocks):
 def blocks_html(seg, blocks, title_size, kicker_row, chapter_html, verse_html):
     """积木页整列：题头组 + 标题 + 块栈 + 句子流（与 points/statement 同骨架）。"""
     sid = seg["id"]
+    eyebrow_row = (f'<div class="comp-eyebrow-row">{kicker_row}{chapter_html}</div>'
+                   if (chapter_html or kicker_row) else "")
     return (
         '<div class="agenda-col blocks-col">'
-        '%s%s'
+        '%s'
         '<div class="title-reveal" id="rev-title-%s">'
         '<div class="seg-title blocks-title" id="title-%s" '
         'style="font-size:%s">%s</div></div>'
         '<div class="blocks-list">%s</div>'
         '%s'
         '</div>'
-        % (chapter_html, kicker_row, sid, sid, title_size,
+        % (eyebrow_row, sid, sid, title_size,
            esc(seg["title"]), blocks_list_html(blocks), verse_html)
     )

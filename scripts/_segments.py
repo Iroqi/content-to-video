@@ -105,6 +105,7 @@ def sids_needing_image(manifest):
 #   statement —— 内容段文字海报（大标题即画面，无需配图）
 #   points    —— 内容段要点页（points 字段驱动的编号列表，无需配图）
 #   blocks    —— 内容段积木页（blocks 字段驱动的场景块拼装，见 references/blocks.md）
+#   diagram   —— 内容段推演图页（diagram 字段驱动的机制/分层/图表/公式/矩阵，见 references/diagram.md）
 #
 # 版式元数据（哪些档只能给内容段/结构页、要不要配图、有没有图槽、是否满幅、
 # 是否成对图）统一登记在 `_layouts.py` 的一张表里，这里只做转出——别再在
@@ -142,7 +143,7 @@ def is_full_bleed(seg):
 
 
 def seg_subtitle(seg):
-    """整页画布页底那条字幕要不要出现（默认要）。
+    """页底单句字幕层要不要出现（canvas 与 diagram 默认要，其余版式不用这层）。
 
     显式写的 `subtitle` 优先（false 才关）；没写时看历史写法——被并入 canvas 的
     `layout:"plate"` 那一页本来就带字幕，合并不能把它弄丢。
@@ -151,7 +152,7 @@ def seg_subtitle(seg):
         return bool(seg["subtitle"])
     if seg.get("layout") == "plate":
         return True
-    return seg_layout(seg) == "canvas"
+    return seg_layout(seg) in ("canvas", "diagram")
 
 
 # 满幅页上不那么上画面的字段：`title` / `tagline` 照旧写（它们是 agenda 投影与别的
@@ -232,11 +233,11 @@ def _validate_layout(value, where, *, content=False, retired_ok=True):
             f"{where} 写了 layout={value!r}，但 {value} 只属于 opening/closing："
             "它的行是对全片其它段的投影（开屏=各段标题+时长，结尾=各段 takeaway），"
             "不是这一段自己的文字——内容段用它在画面上印别人的目录。"
-            "内容段请用 canvas / compare / statement / points / blocks 或不写")
+            "内容段请用 canvas / compare / statement / points / blocks / diagram 或不写")
     if not content and value in CONTENT_ONLY_LAYOUTS:
         raise ValueError(
             f"{where} 写了 layout={value!r}，但 {value} 是内容段组件"
-            "（要 points / blocks 字段 / 标题带），结构性页只接受 agenda / hero / canvas")
+            "（要 points / blocks / diagram 字段 / 标题带），结构性页只接受 agenda / hero / canvas")
 
 
 def _validate_sid(sid, where, seen):

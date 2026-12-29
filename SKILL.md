@@ -19,7 +19,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 # 没 key 自动 --no-tts 出预览（时长按字数估算、产物标 degraded）：打开 hf-project/index.html 看版式；配音后去掉 --until 才出片。
 ```
 
-只有 `title` 与 `text` 是硬要求（`takeaway` 省了回退标题，`tagline` 省了兜底"补充阅读"，`kicker` 省了就没有标题上沿那行分类小字）。
+只有 `title` 与 `text` 是硬要求（`takeaway` 省了回退标题，`tagline` 省了槽位页兜底"补充阅读"，`kicker` 省了就没有标题上沿那行分类小字）。
 **结构页按体裁加，不是默认件**：章节型（周报 / 宣传片 / 科普六步）才写 `opening`/`closing` 当钩子封面与带走清单（默认 hero 组件卡）；叙述展开型（故事 / 案例 / 影评）不写 `opening`，让首段第一句带钩子直接进场，见 `references/formats.md`「结构页按体裁路由」。这一步不用管 `layout`（默认槽位版式最稳，是省事的起点，不是限制）、配图（没图只是警告，槽位页照样出 HTML）、动画（版式自带；科普推演片的 `beats` 例外，必须在第 1 步写稿时定，见 `references/science.md`）。预览满意再补配图（`imagery.md`）、该演的段写 `beats`（`motion.md`）、节奏配色（`look.md`「动画：实现要点」）；**没有配音 key 时先看版式**。报错直接查下表，别通读文档。
 
 ## 这份文档怎么用
@@ -27,11 +27,11 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 | 你正要做的事 / 症状 | 读这一份 | 什么时候可以跳过 |
 | --- | --- | --- |
 | 不知道这一步用哪条命令、有哪些能力、输入输出契约是什么；哪些能跳过 | `references/capabilities.md`（或直接跑 `python scripts/capability.py list`，带「必经 / 可选」一列） | 已知命令怎么拼时 |
-| 第 1 步写稿：`segments_source.json`；契约报错（字段名/取值/上墙字数）；**顺带定"演什么"**（`layout` / `beats`）；一页拼几块场景块（`layout:"blocks"`）→ `references/blocks.md`；**科普片按六步推演写、推演段必写 `beats`** → `references/science.md`（含可跑示例） | `references/writing.md` | 从不（第 1 步就要用） |
+| 第 1 步写稿：`segments_source.json`；契约报错（字段名/取值/上墙字数）；**顺带定"演什么"**（`layout` / `beats`）；一页拼几块场景块 → `references/blocks.md`；**科普流程/分层/数据/公式/对照矩阵直接写 `layout:"diagram"`** → `references/diagram.md`；**科普六步推演** → `references/science.md` | `references/writing.md` | 从不（第 1 步就要用） |
 | 想判断稿子有没有爆款相：前三秒钩子、留存节奏、收束与 CTA、具体证据（`python scripts/audit.py`） | `references/viral.md` | 只求跑通链路、不追留存时 |
 | 第 2 步配音 | `references/tts_pipeline.md` | 参数与音色全走默认时 |
 | 第 3a 步选形式：这一页要不要演、配图从哪来；缺图 / 图糊 / 被裁 / 生图崩字；「像手画的 / 像素风 / 要个会转的东西」这类说不出名字的画面 | `references/imagery.md` | 全片只要默认版式、不挑画风时 |
-| **科普 / 知识讲解片（主要用途）**：六步推演结构、术语首次定义、语义色、事实回查、意图→编排原语对照表、装饰档边界 | `references/science.md` | 不做科普片时；其余体裁见 `references/writing.md` |
+| **科普 / 知识讲解片（主要用途）**：六步推演结构、术语首次定义、语义色、事实回查、意图→版式/原语对照表、装饰档边界；推演图字段细则见 `references/diagram.md` | `references/science.md` | 不做科普片时；其余体裁见 `references/writing.md` |
 | **八类体裁的能力边界**（宣传片 / 数据动画 / 代码讲解 / 三维 / 数学 / 着色器 / 角色动画 / 网页导览）：评级、代码真源、缺口、预渲染素材接入清单 | `references/formats.md` | 已定体裁、只需核对写法时 |
 | 第 3b 步画 SVG：几何、对比度、字号、数据自查 | `references/canvas.md` | 不画 SVG 就不用读 |
 | 第 3b 步把台词板落成 `animate`：该不该动、动多快、每一拍怎么写 | `references/motion.md` | 该段不演时就跳过（演什么已在第 1 步定完） |
@@ -65,7 +65,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 **③ 视觉契约**（违反则画面就散）
 - **视觉真源（默认值的真源，不是唯一写法）**：版式/字体/动画参数在 `scripts/_template.py`（经 `--ctv-*` 注入），配色在 `scripts/_theme.py`，`scripts/_assets/` 只放样式表与运行时脚本。随画幅变的观感常量写那两个 py，别在 CSS 里存第二份——**走模板这条路**时，它俩是唯一真源；要自己做一套观感，写成自己的 CSS/HTML/SVG 也行（见上节）。令牌两侧必须对得上：CSS/JS 用到的每一枚都得注进 `:root`，注进去的每一枚都得有人读——`var()` 取不到值是静默失效，页面照样生成、门禁照样全绿。
 - **双画幅**：`--aspect portrait|landscape`，默认 portrait（1080×1440），landscape 为 1920×1080。画幅在生成 HTML 时一次性确定。
-- **先定编排，再选版式**：`canvas` = 整页一张画面（可以静态，不必逐拍演）；不写 `layout` = 槽位版式（标题区 + 配图槽 + 句子流）；`statement` = 一页一句的文字海报、`points` = 编号要点列表、`blocks` = 一页拼几块的场景块栈（都不必配图，`points`/`blocks` 必带同名字段）；开局与收尾默认是 `hero` 组件卡（开屏钩子封面 / 结尾带走清单，`opening_layout` 写 `"agenda"` 才退回老目录卡）。选型见 `references/look.md`「组件化版式」与 `references/writing.md`「哪些段值得交给 canvas」。
+- **先定编排，再选版式**：`diagram` = 推演图页（`flow`/`layers`/`chart`/`formula`/`matrix`，只声明结构与 `cues`，代码出几何、逐拍补间与单句字幕、免配图，见 `references/diagram.md`）；`canvas` = 整页一张手绘 SVG 画面；不写 `layout` = 槽位版式（标题区 + 配图槽 + 句子流）；`statement` = 一页一句的文字海报、`points` = 编号要点列表、`blocks` = 一页拼几块的场景块栈（都不必配图，`points`/`blocks` 必带同名字段）；开局与收尾默认是 `hero` 组件卡（开屏钩子封面 / 结尾带走清单，`opening_layout` 写 `"agenda"` 才退回老目录卡）。选型见 `references/look.md`「组件化版式」与 `references/writing.md`「哪些段值得交给 canvas」。
 
 **④ 交付纪律**（违反则出片没验过）
 - **演的决策在第 1 步定**：画面要跟着旁白变，就在写稿时把 `beats`（第几句旁白时画面变成什么，人话）写进那一段，再落 `animate`。`on` 必填，写不出说明这一拍没想清楚；句序只按终止标点切、由文本定死，配音不改句子也不改编号，配音后核一遍只是兜底（越界 exit 2）。见 `references/writing.md` 与 `references/motion.md`。
@@ -92,7 +92,7 @@ GSAP 不随技能包分发：`gen_hyperframes.py` 依次从项目 `vendor/`、`~
 
 **1. 写结构化稿**：生成 `segments_source.json`。每段至少有 `title` 和 `text`（或 `dialogue`）；建议显式 `id`（`seg` 前缀），改稿重排后 `images.json` 键不用跟着变。对话用顶层 `speakers` + 段落 `dialogue`，不压成单人讲述；双人对话别放进 `layout:"canvas"` 段（页底字幕层没有说话人标签的位置，轮次信息只剩声音）。内容段最多 7 段（≤6 段才放得下 `cta`）。
 
-顺手定好哪些段写成 `layout:"canvas"`，并想清**哪些段要让图跟着旁白变**（在该段写 `beats`，每条绑一个整数句序——句序只按终止标点切，写稿时就能数准，不必等配音）。写完整稿跑 `python scripts/audit.py --source segments_source.json` 看爆款体检判词（只报不拦，见 `references/viral.md`）。字段全集、行数与字数预算、`speakers[].label` 上墙约束、agenda 行为、哪些段值得交给 canvas，都在 `references/writing.md`；台词板落成补间见 `references/motion.md`。
+科普段的机制流、分层、数据对比、公式与对照矩阵优先写成 `layout:"diagram"`（节奏用 `diagram.cues` 或 `beats` 定，见 `references/diagram.md`），非常规手绘图才写 `layout:"canvas"`。再想清**哪些段要让图跟着旁白变**（在该段写 `beats`，每条绑一个整数句序——句序只按终止标点切，写稿时就能数准，不必等配音）。写完整稿跑 `python scripts/audit.py --source segments_source.json` 看爆款体检判词（只报不拦，见 `references/viral.md`）。字段全集、行数与字数预算、`speakers[].label` 上墙约束、agenda 行为、哪些段值得交给 canvas，都在 `references/writing.md`；台词板落成补间见 `references/motion.md`。
 
 **2. TTS**
 

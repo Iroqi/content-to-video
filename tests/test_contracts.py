@@ -224,11 +224,11 @@ class LayoutDispatch(unittest.TestCase):
         self.assertEqual(len(set(L.CARD_CLASS_BY_LAYOUT.values())),
                          len(L.CARD_CLASS_BY_LAYOUT))
         self.assertEqual(set(L.COMPONENT_LAYOUTS),
-                         {"hero", "statement", "points", "blocks"})
-        self.assertEqual(set(L.CAPTION_LAYOUTS), {"canvas"})
+                         {"hero", "statement", "points", "blocks", "diagram"})
+        self.assertEqual(set(L.CAPTION_LAYOUTS), {"canvas", "diagram"})
         # 注册表的表序就是报错里的可选顺序：别随手重排
         self.assertEqual(L.LAYOUT_VALUES, ("canvas", "compare", "agenda", "hero",
-                                           "statement", "points", "blocks"))
+                                           "statement", "points", "blocks", "diagram"))
 
     def test_needs_image(self):
         self.assertTrue(SEG.needs_image({"id": "seg1"}))

@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _script_utils import read_json_file  # noqa: E402
 from _beats import validate_beats  # noqa: E402  台词板（beats）形状校验
 from _blocks import validate_blocks  # noqa: E402  场景块（blocks）形状校验
+from _diagram import validate_diagram  # noqa: E402  推演图（diagram）形状校验
 from _segments import (CANVAS_MIN_SEGMENTS, CANVAS_TRIGGER_SEGMENTS,  # noqa: E402
                        CONTENT_SID_PREFIX, KICKER_MAX_CHARS, _validate_layout,
                        _validate_sid, is_content_sid,
@@ -36,7 +37,7 @@ SOURCE_KEYS = ("title", "opening", "opening_title", "opening_tagline",
                "speakers", "segments")
 SEGMENT_KEYS = ("id", "title", "tagline", "kicker", "text", "dialogue",
                 "accent", "speed", "voice_id", "voice_style", "takeaway",
-                "layout", "subtitle", "beats", "points", "blocks")
+                "layout", "subtitle", "beats", "points", "blocks", "diagram")
 SPEAKER_KEYS = ("voice_id", "voice_style", "label")
 # 对话轮次只认这两个键：音色一律查顶层 speakers，per-turn 的 voice_id
 # 写了也不会生效（读侧只取 speaker/text），必须出声而不是静悄悄当没看见。
@@ -260,6 +261,18 @@ def validate_segments_source(data):
             raise ValueError(
                 f"{_where_seg} 写了 'blocks'，但它只配合 layout=\"blocks\" 使用"
                 "（其它版式不会画场景块）。请补上 layout 或删掉 blocks")
+        # 推演图页（layout:"diagram"）：与 points / blocks 同一条双向绑定。
+        if seg.get("diagram") is not None:
+            validate_diagram(seg.get("diagram"), _where_seg)
+        if seg.get("layout") == "diagram" and not seg.get("diagram"):
+            raise ValueError(
+                f"{_where_seg} 写了 layout=\"diagram\" 但没有提供 'diagram' 字段："
+                "推演图页的画面来自 diagram（kind 取 flow/layers/chart/formula/matrix，"
+                "写法见 references/diagram.md）")
+        if seg.get("diagram") is not None and seg.get("layout") != "diagram":
+            raise ValueError(
+                f"{_where_seg} 写了 'diagram'，但它只配合 layout=\"diagram\" 使用"
+                "（其它版式不会画推演图）。请补上 layout 或删掉 diagram")
         # 页底字幕（整页画布）：只认布尔，写 "false" 这种字符串会静默当真值。
         if seg.get("subtitle") is not None and not isinstance(seg["subtitle"], bool):
             raise ValueError(
@@ -389,7 +402,8 @@ def _warn_canvas_mix(data):
             or (data.get("closing_layout") or "agenda") == "canvas":
         return          # 整篇已经有整页画布主视觉：不用再要求内容段里穿插
     n_canvas = sum(1 for seg in content if seg.get("layout") == "canvas")
-    if n_canvas >= CANVAS_MIN_SEGMENTS:
+    n_visual = sum(1 for seg in content if seg.get("layout") in ("canvas", "diagram"))
+    if n_canvas >= CANVAS_MIN_SEGMENTS or n_visual >= CANVAS_MIN_SEGMENTS:
         return
     print(f"[warn] segments_source.json 有 {len(content)} 个内容段，整页画布只有 "
           f"{n_canvas} 段（下限 {CANVAS_MIN_SEGMENTS} 段）。整页画布不是「高级感」，"

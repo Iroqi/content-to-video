@@ -58,7 +58,12 @@ class Schema(unittest.TestCase):
         self._one_step({"at": 0, "at_time": 1.0, "target": "#dot", "set": {"opacity": 1}})
 
     def test_bad_target_rejected(self):
-        self._one_step({"at": 0, "target": "#a .b", "set": {"opacity": 1}})
+        self._one_step({"at": 0, "target": "body{color:red}", "set": {"opacity": 1}})
+        self._one_step({"at": 0, "target": "div", "set": {"opacity": 1}})
+        # 合法复合 CSS 选择器在槽位页同样放行
+        validate_images_json({"seg4": {"src": "images/seg4.svg", "animate": {
+            "steps": [{"at": 0, "target": "#a .b > [data-x='1']",
+                       "set": {"opacity": 1}}]}}})
 
     def test_legacy_contract_names_point_at_the_rename(self):
         """旧写法（director / evolve / derive）不静默忽略：它们是"改了没生效"的头号来源。"""
@@ -124,14 +129,20 @@ class CheckAnimate(unittest.TestCase):
         self.assertEqual(errs, [])
 
     def test_camera_key_flagged_on_slot_layout(self):
-        # 契约层也挡（那里读得到版式），这里再挡一次：gen 阶段直接吃
-        # images.json 的路径不止一条
+        # 槽位内部元素写 scale/x/y 是局部元素位移缩放，不再被当成「调机位」连坐禁掉
         errs, _ = AN.check_animate(SEG_A_SVG, {"steps": [
-            {"at": 1, "target": "#dot", "to": {"scale": 1.4}}]}, "seg-a",
+            {"at": 1, "target": "#dot", "to": {"scale": 1.4, "x": 20}}]}, "seg-a",
+            full_bleed=False)
+        self.assertEqual(errs, [])
+        # 复合选择器匹配不到明确 #id 才报；带合法 #id 或纯 class 组合交给浏览器求值
+        errs, _ = AN.check_animate(SEG_A_SVG, {"steps": [
+            {"at": 1, "target": "#dot .sub", "to": {"opacity": 0.5}}]}, "seg-a",
+            full_bleed=False)
+        self.assertEqual(errs, [])
+        errs, _ = AN.check_animate(SEG_A_SVG, {"steps": [
+            {"at": 1, "target": "#nope .sub", "to": {"opacity": 0.5}}]}, "seg-a",
             full_bleed=False)
         self.assertEqual(len(errs), 1)
-        self.assertIn("scale", errs[0])
-        self.assertIn("canvas", errs[0])
 
     def test_camera_key_on_full_bleed_is_fine(self):
         svg = SEG_A_SVG.replace("<g id=\"base\">", "<g id=\"cam\"><g id=\"base\">") \

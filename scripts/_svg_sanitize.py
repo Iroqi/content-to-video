@@ -811,14 +811,134 @@ def _namespace_svg_tree(root, root_id):
             el.text = _scope_style_text(el.text, root_id, prefix, aliases)
 
 
+_SIMPLE_SELECTOR_RE = re.compile(r"[#.]" + _CSS_NAME)
+
+
+def _split_selector_list(selector):
+    """按顶层逗号拆选择器列表（忽略属性值、函数参数与引号里的逗号）。"""
+    parts, buf = [], []
+    depth_b = depth_p = 0
+    quote = None
+    for ch in selector:
+        if quote:
+            buf.append(ch)
+            if ch == quote:
+                quote = None
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+            buf.append(ch)
+            continue
+        if ch == "[":
+            depth_b += 1
+        elif ch == "]":
+            depth_b = max(0, depth_b - 1)
+        elif ch == "(":
+            depth_p += 1
+        elif ch == ")":
+            depth_p = max(0, depth_p - 1)
+        if ch == "," and depth_b == 0 and depth_p == 0:
+            piece = "".join(buf).strip()
+            if piece:
+                parts.append(piece)
+            buf = []
+        else:
+            buf.append(ch)
+    piece = "".join(buf).strip()
+    if piece:
+        parts.append(piece)
+    return parts
+
+
+def _scope_complex_branch(branch, root_id, prefix, root_orig_id):
+    """复合选择器分支内的 #id / .class 换成净化后的前缀名（不动属性值字符串）。"""
+    out, buf, depth_b = [], [], 0
+    quote = None
+
+    def flush():
+        text = "".join(buf)
+        if not text:
+            return ""
+        def sub(m):
+            tok = m.group(0)
+            if tok[0] == "#":
+                name = tok[1:]
+                if name == root_id or (root_orig_id and name == root_orig_id):
+                    return "#" + root_id
+                return "#" + prefix + name
+            return "." + prefix + tok[1:]
+        return _SIMPLE_SELECTOR_RE.sub(sub, text)
+
+    i = 0
+    while i < len(branch):
+        ch = branch[i]
+        if quote:
+            out.append(ch)
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ('"', "'") and depth_b > 0:
+            out.append(ch)
+            quote = ch
+            i += 1
+            continue
+        if ch == "[":
+            out.append(flush())
+            buf = []
+            depth_b += 1
+            out.append(ch)
+        elif ch == "]" and depth_b > 0:
+            out.append("".join(buf))
+            buf = []
+            depth_b -= 1
+            out.append(ch)
+        elif depth_b == 0:
+            buf.append(ch)
+        else:
+            out.append(ch)
+        i += 1
+    out.append(flush() if depth_b == 0 else "".join(buf))
+    scoped = "".join(out).strip()
+    root_ref = "#" + root_id
+    if scoped == root_ref or scoped.startswith(root_ref + " ") or scoped.startswith(root_ref + ">"):
+        return scoped
+    return root_ref + " " + scoped
+
+
 def rewrite_inline_svg_selector(selector, markup):
-    """作者选择器 → 指定净化产物的作用域选择器；非简单 #id/.class 原样返回。
+    """作者选择器 → 指定净化产物的作用域选择器。
+
+    简单 `#id` / `.class` 保持原有的逐字节产物（golden 不变）；复合选择器
+    （后代/子代/属性/伪类/逗号列表）逐分支把 id 与 class 换成命名空间前缀名，
+    并整体收进 `#root_id` 之下；多分支包成 `:is(...)`，确保调用方再前置
+    `#img-{sid} ` 时**所有分支**都留在本段作用域内，不串台、不漏到页外。
 
     渲染与生成期校验必须消费同一份 markup，否则一边用原名、一边用净化后的名字，
     动画会静默落空。这里不猜 namespace，直接读产物根 id，保证两边永远同源。
     """
-    if not isinstance(selector, str) or not re.fullmatch(r"[#.]" + _CSS_NAME, selector):
+    if not isinstance(selector, str) or not selector.strip():
         return selector
+    if not re.fullmatch(r"[#.]" + _CSS_NAME, selector):
+        # 裸标签/通配符等非 #/./[ 起头的串不属于 animate target 选择器，原样放行，
+        # 避免把普通字符串误加作用域前缀。
+        if not selector.lstrip().startswith(("#", ".", "[")):
+            return selector
+        try:
+            root = ET.fromstring(markup)
+        except ET.ParseError:
+            return selector
+        root_id = root.get("id", "")
+        if root.get(_SCOPE_DATA) != "1" or not root_id:
+            return selector
+        prefix = root_id + "--"
+        root_orig_id = root.get(_ORIGINAL_ID)
+        branches = [_scope_complex_branch(b, root_id, prefix, root_orig_id)
+                    for b in _split_selector_list(selector)
+                    if b.startswith(("#", ".", "["))]
+        if not branches:
+            return selector
+        return branches[0] if len(branches) == 1 else ":is(" + ", ".join(branches) + ")"
     try:
         root = ET.fromstring(markup)
     except ET.ParseError:

@@ -252,7 +252,12 @@ class Schema(unittest.TestCase):
                 self._one_step({"at": 0, "target": "#a", "to": vars_})
 
     def test_bad_target_rejected(self):
-        self._one_step({"at": 0, "target": "#a .b", "set": {"opacity": 1}})
+        # 复合选择器放行；会破坏 CSS/脚本结构或越出作用域的写法仍拒
+        for bad in ('#a{fill:red}', 'body', '#a url(https://x)', '#a; drop'):
+            self._one_step({"at": 0, "target": bad, "set": {"opacity": 1}})
+        for good in ('#a .b', '.grp > .item:nth-child(2)', '[data-role="node"]'):
+            validate_images_json({"seg4": {"src": "images/seg4.svg", "animate": {
+                "steps": [{"at": 0, "target": good, "set": {"opacity": 1}}]}}})
 
     def test_negative_and_bool_at_rejected(self):
         self._one_step({"at": -1, "target": "#a", "set": {"opacity": 1}})
@@ -503,47 +508,63 @@ class TweenKnobContract(unittest.TestCase):
         for step in steps:
             self._ok(step)
 
-    def test_infinite_repeat_rejected_everywhere_by_default(self):
-        """`repeat:-1` 不再"运行期按片长折算"，直接在契约层拒。
-
-        病根：GSAP 把无限循环按 REPEAT_DELAY=1e10 折算总时长，整条时间线从此是 1e10
-        量级——按时刻取帧、预览进度条、跨段接续三处一起失效，而"按时刻取帧"是核对
-        成片的唯一手段。正当的稳态循环（呼吸/漂移）由模板层按片长折算，不经过作者。
-        放宽档只给预览：`_images_schema.allow_infinite_loop(True)`（gen 的
-        --allow-infinite-loop），且 gen 入口拒绝它与真渲染同时出现。
-        """
+    def test_infinite_repeat_folds_to_finite_window_span(self):
+        """`repeat:-1` 契约层直接放行，生成期按可见窗口折成有限遍（不碰 1e10）。"""
+        from _timeline import fold_infinite_repeats, beat_positions, beat_span
+        sents = [{"start_time": 0.0, "duration": 10.0}]
+        raw = [{"at_time": 0.0, "target": "#n", "to": {"opacity": 0.4},
+                "duration": 1.0, "repeat": -1}]
+        folded = fold_infinite_repeats(raw, sents, 0.0, 10.0, 0.6)
+        self.assertEqual(raw[0]["repeat"], -1)          # 不改原数据
+        self.assertIsInstance(folded[0]["repeat"], int)
+        self.assertGreaterEqual(folded[0]["repeat"], 1)
+        pos, dur = beat_positions(folded, sents, 0.0, 0.6)[0]
+        span = beat_span(folded[0], dur)
+        self.assertIsNotNone(span)
+        self.assertGreaterEqual(pos + span, 10.0)       # 铺满可见窗口
+        self.assertLess(pos + span, 11.0)               # 且不超出窗口一个周期以上
+        # 相对游标链：前一条无限循环折成 N 遍后，后一条 "+0" 必须排在它的真实跨度之后
+        chain = [
+            {"at_time": 0.0, "target": "#n", "to": {"x": 10},
+             "duration": 1.0, "repeat": -1},
+            {"at_time": "+0", "target": "#n", "to": {"y": 20}, "duration": 0.5},
+        ]
+        folded_chain = fold_infinite_repeats(chain, sents, 0.0, 4.0, 0.6)
+        positions = beat_positions(folded_chain, sents, 0.0, 0.6)
+        first_span = beat_span(folded_chain[0], positions[0][1])
+        self.assertAlmostEqual(positions[1][0], positions[0][0] + first_span, places=4)
+        # 窗口不足一个周期时至少演满一遍（repeat:0），不硬凑两遍越界两倍
+        short = fold_infinite_repeats(raw, sents, 0.0, 0.4, 0.6)
+        self.assertEqual(short[0]["repeat"], 0)
         for step in ({"at": 0, "target": "#n", "count": {"to": 5}, "repeat": -1},
                      {"at": 0, "target": "#a", "draw": True, "repeat": -1},
                      {"at": 0, "target": "#t", "type": {}, "repeat": -1}):
-            self._bad(step, "repeat:-1", "1e10")
+            self._ok(step)
 
     def test_infinite_repeat_allowed_under_preview_flag(self):
-        from _images_schema import allow_infinite_loop
+        from _images_schema import allow_infinite_loop, raw_infinite_allowed
         allow_infinite_loop(True)
         try:
+            self.assertTrue(raw_infinite_allowed())
             self._ok({"at": 0, "target": "#n", "count": {"to": 5}, "repeat": -1})
         finally:
             allow_infinite_loop(False)
-        # 关掉之后同一份数据重新被拒——开关是进程级状态，不是一次性豁免
-        self._bad({"at": 0, "target": "#n", "count": {"to": 5}, "repeat": -1},
-                  "repeat:-1")
+        self.assertFalse(raw_infinite_allowed())
+        # 开关只控制「要不要保留裸 -1 不折叠」，契约层两种模式都收 -1
+        self._ok({"at": 0, "target": "#n", "count": {"to": 5}, "repeat": -1})
 
-    def test_infinite_repeat_rejected_for_morph(self):
-        """morph 有两条理由拒 `repeat:-1`：采样要终点，且无限循环本身已被拒。
-
-        放宽档下仍要拒 morph 这一条——两个理由各管一件事，先命中的是"无限循环"
-        那条（顺序在 `_validate_repeat_yoyo` 里，早于 morph 的采样判据）。
-        """
-        from _images_schema import allow_infinite_loop
+    def test_infinite_repeat_morph_folds_before_sampling(self):
+        """morph 配 repeat:-1 也先折成有限遍再采样，采样器永远拿到确定的周期数。"""
+        from _timeline import fold_infinite_repeats, beat_span
         step = {"at": 0, "target": "#p", "morph": {"from": "M 0 0 L 1 1",
                                                    "to": "M 0 5 L 1 9"},
-                "repeat": -1}
-        self._bad(step, "repeat:-1")
-        allow_infinite_loop(True)
-        try:
-            self._bad(step, "没有终点可采")
-        finally:
-            allow_infinite_loop(False)
+                "duration": 1.0, "repeat": -1}
+        self._ok(step)
+        sents = [{"start_time": 0.0, "duration": 5.0}]
+        folded = fold_infinite_repeats([step], sents, 0.0, 5.0, 0.6)
+        self.assertGreaterEqual(folded[0]["repeat"], 1)
+        self.assertAlmostEqual(beat_span(folded[0], 1.0),
+                               (folded[0]["repeat"] + 1) * 1.0)
 
     def test_zero_duration_rejected_for_morph(self):
         """duration:0 的形变采不出中间态，成片里是瞬跳——不是"很快"，是没有。

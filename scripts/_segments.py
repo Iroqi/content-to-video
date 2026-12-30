@@ -181,8 +181,11 @@ def seg_layout(seg):
 def is_next_page_continuing(segs, i):
     """第 i 页之后紧接着的那一页，是不是**接着这一页的画面往下演**。
 
-    判据两条：两页同一张 `src`，且第 i 页写了 `animate`（没写的页没有可接续的
-    元素态，那张图就是一张静图）；**外加一条前置**：第 i 页是满幅版式。
+    物理前提三条：两页同一张 `src`、第 i 页是满幅版式、第 i 页写了 `animate`
+    （内联 SVG 在同页 id 不撞车、有可搬元素态才谈得上接续）。
+    **显式开关 `carry`（布尔，写在 images.json 条目上）**：任一页写 `carry: false`
+    都显式关掉接续，让下一页独立重演；写 `carry: true` 则在物理前提满足时强制接续。
+    不写 `carry` 时走默认自动判据（即下面三条同时成立就接续）。
 
     为什么前置是满幅版式：槽位页的构图归模板（标题区、配图槽、句子流三层），
     制作者的两页之间隔着一条擦除 + 配图入场的页界，这是**版式语义**而不是回弹；
@@ -198,6 +201,8 @@ def is_next_page_continuing(segs, i):
     if i + 1 >= len(segs):
         return False
     here, nxt = segs[i], segs[i + 1]
+    if here.get("carry") is False or nxt.get("carry") is False:
+        return False
     src = here.get("src")
     return (bool(src) and src == nxt.get("src")
             and is_full_bleed(here)

@@ -397,6 +397,16 @@ ROUTES = [
         "level": "read",
     },
     {
+        "id": "out.free",
+        "keywords": ("自由创作档", "自由写动画", "自己写动画", "自定义 HTML",
+                     "WebGL", "Canvas", "canvas 动画", "不受版式限制", "free_project"),
+        "doc": "references/rendering.md",
+        "heading": "自由创作档：只借时间轴与渲染器，画面全由你写",
+        "stage": 4,
+        "when": "不想套固定版式或 animate 槽位契约，要直接写自定义 HTML/Canvas/WebGL/GSAP",
+        "level": "read",
+    },
+    {
         "id": "out.perf",
         "keywords": ("渲染太慢", "渲染慢", "性能", "参数调优", "渲染超时", "渲染卡住"),
         "doc": "references/rendering.md",

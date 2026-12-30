@@ -688,11 +688,12 @@ class DirectorDraft(unittest.TestCase):
         # 真契约：带 repeat/yoyo 的草稿必须能直接过 images.json 的 animate 校验
         validate_images_json({"seg7": {"src": "images/seg7.svg",
                                        "animate": {"steps": steps}}})
-        # 同一份判据在脚手架侧也拒无限循环
-        with self.assertRaises(ValueError) as cm:
-            self.fragment({"elements": [{"kind": "circle", "id": "d", "cx": 400,
-                                         "cy": 100, "r": 10, "repeat": -1}]})
-        self.assertIn("repeat:-1", str(cm.exception))
+        # 无限循环 repeat:-1 在脚手架与契约层同样放行（生成期再按页窗口折有限遍）
+        draft = self.fragment({"elements": [{"kind": "circle", "id": "d", "cx": 400,
+                                            "cy": 100, "r": 10, "repeat": -1}]})
+        self.assertEqual(draft["steps"][0]["repeat"], -1)
+        validate_images_json({"seg7": {"src": "images/seg7.svg",
+                                       "animate": {"steps": draft["steps"]}}})
 
     def test_repeat_on_structure_element_is_refused(self):
         """结构底不进 steps，写了等于没写；又没有"哪一拍"可反复，当场拒。"""

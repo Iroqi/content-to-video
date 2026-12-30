@@ -204,3 +204,39 @@ def beat_positions(steps, sentences, seg_start, default_duration):
             cursor = pos
     return out
 
+
+def fold_infinite_repeats(steps, sentences, seg_start, window_end, default_duration):
+    """把 `repeat:-1` 按本页可见窗口折算成有限 `repeat`，返回新的步骤列表。
+
+    作者写 `-1` 的意图是「演到这一页结束」，不是「把 GSAP 总时长撑成 1e10」。
+    这里用 `beat_positions` 算各拍落点（与渲染端同一函数），把每一拍无限循环
+    折成 `repeat = max(1, ceil(max(剩余窗口, 单遍时长) / 单遍时长)) - 1`：最后一遍
+    的终点越过或到达页界（页界后由下一页盖住），循环铺满整页且总跨度回到真实秒数量级，
+    接续烘焙、出窗门禁与 morph 采样也因此都能拿到确定的收尾态。相对游标
+    `at_time:"+N"` 在折叠后按真实总跨度推进，因此折完会重算一次落点再校一遍。
+
+    不改原列表；锚点越界等由 `beat_positions` 报 ValueError 的情形原样返回
+    （错误由既有的 at 越界判据统一汇报，不在这里重复炸）。
+    """
+    steps = list(steps or [])
+    if not any(isinstance(s, dict) and s.get("repeat") == -1 for s in steps):
+        return steps
+
+    def _apply(base, positions):
+        out = []
+        for orig, st, (pos, dur) in zip(steps, base, positions):
+            st = dict(st)
+            if orig.get("repeat") == -1 and dur > 0:
+                rem = (float(window_end) - pos
+                       if window_end is not None else dur * 4)
+                cycles = max(1, int(math.ceil(max(rem, dur) / dur)))
+                st["repeat"] = cycles - 1
+            out.append(st)
+        return out
+
+    try:
+        out = _apply(steps, beat_positions(steps, sentences, seg_start, default_duration))
+        return _apply(out, beat_positions(out, sentences, seg_start, default_duration))
+    except ValueError:
+        return steps
+

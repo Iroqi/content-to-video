@@ -11,19 +11,17 @@
     python scripts/check_svg.py images/seg3.svg --layout canvas --aspect landscape
     python scripts/check_svg.py images/ --layout auto         # 混用目录：逐文件推断档位
 
-检查项（error 让退出码为 1，warn 只提示）：
-  - 根节点：纯数字 width/height 或 viewBox；槽位版式必须 4:3，整页画布与图版
-    必须与画幅等比（竖屏 1080×1440、横屏 1920×1080）                     [error]
+检查项（error 让退出码为 1，warn 只提示；审美与取景取舍一律走 warn）：
+  - 根节点：读不出纯数字 width/height 或 viewBox、或宽度为 0                   [error]
+    槽位版式非 4:3、整页画布与画幅不等比（竖屏 1080×1440、横屏 1920×1080）[warn]
   - 安全：<script>、on* 事件属性、<foreignObject>、外链资源（http/https）、
     DOCTYPE/ENTITY                                                      [error]
   - 字号：按"画布宽 ÷ SVG 宽"折算后的最终 px 低于 26px                   [warn]
     写成 em/%/class 读不出绝对值的文字数量                              [warn]
   - 对比度：文字用字面 hex 填充时，对**主题渐变的最坏一档** stop 算 WCAG 对比度；
-    低于 3:1 为 error，低于 4.5:1 为 warn（页底各档 stop 本身就是 1.0:1，当文字色
-    即 error）。整页画布只 warn 不 error：画布上
-    的字可能压着自己画的浅色局部底板，按页底算出来的数对它不成立
+    低于 4.5:1（含低于 3:1）均给 warn——文字可能压作者自画的局部底板，不替取景判死
   - 透明度：文字带 opacity / fill-opacity < 0.8                          [warn]
-    （整页画布上的 opacity=0 除外：那是导演逐拍点亮的起始态，终帧才亮）
+    （整页画布上的 opacity=0 除外：那是逐拍点亮的起始态，终帧才亮）
   - 铺满整幅的背景 <rect>：槽位版式会在页面上形成一圈色差框；整页画布会盖掉模板本来
     就在这一页底下的三层背景（渐变 / 网格 / accent 氛围光）                          [warn]
   - 含中文却没有任何 font-family（<img> 载入读不到页面字体）             [warn]
@@ -32,15 +30,9 @@
     （盲区：只投到 y 轴，横向留白、挤成一团、一根贯穿上下的细线占位都看不见）
   - 墙钟动画（SMIL <animate*> / CSS animation / transition）：无法与口播
     时间轴同步，提示改用 images.json 的 animate                        [warn]
-  - 图元越出画布边界：rect/circle/ellipse/line/polygon/polyline 与 path 的
-    精确几何、以及文字的**完整包围盒**（纵向基线上下 + 横向按锚点展开的字宽估算）
-    超出 viewBox。文字横向对 start/end/middle 三档锚点都按"锚点 + 估算字宽"算出的
-    整段区间查，不再只在锚点坐标本身出画布时才报——锚点进了画布、但文字整体向左/
-    向右探出被 cover 裁掉的那类截断也会拦下（本批日报 seg2/seg3/seg7 的条形图标签
-    就是漏在这条旧规则上）。cover 对槽位图按框裁切、画布页就是成片的一页，越界
-    内容必然被裁掉/出画——
-    跟"比例不等"是同一类"贴边内容会丢"的失败模式。带 transform 祖先的
-    元素跳过（最终位置静态算不出，不误报）                          [error]
+  - 图元/文字越出画布边界：rect/circle/ellipse/line/polygon/polyline 与 path 的
+    精确几何、以及文字的完整包围盒超出 viewBox（cover 下可能裁边；出血/越界排版
+    若是有意为之可忽略；带 transform 祖先的元素跳过）                   [warn]
   - 线条端点悬空：line/polyline/带描边的开 path，首尾端点在 4‰ 画幅内没有落到
     任何**别的**元素上（自己的线段不算）。只查 stroke 可见的元素；有意悬空的
     装饰线（canvas_kit 的 rule/下划线）加 `data-free-ends` 跳过        [warn]
@@ -468,8 +460,8 @@ def check_file(path, layout, aspect, theme, resolved=None, draft=False):
     """查一个 SVG；`resolved` 给 dict 时写入 `--layout auto` 实际用的 (档位, 画幅)，
     调用方要把"按哪一档查的"打给人看。
 
-    `draft` 松开四条只有定稿才有资格判死的判据：槽位比例与槽位对比度 error 降
-    warn、端点悬空静音、满幅底板提示合并。安全类与画布档的比例/越界照旧 error。
+    `draft` 只是减少探索期噪音：端点悬空静音、满幅底板提示合并成一条。比例、
+    对比度、字号与越界本来就只给 warn；安全类 error 任何档都照旧。
 
     退役档（plate）在**这里**归一，不在 CLI 入口：下面所有判据都靠
     `layout in FULL_BLEED` 分流，而 FULL_BLEED 里早已没有 plate。归一跟着 argparse
@@ -526,15 +518,11 @@ def check_file(path, layout, aspect, theme, resolved=None, draft=False):
         # 推断失败时不再叠一条"比例不等比"——同一件事说两遍，且第二遍的说法
         # （目标 4:3）会让人以为是槽位图画错了，其实是谁都不知道它该按哪档查。
         if not _infer_err and not same_aspect(w, h, (cw, ch_)):
-            if draft and layout == "slot":
-                # 槽位是 cover 取景，比例错了代价只是边缘字被裁；草稿期画个大概
-                # 比例就该被放行，定稿前按目标比例重排即可（画布档不松：全页
-                # 无裁切兜底，比例错构图就是错，草稿里也站不住）。
-                warns.append(f"比例 {w:g}×{h:g}（{w / h:.3f}）与目标 {label} 不等比——"
-                             f"草稿档降为提示：cover 会裁掉贴边内容，定稿前按目标比例重排")
-            else:
-                errors.append(f"比例 {w:g}×{h:g}（{w / h:.3f}）与目标 {label} 不等比；"
-                              f"cover 会裁掉贴边内容，请改根节点尺寸后重排，别缩内容凑比例")
+            # 比例是否贴合框是构图取舍（作者可接受 cover 裁边、也可靠 viewBox 留白），
+            # 不再判死，只如实提醒裁切代价；想完全不裁可改 preserveAspectRatio meet。
+            warns.append(f"比例 {w:g}×{h:g}（{w / h:.3f}）与目标 {label} 不等比——"
+                         f"cover/slice 会裁掉贴边内容（默认已改提示，不阻断出片）；"
+                         f"若不想裁切请改根节点比例或 preserveAspectRatio")
         # scale 把 viewBox 系的字号/坐标折算成槽位像素，分母必须是 **viewBox 宽**：
         # 缩放写法（width="800" viewBox="0 0 400 300"）下拿固有宽度当分母，折算
         # 字号、安全边距全部少算一半——该 warn 的不 warn（小字号读不出来），该拦
@@ -674,13 +662,12 @@ def check_file(path, layout, aspect, theme, resolved=None, draft=False):
                                  f"{c:.1f}:1（<4.5:1）。它若直接落在页底上就是看不清；若压在"
                                  f"自己画的浅色底板上，本条不成立可忽略。画布的氛围光还会再吃一档")
                 elif c < 3:
-                    if draft:
-                        # 槽位字真落在页底渐变上，<3:1 定稿必拦；草稿期颜色未定，
-                        # 先降成提示不挡探索（画布档本就只 warn，走不到这里）。
-                        warns.append(f"文字 {content.strip()[:12]!r} 填充 {fh} 对 {theme} 页底对比度"
-                                     f"仅 {c:.1f}:1（<3:1）——草稿档降为提示，定稿自查会拦")
-                    else:
-                        errors.append(f"文字 {content.strip()[:12]!r} 填充 {fh} 对 {theme} 页底对比度仅 {c:.1f}:1（<3:1）")
+                    # 字可能压在自己画的局部底板上（或本来就是暗纹/水印），按页底
+                    # 最坏一档算出的比值只是下限参考，降为提示不判死；真实可读性
+                    # 由 hyperframes check 的浏览器局部对比度与成片抽帧复核。
+                    warns.append(f"文字 {content.strip()[:12]!r} 填充 {fh} 对 {theme} 页底最坏档对比度仅 "
+                                 f"{c:.1f}:1（<3:1）。若直接落在页底上需调亮/调暗；"
+                                 f"若压在自己画的底板上或属装饰字可忽略")
                 elif c < 4.5:
                     warns.append(f"文字 {content.strip()[:12]!r} 填充 {fh} 对 {theme} 页底对比度 {c:.1f}:1（<4.5:1），"
                                  f"还会被 accent 辉光再吃一档")
@@ -716,7 +703,7 @@ def check_file(path, layout, aspect, theme, resolved=None, draft=False):
             if vb_w and vb_h and not has_transform_ancestor(el):
                 msg = _text_oob(el, inherited, vb_w, vb_h)
                 if msg:
-                    errors.append(msg)
+                    warns.append(msg + "（越界提示：若是画外飞入/飞出的起始坐标或出血构图可忽略）")
                 ty = _parse_num(el.get("y")) or 0.0
                 tx = _parse_num(el.get("x"))
                 if px is not None and tx is not None:
@@ -759,9 +746,9 @@ def check_file(path, layout, aspect, theme, resolved=None, draft=False):
                 if b:
                     x0, y0, x1, y1 = b
                     if x0 < -1e-6 or y0 < -1e-6 or x1 > vb_w + 1e-6 or y1 > vb_h + 1e-6:
-                        errors.append(
+                        warns.append(
                             f"图元越出画布（{x0:g},{y0:g}–{x1:g},{y1:g}，画布 {vb_w:g}×{vb_h:g}）"
-                            "——cover 会裁掉贴边内容，把图元整体移进画布")
+                            "——slice/cover 会裁掉贴边部分；若是画外飞入起始位或刻意出血可忽略")
         _fill = _prop(el, "fill")
         _stroke = _prop(el, "stroke")
         fill_on = _fill is None or (_fill.strip().lower() != "none")
@@ -891,8 +878,8 @@ def check_file(path, layout, aspect, theme, resolved=None, draft=False):
                      f"提示合并为这一条——定稿自查会逐条点名，铺满幅底要自己确认"
                      f"不是色差框/死平")
     if draft:
-        warns.append("草稿档（--draft）：槽位比例/对比度 error 已降为 warn、端点悬空已静音、"
-                     "满幅底板提示已合并——定稿自查请去掉 --draft 跑全量判据")
+        warns.append("草稿档（--draft）：端点悬空已静音、满幅底板提示已合并"
+                     "（比例/对比度/字号/越界本就只报 warn）——定稿自查可去掉 --draft")
     return errors, warns
 
 
@@ -922,8 +909,8 @@ def main():
                     help="画幅（默认 portrait）。显式 --layout 时按它取框；"
                          "--layout auto 下整页画布的比例能定画幅，会覆盖它")
     ap.add_argument("--draft", action="store_true",
-                    help="草稿档：槽位比例/对比度 error 降 warn、端点悬空静音、满幅底板提示合并。"
-                         "探索期画草图用；定稿自查请去掉本旗标（安全类与画布档判据照旧 error）")
+                    help="草稿档：端点悬空静音、满幅底板提示合并（比例/对比度等本就只 warn）。"
+                         "探索期减少噪音用；安全类判据在任何档都照旧 error")
     args = ap.parse_args()
 
     files = collect(args.paths)

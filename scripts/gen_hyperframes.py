@@ -149,7 +149,7 @@ from _ease import allow_extra as ease_allow_extra  # noqa: E402  宽松档的开
 from _manifest_schema import load_timing_manifest  # noqa: E402
 from _animate import animate_of, check_animate  # noqa: E402  编排的唯一入口
 from _images_schema import (load_images_json, classify_media_path,  # noqa: E402
-                            is_svg_path,
+                            is_svg_path, raw_infinite_allowed,
                             allow_infinite_loop as infinite_loop_allow)  # noqa: E402  宽松档开关
 from _segments import (is_full_bleed, is_next_page_continuing,  # noqa: E402
                        sids_needing_image, seg_layout, seg_subtitle,
@@ -171,7 +171,7 @@ from _stage_carry import (bake_settled_state, carry_pages,  # noqa: E402
                           rebase_inline_svg_namespace,
                           rewrite_inline_svg_animate_targets)
 from _timeline import (DEFAULT_FPS, beat_positions, beat_span,  # noqa: E402
-                       beat_cycles, duration_tolerance)
+                       beat_cycles, duration_tolerance, fold_infinite_repeats)
 
 from _theme import _THEMES as THEME_NAMES  # noqa: E402  主题注册表（CLI 选项唯一真源）
 from html_renderer import (  # noqa: E402
@@ -515,10 +515,10 @@ def slot_svg_ratio_errors(images, segments, out_dir, box_w, box_h, draft=False):
     两个答案。
 
     代价是**裁边**不是撑破画幅：SVG 塞进 4:3 槽位走 cover，比例对不上就切边，画在边缘
-    的字跟着消失，而作者拿到的 HTML 里它还在。`hyperframes check` 只报
-    container_overflow，读者看不出该改根节点还是改内容，所以在这里拦并给出槽位尺寸。
+    的字跟着消失。比例失配恒给 warn（裁切取景可由作者取舍，不拦生成）；只有根节点
+    固有尺寸读不出才报 error。`draft` 参数保留给调用方签名兼容。
 
-    栅格图不查：照片里没有"画在里面的字"，比例失配只是取景裁边。`draft=True` 降为 warn。
+    栅格图不查：照片里没有"画在里面的字"，比例失配只是取景裁边。
     """
     errs, warns = [], []
     for seg in segments:
@@ -541,21 +541,16 @@ def slot_svg_ratio_errors(images, segments, out_dir, box_w, box_h, draft=False):
             warns.append(f"段落 '{sid}' 的配图 {src} {note}——内容按 "
                          f"preserveAspectRatio 在这一框里留白或拉伸，成片里画在"
                          f"边缘的字可能跟着变形。让 width/height 与 viewBox 同比例")
-        # 判据走 _template.same_aspect：check_svg 的自查与这里的生成期门禁是同一
-        # 个问题（"cover 会不会裁掉贴边的字"），容差只有一份（SVG_ASPECT_TOL）。
+        # 比例是否贴框交给作者取舍：不等比只提醒 cover 裁边代价，不再 exit 拦生成。
         if not same_aspect(sw, sh, (box_w, box_h)):
             _ratio_msg = (
                 f"段落 '{sid}' 的配图 {src} 是 {sw:g}×{sh:g}，与槽位框 "
-                f"{box_w}×{box_h}（4:3）不等比——object-fit:cover 会切掉边去填满"
-                f"这个框，画在图边缘上的字跟着消失（宽高各差 "
+                f"{box_w}×{box_h}（4:3）不等比——object-fit:cover / slice 会切掉边去填满"
+                f"这个框（宽高差约 "
                 f"{abs(sw / box_w - 1) * 100:.0f}% / "
-                f"{abs(sh / box_h - 1) * 100:.0f}%）。hyperframes check 对这种"
-                f"失配只说元素超出容器，看不出该改哪。按 {box_w}×{box_h} 重画"
-                f"这张 SVG")
-            if draft:
-                warns.append(_ratio_msg + "（草稿档降为提示，定稿生成会拦）")
-            else:
-                errs.append(_ratio_msg)
+                f"{abs(sh / box_h - 1) * 100:.0f}%）。若不想裁边，按 {box_w}×{box_h} "
+                f"重画或调整根节点比例；若裁切正是要的取景可忽略")
+            warns.append(_ratio_msg)
     return errs, warns
 
 
@@ -772,11 +767,9 @@ def canvas_layout_errors(images, segments, out_dir, canvas_w, canvas_h, draft=Fa
     四件事只有这里查得到（画布版式不生成标题层与句子流层，画面全靠那张图）：
 
     - **有配图**（error）：没图就只剩一条进度条空帧。
-    - **SVG 与当前画幅等比**：比例一错 cover 就切边，画在边缘的字（标题、kicker）
-      随之消失，而 `hyperframes check` 依旧 0 error。槽位版同类失配走
-      `slot_svg_ratio_errors`（对的是槽位框尺寸）。
-    - **缩放档**：等比不等于能读。2560×1440 的图塞进 1920 画幅要缩到 0.75，图内
-      26px 折算只剩 19.5px，跌破 `canvas.md`「文字与尺寸」的下限。
+    - **SVG 与当前画幅等比**（warn）：比例不等比时 cover/slice 可能裁边或留白，
+      给出提示但不替作者否决取景。槽位版同类检查走 `slot_svg_ratio_errors`。
+    - **缩放档**（warn）：图被整体缩小时折算 px 字号低于 26px 给提示，不拦生成。
     - **文案下落**（warn）：这一段旁白不会上画面，图内 `<text>` 数量是唯一能对上的账。
 
     照片/视频不验比例与字号，但整段无字照样给一条 warn。
@@ -816,10 +809,10 @@ def canvas_layout_errors(images, segments, out_dir, canvas_w, canvas_h, draft=Fa
                          f"判据（_svg_sanitize.root_px_size），两道门必须给同一个"
                          f"答案。让 width/height 与 viewBox 同比例")
         if not same_aspect(sw, sh, (canvas_w, canvas_h)):
-            errs.append(f"段落 '{sid}' 的画布 {src} 是 {sw:g}×{sh:g}，与当前画幅 "
-                        f"{canvas_w}×{canvas_h} 不等比——object-fit:cover 会把画在"
-                        f"图内的标题整块裁到画面外，而 check 看不见这种丢失。"
-                        f"按当前画幅重画这张 SVG（两画幅各出一版）")
+            warns.append(f"段落 '{sid}' 的画布 {src} 是 {sw:g}×{sh:g}，与当前画幅 "
+                         f"{canvas_w}×{canvas_h} 不等比——cover/slice 可能把画在边缘的"
+                         f"内容裁出画面。若接受该取景可忽略，否则按 {canvas_w}×{canvas_h} "
+                         f"调整 viewBox 比例")
             continue
         # 等比之后才算缩放：成片把 SVG 按 canvas_w/sw 放大或缩小，图内每个
         # 字号都乘这个系数。只有缩小的方向会跌破可读下限。
@@ -834,12 +827,8 @@ def canvas_layout_errors(images, segments, out_dir, canvas_w, canvas_h, draft=Fa
                        f"字号 {min_px:g}px 折算后只有 {min_px * scale:.1f}px，低于 "
                        f"{MIN_READABLE_FONT_PX}px 下限（成片压缩编码后读不出来）。"
                        f"按当前画幅原尺寸重画：竖屏 1080×1440、横屏 1920×1080")
-            if draft:
-                # 草稿档降为提示：探索期常拿大画幅的图先占位，字号读不出是"还没
-                # 按画幅定稿"的正常态；定稿生成（draft=False）仍判死。
-                warns.append(_fs_msg + "（草稿档降为提示，定稿生成会拦）")
-            else:
-                errs.append(_fs_msg)
+            # 字号下限只作可读性提醒（注释/刻度/装饰字常小于正文下限），不阻断出片。
+            warns.append(_fs_msg + "（提示：若属刻度/注释/装饰字可忽略）")
         elif min_px is None and scale < 0.999:
             warns.append(f"段落 '{sid}' 的画布 {src} 是 {sw:g}×{sh:g}，铺进 "
                          f"{canvas_w}×{canvas_h} 会整体缩到 {scale:.2f} 倍，但文件里"
@@ -1081,8 +1070,8 @@ def _beat_window_warnings(steps, sentences, seg_start, next_start, dflt_dur, car
                        "多半是 at_time 按旧配音手算后过期了：跟旁白的节拍改用 at（句序锚），"
                        "或把秒数调小")
         elif next_start is not None:
-            # 跨度按 beat_span 算（含 repeat，否则四倍误差）；repeat:-1 没有终点也不报
-            # ——它本来就被页界切掉。stagger 另加下界（见 _stagger_extra）。
+            # 跨度按 beat_span 算（含 repeat，否则四倍误差）；裸 repeat:-1 走到这里
+            # 只剩预览档保留它的情形，没有终点也不报。stagger 另加下界（见 _stagger_extra）。
             span = beat_span(step, dur)
             extra = _stagger_extra(step)
             total = None if span is None else span + extra
@@ -1272,9 +1261,32 @@ def animate_prepare(images, segments, out_dir):
     seg_by_id = {seg["id"]: seg for seg in segments}
     seg_pos = {seg["id"]: i for i, seg in enumerate(segments)}
     dflt_dur = _beat_default_duration()   # 与渲染端同一份缺省，否则落点算错
+    fold_inf = not raw_infinite_allowed()
+
+    def _fold_holder(holder):
+        if not fold_inf:
+            return
+        block = animate_of(holder)
+        steps = block.get("steps") if isinstance(block, dict) else None
+        if not steps or seg is None or not seg.get("sentences"):
+            return
+        sents = seg["sentences"]
+        seg_start = float(sents[0]["start_time"])
+        next_start = next_speech_start(segments, sid)
+        seg_end = float(sents[-1]["start_time"]) + float(sents[-1].get("duration", 0.0))
+        window_end = next_start if next_start is not None else seg_end
+        folded = fold_infinite_repeats(steps, sents, seg_start, window_end, dflt_dur)
+        if folded == steps:
+            return
+        if isinstance(holder.get("animate"), dict):
+            holder["animate"] = dict(holder["animate"], steps=folded)
+        else:
+            holder["steps"] = folded
+
     for sid, entry in (images or {}).items():
         seg = seg_by_id.get(sid)
         full_bleed = seg is not None and is_full_bleed(seg)
+        _fold_holder(entry)
         # 并置对比（src 是一对图）：两格各自可能写 animate，逐格净化内联。
         if isinstance(entry.get("src"), list):
             _prepare_compare_panes(sid, entry, out_dir, seg, segments, dflt_dur,
@@ -1882,9 +1894,8 @@ def _main(argv=None):
                              "在渲染里会静默退回缺省缓动，成片与预览看到的不一样，所以"
                              "带上它跑渲染会在入口被拒。")
     parser.add_argument("--allow-infinite-loop", action="store_true",
-                        help="放行 images.json 的 repeat:-1，只为预览看手感。无限循环"
-                             "会把 GSAP 总时长折算成 1e10 量级（按时刻取帧、进度条、"
-                             "跨段接续一起失效），所以带它跑渲染会在入口被拒。")
+                        help="预览看手感专用：保留 images.json 的裸 repeat:-1 不折算"
+                             "（默认 repeat:-1 会自动按页可见窗口折成有限遍数，可安全出片）。")
     parser.add_argument("--slot-no-image", action="store_true",
                         help="降级档（无生图能力时用）：槽位版式段缺图不再"
                              "空着一个大灰框，改为不放图槽、句子流占满内容区。"
@@ -1892,9 +1903,8 @@ def _main(argv=None):
                              "那两页没有图就没有画面。画面会明显素一些，"
                              "production_report 会点名。")
     parser.add_argument("--draft", action="store_true",
-                        help="草稿档总开关：一次放行全部迭代逃生口（缺图/坏 src 降级并占位、"
-                             "槽位比例与画布字号 error 降 warn、ease 放行）。只该出现在"
-                             "'看一眼结构'的路上；定稿生成请去掉（交付判据照旧全严）。"
+                        help="草稿档总开关：一次放行迭代逃生口（缺图/坏 src 降级并占位、"
+                             "ease 宽松档放行；槽位比例与画布字号本来就只提示不拦截）。"
                              "run.py --draft 会自动透传本旗标。")
     args = parser.parse_args(argv)
 
@@ -1906,10 +1916,9 @@ def _main(argv=None):
         # 放行必须早于任何契约校验（images.json 的 animate 校验就发生在下面的
         # load_images_json 里），否则宽松档写了也会先被钉固目录拒掉。
         ease_allow_extra(True)
-    if args.allow_infinite_loop or args.draft:
-        # 同一条理由、同一个位置。默认拒收 `repeat:-1` 见
-        # `_images_schema.allow_infinite_loop` 的注释。
-        infinite_loop_allow(True)
+    # 只有显式预览旗标才保留裸 repeat:-1（每次 main 都重写，防进程内复跑残留）；
+    # --draft 不豁免无限循环折算，否则草稿渲染把总时长撑到 1e10，按时刻取帧失效。
+    infinite_loop_allow(args.allow_infinite_loop)
     _init_visual_knobs(parser, args)
 
 
@@ -2193,8 +2202,10 @@ def _main(argv=None):
     # 侧就变了）。写完再判，报的是"你手上这份 HTML 的实际状态"，不是对模板的猜。
     _css_leaks = css_transform_leaks(_composition_css_text(), html)
     if _css_leaks:
-        print(f"[error] {leak_message(_css_leaks)}", file=sys.stderr)
-        sys.exit(1)
+        # 降为提示不判死：作者若刻意让 CSS 初始态 transform 与 GSAP 衔接（或外层已
+        # 分离），有权自己承担；静态后缀匹配本来就有误报面，不该一票否决整次生成。
+        print(f"[warn] {leak_message(_css_leaks)}（提示：CSS 静态 transform 与 GSAP "
+              f"补间可能互相覆盖，请预览确认实际生效层）", file=sys.stderr)
 
     # 复制预览脚本到 HTML 输出目录（index.html 引用同目录 preview.js）
     # 路径复用 html_renderer.ASSETS_DIR：资产位置只认一处，别在这再拼一遍

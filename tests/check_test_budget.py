@@ -174,7 +174,15 @@ TESTS = os.path.join(ROOT, "tests")
 # 且消息含定位为准、渲染以真实 generate_html 产物的 viewBox/字号/唯一 id/
 # 转义文本与 GSAP 行字面模式为准、晚出现注释以 HTML style 与段首 tl.set 的
 # opacity=0 为准、确定性以两次渲染逐字节相等为准。
-TOTAL_MAX_CASES = 2044
+# 2050：本轮新增「自由创作档脚手架 + B 路硬闸松绑」6 条用例。新能力只落在两处
+# 真源（脚手架入口 scripts/free_project.py、既有 animate 契约层 _images_schema.py /
+# 时间轴折算 _timeline.py），没有第二套生产逻辑；6 条全部并进既有契约文件
+# tests/test_run_orchestration.py（71 → 77，远低于单文件 120）。判据均为产物级：
+# 以 CLI 生成的 index.html 连续窗口覆盖/转义文本/音频暂存路径、防误覆盖文件内容、
+# --html-project 真实交接时 TTS 与生成器零调用且门禁渲染各跑一次、animate_prepare
+# 折叠后的有限 steps 与内联产物为准，不锁内部函数调用次数。既有 `repeat:-1` 与接续
+# 用例已原地改写复用，不再另开文件。
+TOTAL_MAX_CASES = 2050
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

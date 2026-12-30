@@ -46,7 +46,7 @@ verse 句子流（竖屏钉底；横屏排在左文字栏末、随栏垂直居�
 | `points` | 内容段（可不配图，**必带 `points`**） | 大标题 + 编号短结论列表（2–6 条、每条 ≤18 字） |
 | `blocks` | 内容段（可不配图，**必带 `blocks`**） | 标题 + 场景块栈：stat 大数字 / quote 引文 / bullets 清单 / steps 步骤 / compare 对照，1–4 块、按句落位 |
 
-- `points` / `blocks` 与版式**双向绑定**：写了版式没给字段报错，写了字段没写该版式也报错——都在契约层拦。块型与上限见 `references/blocks.md`。
+- `points` / `blocks` 与版式**双向绑定**：两边任缺一边都在契约层报错。块型与上限见 `references/blocks.md`。
 - 结构性页换版式用 `opening_layout` / `closing_layout`：不写 = `"hero"`（新默认），`"agenda"` 退回老目录卡，`"canvas"` 走整页海报；字段与上限**以 `references/writing.md` 为准**。
 
 #### agenda 卡的行数：少于 3 行撑不住这一版式
@@ -55,7 +55,7 @@ verse 句子流（竖屏钉底；横屏排在左文字栏末、随栏垂直居�
 
 生成期在 **≤2 行**时打 `[warn]`（3 行起每处留白降到 132px 以下，仍能成段）——行数少本身不是错，错的是**用 agenda 版式装一行内容**。改法：补一个能形成对比的内容段（开屏行数=内容段数），或换成 `canvas` 当海报。
 
-判据是纯静态算出来的（`html_renderer._agenda_list_budget`），不启动浏览器。横屏不判——那边 agenda 列是左栏文档流的一部分，剩余空间不归 `.agenda` 独占。
+判据纯静态（`html_renderer._agenda_list_budget`），不启浏览器。横屏不判——那边 agenda 列是左栏文档流的一部分。
 
 ### 开屏编排：agenda 的 full 与 hero 的钩子
 
@@ -65,17 +65,21 @@ hero 开屏（新默认）的编排真源 `animation.opening.hero`：标题从�
 
 ### 氛围与底色
 
-- 每段 accent 派生氛围光、槽位外发光、tagline 刻度条与进度条辉光（经 `color-mix`）——**选 accent 时注意它染整帧**；`bare-media` 的 SVG 槽位不吃外发光与描边。**背景网格中性无相**（细线走背景网格色、每四格叠一条更淡的主网格线，两道 mask 衰减把显形收回页缘），浓度按**成片**定在页底 1.20:1（别信浏览器预览）。外观比例收在 `_template.py` 的 `glow`、`frame`、`bg`、`surface` 四块，渲染器单源注入 `--ctv-glow-*` / `--ctv-fr-*` / `--ctv-bg-*` / `--ctv-sf-*`，CSS 不写字面比例——测试双向核对每枚令牌都有注入且都被消费。**卡片内多一道光照层**：`.seg-card::after` 的 background 叠了主光（`ambience.rx/ry/cx/cy`）、第二道暖光（`ambience.warm*`）、右下角 accent 回光（`bg.cornerGlowAlpha`）与暗角（`bg.vignette`）；根层另有颗粒伪元素 `body::after`（SVG feTurbulence）与 `.micro`（15px 点阵）——颗粒必须是伪元素，真实元素会被审计探针改成可命中、挡掉文字。**媒体取景框**：`.seg-image` 自身是带 `padding:--ctv-sf-media-pad` 的玻璃板（圆角、深投影、accent 柔光），图片/视频/SVG 各自裁内圆角；`bare-media`（SVG 配图）仍撤外发光与描边。**卡片内框**：`.seg-card>.grid` 内收 `--ctv-sf-card-radius` 的圆角内晕 —— 卡片本身不切角（切角会在页角露底）。**句子流暗垫（仅竖屏）**：`.verse::before` 渐隐到底色；垫层要求 `.verse` 是层叠上下文（`isolation`），否则掉到 `.bg/.grid` 下面。
+- 每段 accent 派生氛围光、槽位外发光、tagline 刻度条与进度条辉光（经 `color-mix`）——**选 accent 时注意它染整帧**；`bare-media` 的 SVG 槽位不吃外发光与描边。**背景网格中性无相**，浓度按**成片**定在页底 1.20:1（别信浏览器预览）。外观比例收在 `_template.py` 的 `glow`、`frame`、`bg`、`surface` 四块，渲染器单源注入 `--ctv-glow-*` / `--ctv-fr-*` / `--ctv-bg-*` / `--ctv-sf-*`，CSS 不写字面比例——测试双向核对每枚令牌都有注入且都被消费。**卡片内多一道光照层**：`.seg-card::after` 叠主光（`ambience.*`）、第二道暖光、右下角 accent 回光（`bg.cornerGlowAlpha`）与暗角（`bg.vignette`）；根层另有颗粒伪元素 `body::after`（SVG feTurbulence）与 `.micro`（15px 点阵）——颗粒必须是伪元素（真实元素会被审计探针改成可命中、挡掉文字）。**媒体取景框**：`.seg-image` 自身是带 `padding:--ctv-sf-media-pad` 的板（圆角、深投影、accent 柔光），图片/视频/SVG 各自裁内圆角。**卡片内框**：`.seg-card>.grid` 内收 `--ctv-sf-card-radius` 的圆角内晕——卡片本身不切角。**句子流暗垫（仅竖屏）**：`.verse::before` 渐隐到底色，垫层要 `.verse` 是层叠上下文（`isolation`）。
 
 ### 章节读数：`03/04` 与页底刻度排
 
-内容段按序编号（开屏/画布/接续页除外）：右上角 `03/04`，页底一排等宽短横——走过的格中性白、当前格 accent 且亮到播到的位置、后面灰（走过＝记录、当前＝状态，同色分不出哪格）。开关 `animation.chapterIndex.mode`：`bar`（默认，页底只有刻度排）/ `off`（刻度整层不出现，退回进度条）。两者同框就是两条同色不同长的亮条并排。
+内容段按序编号（开屏/画布/接续页除外）：**组件页的页码在刊头**（`.masthead` 右下 `01/04`，题头那枚 `.chapter-num` 由 CSS 隐藏、DOM 保留），槽位页仍是右上角 `03/04`；页底一排等宽短横——走过的格中性白、当前格 accent 且亮到播到的位置、后面灰（走过＝记录、当前＝状态，同色分不出哪格）。开关 `animation.chapterIndex.mode`：`bar`（默认，页底只有刻度排）/ `off`（刻度整层不出现，退回进度条）。两者同框就是两条同色不同长的亮条并排。
 
 - 编号不做数字滚动；入场跟标题同档、晚半拍。尺寸走 `_template.py`（`chapterTickHeight`/`chapterTickGap`）。
 - **刻度别画在进度条那条线上**：压在 4px 轨道上的竖线会读成"进度条断了一节"；它站在轨道上方。
 - **结尾页收束**：不编号，n 格依次亮满（`chapterIndex.duration` 均分，单格 ≤0.08s）。
 
 hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；statement / points / blocks 是内容段，照常编号。
+
+### 版式节奏：别让三页长成同一张
+
+写稿时**先排整片版式序列**：连续 2 段以上都用槽位版式，画面就读成"同一张卡换了文字"。节奏＝变化＋重复：`canvas` 当重拍、`statement` 一句站住当顿点、`points`/`blocks` 接并列信息、槽位页回稳定底；4 段的稿子至少 2 种版式。
 
 ## 配图
 

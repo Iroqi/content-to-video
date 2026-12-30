@@ -666,6 +666,15 @@ class TagCaseAndSlashEquivalence(unittest.TestCase):
                            + prefix + "verse)"])
         self.assertEqual(rewritten["bind"][0]["target"], "#" + rid + " #" + prefix + "a")
         self.assertEqual(rewritten["label"], "plain")
+        # 复合选择器：#id/.class 换前缀名并收进本 SVG 根；多分支包 :is() 保证外层
+        # `#img-sid ` 作用域对**所有**分支生效；属性字符串里的值不被误改写。
+        got = S.rewrite_inline_svg_selector(
+            ".grp > .verse[data-k='.a,1'], #a .verse", scoped)
+        self.assertEqual(
+            got,
+            ":is(#" + rid + " ." + prefix + "grp > ." + prefix
+            + "verse[data-k='.a,1'], #" + rid + " #" + prefix + "a ."
+            + prefix + "verse)")
 
         # standalone 模式只做安全净化：作者身份、尺寸、CSS 选择器与内部 url(#id)
         # 原样保留，绝不提前套内联命名空间或改成 100% cover。

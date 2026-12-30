@@ -35,7 +35,8 @@ from _ease import validate_ease as ease_validate
 from _ease import reject_overshoot as ease_reject_overshoot
 from _ease import (spring_zeta, SPRING_CARRY, SPRING_SETTLE_EPS,  # noqa: E402
                    SPRING_ZETA_MIN, SPRING_ZETA_MAX)
-from _timeline import DEFAULT_FPS, beat_positions, beat_span, beat_cycles
+from _timeline import (DEFAULT_FPS, beat_positions, beat_span, beat_cycles,  # noqa: E402
+                       fold_infinite_repeats)
 from _cam_crop import cam_default_origin
 from _svg_sanitize import rewrite_inline_svg_selectors
 from _animate import animate_of  # 编排块的唯一读法（steps/params/bind）
@@ -2817,6 +2818,10 @@ def _expand_steps(rc, card, block, pin_cam=True, pane=None):
     # 同名 target（#a）会互相串台——左边那条补间打到右边那格上。
     scope = f"#img-{sid}" if pane is None else f"#img-{sid}-{pane}"
     _validate_step_attr_maps(block, f"段落 '{sid}' 的 animate")
+    # repeat:-1 安全网：正常链路 animate_prepare 已按页窗口折成有限遍；直接调渲染器
+    # 时也在此折算，绝不让裸 -1 进 GSAP 把主时间线撑成 1e10。
+    block = dict(block, steps=fold_infinite_repeats(
+        block["steps"], sentences, card.s, card.win_start + card.vis, dflt["duration"]))
     # 节拍→绝对秒的解析在 _timeline.beat_positions，与生成期门禁/对轴报告共用一份
     # （两处各写一套，门禁就会对着渲染器不会用的时刻报错）。
     try:

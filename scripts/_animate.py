@@ -20,23 +20,25 @@
 
 原来的 `director` / `evolve` / `derive` 说的是同一件事：某一拍让图里的东西变成什么
 样。真正的差别只有一处——**续演到下一段**要搬运上一段收尾态，这要求整页重绘；它由
-版式决定（满幅页），不是作者要选的写法。其余差别都能由判据推出：版面是作者的（满幅）
-就让作者调机位，版面是模板的（槽位）就拒；元素没声明 `opacity` 就从 1 起算。
+版式与 `carry` 开关决定，不是作者要选的写法。选择器支持复合 CSS 选择器，普通元素的
+位移/缩放也可自由写；元素没声明 `opacity` 就从 1 起算。
 
 ## 静 = 不写 animate
 
 不写 `animate` 的图是静图（`<img>`）。"先静后动"只需把第一拍推到那句话上。
 """
+import re
 import xml.etree.ElementTree as ET
 
-from _svg_sanitize import _local, _style_map  # noqa: E402  SVG DOM 的读法只有一份
+from _svg_sanitize import _CSS_NAME, _local, _style_map  # noqa: E402  SVG DOM 的读法只有一份
 import _wave  # noqa: E402  波场档按文件量几何（格子/震中落空、等距退化）只有一份口径
 import _flow  # noqa: E402  流线档按文件量几何（曲线/元素落空、不转弯退化）只有一份口径
 import _lens  # noqa: E402  透镜档按文件量几何（锚点/元素落空、方向不转退化）只有一份口径
 import _swarm  # noqa: E402  群集档按文件量几何（元素落空、方向不散退化）只有一份口径
 from _validate import is_finite_number  # noqa: E402  数值守卫的单一谓词，别再抄第二份
 
-# 相机写法：只有满幅版式（版面归作者）能写。契约层与渲染端读同一份。
+# 相机写法：满幅与槽位页都允许（槽位页不再连坐禁掉普通元素的 scale/x/y）。
+# 常量保留给读取它的工具与测试；限制只对具体外层容器由作者自己负责。
 CAMERA_KEYS = frozenset({"svgOrigin", "transformOrigin", "scale", "rotation",
                          "rotationX", "rotationY", "x", "y"})
 # 属性补间里可以带相机键的位置（`to`/`from`/`set` 是补间变量表）。
@@ -156,13 +158,14 @@ def _painter_elements(root):
 def check_animate(raw, block, sid, *, full_bleed):
     """编排的静态体检，返回 (errors, warnings)。只读 SVG 源文本，生成期跑。
 
-    四条判据都是"改了但看不见"或"写了但不会发生"：
+    判据都是"改了但看不见"或"写了但不会发生"：
 
-    1. **target 落空**（error）：选择器匹配不到 = 静默没动画，成片里看着"没动"。
-    2. **槽位页调机位**（error）：镜头归模板，图内再推一次是两层意图打架。
-    3. **起点态全空**（warn）：所有可渲染元素都写死 `opacity=0`，又没有任何一拍在
+    1. **target 落空**：简单 `#id`/`.class` 匹配不到报 error；复合 CSS 选择器里
+       显式写的 `#id` 若不存在报 error，纯 class/属性组合无法静态求值则放行给
+       浏览器在渲染期判定（`hyperframes check` 与取帧复核兜底）。
+    2. **起点态全空**（warn）：所有可渲染元素都写死 `opacity=0`，又没有任何一拍在
        段首点亮——配图落位那一帧是一块空框。
-    4. **可演元素为零**（warn）：整页没有带 id/class 的元素，编排无从落子。
+    3. **可演元素为零**（warn）：整页没有带 id/class 的元素，编排无从落子。
     """
     errs, warns = [], []
     steps = list(block.get("steps") or [])
@@ -175,6 +178,15 @@ def check_animate(raw, block, sid, *, full_bleed):
     if _local(root.tag) != "svg":
         return errs, warns
     universe = _selector_universe(root)
+    simple_re = re.compile(r"[#.]" + _CSS_NAME)
+    hash_re = re.compile("#(" + _CSS_NAME + ")")
+
+    def target_missing(sel):
+        if simple_re.fullmatch(sel):
+            return sel not in universe
+        ids_in_svg = {el.get("id") for el in root.iter() if el.get("id")}
+        named = hash_re.findall(sel)
+        return bool(named) and all(n not in ids_in_svg for n in named)
 
     for i, step in enumerate(steps):
         if not isinstance(step, dict):
@@ -185,7 +197,7 @@ def check_animate(raw, block, sid, *, full_bleed):
                 f"（实际: {type(step).__name__}）——这一拍不会被渲染，也不会报错")
             continue
         target = step.get("target")
-        if target is not None and target not in universe:
+        if isinstance(target, str) and target and target_missing(target):
             errs.append(
                 f"段落 '{sid}' 的 animate.steps[{i}] target={target} 在 SVG 里找不到"
                 f"对应 id/class 的元素——选择器落空不会报错，只会静默没有动画")
@@ -304,19 +316,8 @@ def check_animate(raw, block, sid, *, full_bleed):
                     _swarm.geometry(raw, dict(swm), f"段落 '{sid}' 的 swarm")
                 except ValueError as e:
                     errs.append(f"段落 '{sid}' 的 animate.steps[{i}] {e}")
-        if full_bleed:
-            continue
-        # 参数推进的拍（`param` + 数值 `to`）没有补间变量表，先看形状再取键。
-        for k in _TWEEN_KEYS:
-            tween = step.get(k)
-            if not isinstance(tween, dict):
-                continue
-            cam = sorted(CAMERA_KEYS & set(tween))
-            if cam:
-                errs.append(
-                    f"段落 '{sid}' 的 animate.steps[{i}] 写了 {'、'.join(cam)}："
-                    f"槽位版式的镜头归模板（入场收拢），图内不调机位。要整页跟着"
-                    f"旁白推镜，把这段换成 layout:\"canvas\"")
+        # 槽位页不再一刀切禁 scale/x/y/rotation：那些键既是相机旋钮也是普通局部
+        # 元素的位移缩放。镜头是否压过槽位边界交给渲染器与 perceptual 复核。
 
     painter = _painter_elements(root)
     if not painter:

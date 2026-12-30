@@ -79,6 +79,9 @@ MEDIA_ENTRY_KEYS = frozenset({
     # steps 一拍改写某个元素（target）或推一个参数（param），带 params/bind 时几何
     # 按参数逐帧重算。
     "animate",
+    # carry：显式跨段接续开关（可选布尔）。不写 = 按结构自动判（同 src + 满幅 +
+    # 有 animate 即接续）；false = 强制本页独立重演；true = 满足物理前提时强制接续。
+    "carry",
     # panes：并置对比（layout "compare"）的两格声明（见 _check_pair）。
     "panes",
     # inline_svg：**内部键**，由 gen_hyperframes 净化后回填。进这个集合只为不被
@@ -139,13 +142,26 @@ def classify_media_path(path, explicit_type="auto"):
         return "gif"
     return "image"
 
-# animate 的 target 只认单个 id / class 选择器，且字符集受限——它会被拼进 GSAP
-# 选择器字符串（`#img-{sid} {target}`），带引号/空格/逗号/伪类的写法轻则选择器失配、
-# 动画静默丢失，重则破坏脚本。与段 id 同一条收口思路（见 _segments._SID_RE）。
-# class 选择器（`.marker`）专为 stagger 开：一条 step 命中一组同类元素、按递增
-# delay 逐个演，省掉"三条标记写三个 step"。仍只允许 `#`/`.` 前缀 + 单个标识符，
-# 逗号/后代/伪类一律不进（那会把"一条 step 打一个简单选择器"的约束拆掉）。
+# animate 的 target：单个 #id/.class 仍走最快路径；同时放行合法的 CSS 选择器
+# （后代/子代 >、属性 []、伪类 :nth-child()/:is()、逗号列表等），因为渲染端统一
+# 用 JSON 字符串字面量注入脚本（_js_json），选择器字符串不会逃逸进代码；作用域
+# 仍由渲染端拼在最外层 `#img-{sid} ` 之内，内联 SVG 内部再经
+# `rewrite_inline_svg_selector` 收进该 SVG 根节点。
+# 禁的是会改 CSS 解析结构或引入外部请求的字符（`{}`、`;`、`<`、`url(`、
+# `expression(`、控制字符）与超长串。裸标签/`*` 开头不收，统一从 `#`/`.`/`[` 起头。
 _DIRECTOR_TARGET_RE = re.compile(r"^([#.])[A-Za-z_][A-Za-z0-9_-]*$")
+_TARGET_MAX_CHARS = 200
+_TARGET_FORBIDDEN_RE = re.compile(
+    r"[{}<;\x00-\x1f]|url\s*\(|expression\s*\(|javascript\s*:", re.I)
+_TARGET_START_RE = re.compile(r"^[#.\[]")
+
+
+def is_valid_target_selector(sel):
+    """target 是不是可安全拼进 GSAP/querySelector 的选择器（简单或复合均可）。"""
+    return (isinstance(sel, str) and 0 < len(sel) <= _TARGET_MAX_CHARS
+            and bool(_TARGET_START_RE.match(sel))
+            and not _TARGET_FORBIDDEN_RE.search(sel)
+            and sel == sel.strip())
 _DIRECTOR_STEP_KEYS = frozenset({"at", "at_time", "target", "from", "to", "set",
                                  "draw", "morph", "count", "type", "momentum",
                                  "drag", "step", "organic", "trail", "wave", "flow", "lens",
@@ -330,16 +346,21 @@ def validate_svg_attr_map(attrs, where):
         _validate_svg_attr_value(name, value, f"{where} 的 {name!r}")
     return attrs
 
-# 无限循环（repeat:-1）的放行开关：与 `_ease.allow_extra` 同一个形状，只由
-# `gen_hyperframes --allow-infinite-loop`（预览档）在进程内打开。**契约层默认拒收**，
-# 因为它换不来任何画面收益，只换来一条 1e10 量级的总时长——而"按时刻取帧"是核对
-# 成片的唯一手段。开关只活在当前进程，绝不落进产物。
+# 「保留裸 repeat:-1 不折算」开关：与 `_ease.allow_extra` 同一个形状，只由
+# `gen_hyperframes --allow-infinite-loop`（预览档）在进程内打开。契约层默认放行 `-1`，
+# 生成期再按页可见窗口折成有限遍，避免裸 `-1` 把 GSAP 总时长撑成 1e10 量级而毁掉
+# 按时刻取帧。开关只活在当前进程，绝不落进产物。
 _ALLOW_INFINITE = {"on": False}
 
 
 def allow_infinite_loop(on=True):
-    """开/关无限循环的宽松档。只影响 `_validate_repeat_yoyo`。"""
+    """开/关「保留裸 repeat:-1 不折叠」的预览宽松档（默认关 = 生成期自动折有限遍）。"""
     _ALLOW_INFINITE["on"] = bool(on)
+
+
+def raw_infinite_allowed():
+    """当前进程是否要求保留裸 repeat:-1（仅预览档 --allow-infinite-loop 打开）。"""
+    return bool(_ALLOW_INFINITE["on"])
 
 
 # at_time 的相对写法：以 "+0.5" / "-0.2" 出现，含义是"上一条 beat 结束之后再过
@@ -633,26 +654,17 @@ def _validate_repeat_yoyo(step, where):
     repeat 只收整数：GSAP 吃 0.5 这种半遍，而跨段接续与出画自查都要说"最后停在
     哪一头"，半遍收尾在两者里都是猜。
 
-    **`repeat:-1`（无限循环）在这里就拒**，不再"运行时按片长折算"。GSAP 把无限循环
-    按 `REPEAT_DELAY=1e10` 折算总时长，整条时间线从此变成 1e10 量级，
-    `tl.pause()/seek()`、预览进度条、按时刻取帧三处一起坏掉——而那三处正是"成片与
-    预览是否一致"的唯一证据链。这不是"少写一个旋钮"，是换来一个**可证明的时长**：
-    每一拍的总跨度都写死在数据里，manifest 就能核"演完没有"。
-    无限循环的正当需求（呼吸 / 漂移）由模板自己的稳态层承担，那里按片长折算遍数
-    （`html_renderer._loop_repeat`），不经过作者的手。要循环几次就写几次，
-    渲染端另有 `--allow-infinite-loop` 给"先看手感"的预览档。
+    `repeat:-1` **契约层放行**，由生成期 `fold_infinite_repeats`（`_timeline.py`）
+    按该页可见窗口折算成有限遍数后再交给渲染端——作者写「一直循环到翻页」即可，
+    不必手算片长除周期；GSAP 不会收到 `-1`，时间线总长也仍是真实量级（1e10
+    会毁掉 seek / 进度条 / 按时刻取帧）。只有显式开预览宽松档（`_ALLOW_INFINITE`）
+    才不折算，让作者直接看裸无限循环的手感。
     """
     if "repeat" in step:
         v = step["repeat"]
         if isinstance(v, bool) or not isinstance(v, int) or v < -1:
-            raise ValueError(f"{where} 的 repeat 必须是 ≥-1 的整数（-1=无限循环，"
+            raise ValueError(f"{where} 的 repeat 必须是 ≥-1 的整数（-1=循环到本页结束，"
                              f"0=只演一遍；实际: {v!r}）")
-        if v == -1 and not _ALLOW_INFINITE["on"]:
-            raise ValueError(
-                f"{where} 写了 repeat:-1（无限循环）：GSAP 会按 1e10 折算整条时间线的"
-                "总时长，按时刻取帧、预览进度条、跨段接续三处一起失效，而这三处正是"
-                "核对成片的唯一手段。写成实际遍数（如 repeat:5）；只想先看手感可以走"
-                "预览档 --until html --allow-infinite-loop（带它渲染会在入口被拒）")
     if "yoyo" in step:
         if not isinstance(step["yoyo"], bool):
             raise ValueError(f"{where} 的 yoyo 必须是 JSON 布尔 true/false"
@@ -779,10 +791,11 @@ def _validate_steps(key, block, what="steps"):
                     f"{where} 的 at_time 必须是非负数字（从该段音频起点算的秒数，"
                     f"NaN/Infinity 不算数）或相对串 \"+秒\"（实际: {at_time!r}）")
         target = step.get("target")
-        if not isinstance(target, str) or not _DIRECTOR_TARGET_RE.match(target):
+        if not is_valid_target_selector(target):
             raise ValueError(
-                f"{where} 的 target 必须是单个 id 或 class 选择器"
-                "（# 或 . 开头，后接字母/数字/-/_，字母或下划线起头）"
+                f"{where} 的 target 必须是以 #、. 或 [ 起头的合法 CSS 选择器"
+                f"（单个 #id/.class 或后代/子代/属性/伪类复合选择器均可，"
+                f"≤{_TARGET_MAX_CHARS} 字，不含 {{}} / < / ; / url(）"
                 f"——它会被拼进 GSAP 选择器（实际: {target!r}）")
         draw = step.get("draw", False)
         if not isinstance(draw, bool):
@@ -903,12 +916,7 @@ def _validate_steps(key, block, what="steps"):
         # 排在"有没有可重放的补间"之后：那条说的是这一拍根本不会演，比"yoyo 缺
         # repeat"更靠近病因，先说它。
         _validate_repeat_yoyo(step, where)
-        # morph 的形变是生成期采样成离散关键帧的：无限循环没有"最后一帧"可采，采样器只能
-        # 猜。补间/count/type 走运行期，GSAP 按时间解析求值，无限循环反而是确定的。
-        if solo and solo[0][0] == "morph" and step.get("repeat", 0) < 0:
-            raise ValueError(
-                f"{where} 的 morph 不能配 repeat:-1——形变是生成期按帧率采样成离散关键帧的，"
-                "无限循环没有终点可采。要循环就写明确遍数（repeat:N）")
+        # repeat:-1 在生成期已按页窗口折成有限遍数，morph 采样到的也是有限跨度。
         # morph 的形变是采样出来的：`duration: 0` 时采样器按 max(2, 0×fps) 采两个关键帧，
         # 全落在同一时刻——成片里不是"很快的形变"，是**瞬跳**，而作者看到的仍是自己写的
         # 那条曲线。duration 缺省（模板 animation.animate.duration）不在此列：那是没写，不是写了 0。
@@ -923,9 +931,9 @@ def _validate_steps(key, block, what="steps"):
 # 已删除的键 → "现在怎么表达同一件事"。这些键不进键集（写了照样报未知键），但报错
 # 文案要替作者把路指对：只说"不认识 stage"等于把人留在原地。
 RETIRED_ENTRY_KEYS = {
-    "stage": ('"stage" 已删除——跨段接续不是选项，是结构性判据：两页同一张 src、且上一页'
-              '写了 animate，下一页就自动接续（页界不换画、不重播入场）。要让它独立重演，'
-              '把两页的 src 换开，或去掉上一页的 animate'),
+    "stage": ('"stage" 已退役，请改用布尔键 "carry"：默认仍按结构自动接续（两页同 '
+              'src + 满幅 + 有 animate）；在 images.json 条目写 "carry": false 让'
+              '下一页独立重演，或 "carry": true 显式要求接续'),
 }
 
 
@@ -1186,11 +1194,11 @@ def _is_video_src(value, src):
 
 
 def _check_flags(key, value):
-    """loop / muted / autoplay / playsinline：四个键互不依赖，逐个报。"""
+    """loop / muted / autoplay / playsinline / carry：布尔开关互不依赖，逐个报。"""
     # 播放开关必须是 JSON 布尔：渲染端按 `opts.get("loop", True)`
     # 取值，字符串 "false" 是真值——写成字符串会让"关掉循环"变成"永远循环"。
     _errs = []
-    for _flag in ("loop", "muted", "autoplay", "playsinline"):
+    for _flag in ("loop", "muted", "autoplay", "playsinline", "carry"):
         if _flag in value and not isinstance(value[_flag], bool):
             _errs.append(
                 f"images.json 的 '{key}' 的 {_flag} 必须是 JSON 布尔 true/false"
@@ -1369,10 +1377,10 @@ def validate_derive(key, block):
             raise ValueError(f"{w} 必须是对象")
         _reject_unknown_keys(b, DERIVE_BIND_KEYS, w)
         target = b.get("target")
-        if not isinstance(target, str) or not _DIRECTOR_TARGET_RE.match(target):
+        if not is_valid_target_selector(target):
             raise ValueError(
-                f"{w} 的 target 必须是单个 id 或 class 选择器（# 或 . 开头），"
-                f"与属性补间同一条约束（实际: {target!r}）")
+                f"{w} 的 target 必须是以 #、. 或 [ 起头的合法 CSS 选择器"
+                f"（简单或复合均可），与属性补间同一条约束（实际: {target!r}）")
         if b.get("attr") not in BIND_ATTRS:
             raise ValueError(
                 f"{w} 的 attr 只收几何属性 {'/'.join(BIND_ATTRS)}（实际: "

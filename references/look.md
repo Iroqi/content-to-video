@@ -25,7 +25,7 @@ verse 句子流（竖屏钉底；横屏排在左文字栏末、随栏垂直居�
 ```
 
 - **portrait**：标题区定高、两行钳制，4:3 画布（980×735）居中，verse 钉底；标题区压到画布顶边报 `[template] 竖屏标题区放不进`。**landscape**：左栏固定 613px、右侧槽位 1067×800；**没有行数钳制**，守卫只降字号（超 16 字降到 54px、超 22 字降到 48px，超 16 字打 `[warn]`）。
-- **整页画布（`layout: "canvas"`）**：三层塌成两层——配图拉满整幅，标题层与句子流层**不生成**；页底那一条是**字幕层**（`subtitle:true`，默认开，写 false 才关）。**不要自画满幅底板**，文字对比度是画布作者的责任——`Contrast` 门禁看不见 SVG 里的字，生成期按文件拦（见 `references/canvas.md`）。
+- **整页画布（`layout: "canvas"`）**：三层塌成两层——配图拉满整幅，标题层与句子流层**不生成**；页底那一条是**字幕层**（`subtitle:true`，默认开，写 false 才关）。**不要自画满幅底板**，文字对比度是画布作者的责任——`Contrast` 门禁看不见 `<img>` SVG 里的字，静态对比度只报 warn，仍需人看（见 `references/canvas.md`）。
 
   ```text
   满幅主视觉（作者画的整页）
@@ -89,7 +89,7 @@ hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；state
 - **标题入场**：一条揭示边。字不透明、不缩放、只做位移；`.title-reveal` 的 `clip-path` 同步从 `inset(100% 0 0 0)` 开到 `inset(0%)`，两层同起点同时长同缓动（`html_renderer._reveal_tween_lines`）。四档轮换的只有行程与曲线（`titleEntrance.rhythm`：44px `power4.out` / 56px `power3.out` / 34px `power3.out` / 62px `expo.out`，按卡片序取模）；**没有缩放档**。tagline 跟标题那一档进来，自带一枚裁窗。`.agenda-kicker` 开屏由开屏编排逐字演，结尾页跟标题同拍、从字距展开态整行收拢；两页都带行尾字距垫保证行宽不变。内容段的 `kicker` 小字行（≤18 字）站在标题上沿，与标题同起点、半程收（`titleEntrance.eyebrow`）。
 - **配图入场（不做持续推近）**：两层——框先落位（容器层只有 `y`，**没有 `opacity` 门控**）、图本体收拢（`scale`/`x`/`y` 从 `settle` 收到 `{1,0,0}`）；**满幅页两层都不生成**。画面"在场"由页面自己的 `clip-path` 揭盖承担，页界不留"新页已露、主体还没到"的空槽（见 `motion.md`「场景相连」）。容器层那条 `y` 另配一条**同起点、同时长、异缓动**的 `x`（`imageEntrance.arc`）——两轴同缓动时恒为直线（见 `motion.md`「位移走弧线」）。收拢 `duration` 不开放。**收拢之后不做持续推近**：落位后的静止窗口与 2% 慢推见 `hold.md`「三、窗口几何」。要动就给该段写 `animate` 在图里演。收拢的 `panX/panY` 写"用掉多少盈余"的比例（`[0,1]`）——**scale < 1 或位移超出 `(s−1)×边长/2` 就是露底**。三类载体不收拢：`<video>`、写了 `animate` 的内联 SVG、满幅版式与接续页。
 - **字幕层换句**：一列滚过一条固定的边，一句一个槽高。位移只写在列容器 `#pl-{sid}` 上，**行自己一条补间都没有**；`tl.to` 一条管一句的"到来"，锚在新句开口（`start_time + onset`），时长取 `layout.<画幅>.subtitle.relay`、缓动取 `subtitle.scroll.ease`——与句子流换句同一套口径。**首句不滚**：满幅页进场是硬切，第一帧字幕必须在位。
-- **CSS 不得给 GSAP 补间的元素声明 `transform`**（要位移用绝对定位 + auto 外边距）。已是生成期门禁：`gen_hyperframes` 拿 `composition.css` 里声明了 `transform` 的选择器与产物里实际补间的选择器求交，命中即 `error`（`_css_guard.py`），伪元素豁免。
+- **CSS 别给 GSAP 补间元素声明 `transform`**（会抢补间；位移可用绝对定位 + auto 外边距）。`gen_hyperframes` 用 `_css_guard.py` 检查选择器交集，命中打 `[warn]` 提示、不再判 `error`，伪元素豁免。
 - **句子流 / 焦点衰减 / 字幕时钟**：见下一节「字幕：焦点、换句、时钟」。
 
 ### 三条换版式时会坏的（不需要你写）

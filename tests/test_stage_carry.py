@@ -578,9 +578,11 @@ class StageKeyIsGone(unittest.TestCase):
         with contextlib.redirect_stderr(buf):
             validate_images_json({"seg-a": {"src": "images/a.svg", "stage": "keep"}})
         msg = buf.getvalue()
-        self.assertIn("已删除", msg)
-        self.assertIn("同一张 src", msg)
-        self.assertIn("src 换开", msg)
+        self.assertIn("carry", msg)
+        # carry 显式开关必须过契约布尔校验
+        validate_images_json({"seg-a": {"src": "images/a.svg", "carry": False}})
+        with self.assertRaises(ValueError):
+            validate_images_json({"seg-a": {"src": "images/a.svg", "carry": "no"}})
 
 
 class CarriedPageIsNotReintroduced(unittest.TestCase):
@@ -685,6 +687,20 @@ class CarryPagesIsStructural(unittest.TestCase):
 
     def test_same_picture_after_an_animated_page_is_carried(self):
         self.assertEqual(self._carry(), {"seg-b": "seg-a"})
+        # 显式 carry:false 覆盖自动接续（写上一页或下一页都生效）；carry:true 保持接续
+        anim = self._segs()[0]["animate"]
+        images = {"seg-a": {"src": self.SAME, "animate": anim, "carry": False},
+                  "seg-b": {"src": self.SAME}}
+        segs = [SC.judging_row(s, images) for s in self._segs()]
+        self.assertEqual(SC.carry_pages(images, segs), {})
+        images["seg-a"]["carry"] = True
+        segs = [SC.judging_row(s, images) for s in self._segs()]
+        self.assertEqual(SC.carry_pages(images, segs), {"seg-b": "seg-a"})
+        # carry:true 也不能越过物理前提（不同 src 或缺 animate 不接续）
+        images_b_diff = {"seg-a": {"src": self.SAME, "animate": anim, "carry": True},
+                         "seg-b": {"src": "images/other.svg"}}
+        segs_diff = [SC.judging_row(s, images_b_diff) for s in self._segs()]
+        self.assertEqual(SC.carry_pages(images_b_diff, segs_diff), {})
 
     def test_slot_layout_is_not_carried(self):
         """槽位页同图也不算接续：构图归模板，页界那条擦除 + 配图入场是版式语义，

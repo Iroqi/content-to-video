@@ -222,20 +222,22 @@ BAND_EMPTY = 0.002
 # 没东西、图槽上半截空着、整页是空的、一段里画面没替旁白做任何事、声画对不上；
 # `no_frames` 量的是"这一眼没看成"。
 #
-# 为什么没有 warn 档，也没有预留给"节奏舒缓"的那一档（曾登记过一个
-# `temporal_budget` 却从未实现）：判据的 kind 必须**有人发射**才有意义。
+# 判据的 kind 必须**有人发射**才有意义，不为假想中的判据先占坑
+# （曾登记过一个 `temporal_budget` 却从未实现）。
 # 登记一个不会产生的 kind，读者（和 agent）会以为那里有一条判据——测试里
 # 还得造一条假判词来验分流，等于拿假数据证明真契约。真要引入"事件密度"
 # 这条，先跑够真实片子取到基线、连同实现一起加，不要在表里先占位。
-# `--strict` 只让 error 判非零；将来若真有 warn 档，按 `_error_issues` 分流即可。
+# `--strict` 只让 error 判非零；warn 档由 `_error_issues` 自动排除，不拖垮交付退出码。
 ISSUE_ERROR = "error"
-ISSUE_WARN = "warn"          # 档位留给将来；当前没有任何判据用
+ISSUE_WARN = "warn"          # 观感/节奏建议档：提示作者看 contact sheet，不一票否决
 ISSUE_SEVERITY = {
-    "canvas_thin": ISSUE_ERROR,
-    "canvas_top_gap": ISSUE_ERROR,
+    # 只有「画面真空了」和「帧没取成」是硬问题；稀、顶空、3 秒没动、换页轻微错位
+    # 都可能是作者有意的静态阅读页/慢镜头/留白构图，降为 warn（gate.py 映射 soft）。
+    "canvas_thin": ISSUE_WARN,
+    "canvas_top_gap": ISSUE_WARN,
     "empty_page": ISSUE_ERROR,
-    "dead_seconds": ISSUE_ERROR,
-    "switch_skew": ISSUE_ERROR,
+    "dead_seconds": ISSUE_WARN,
+    "switch_skew": ISSUE_WARN,
     # 取帧/读帧层面的问题不是"画面坏了"，是"这一眼没看成"
     "no_frames": ISSUE_ERROR,
 }

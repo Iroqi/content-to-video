@@ -8,7 +8,9 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1123,6 +1125,172 @@ class BeatsGate(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.h.invoke(["--until", "html", "--draft"])
         self.assertIsNone(self.h.gen_argv)
+
+
+class FreeProjectScaffold(unittest.TestCase):
+    """自由创作档脚手架（scripts/free_project.py）的产物契约与直通衔接。
+
+    判据全部落在真实生成的 index.html / 暂存素材 / CLI 退出码上，不碰网络与 ffmpeg
+    （GSAP 走显式本地文件分支，配音用本地占位字节文件）。
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ctv-free-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.m_dir = os.path.join(self.tmp, "tts")
+        os.makedirs(self.m_dir)
+        self.manifest = H.make_manifest()
+        self.m_path = os.path.join(self.m_dir, "timing_manifest.json")
+        write_json_atomic(self.m_path, self.manifest)
+        self.gsap = os.path.join(self.tmp, "gsap-local.min.js")
+        with open(self.gsap, "w", encoding="utf-8") as f:
+            f.write("window.gsap = window.gsap || {};\n")
+
+    def _cli(self, out, *extra):
+        script = os.path.join(H.SKILL_DIR, "scripts", "free_project.py")
+        return subprocess.run(
+            [sys.executable, script, "-m", self.m_path, "-o", out,
+             "--gsap-src", self.gsap] + list(extra),
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+    def test_cli_skeleton_is_seekable_contiguous_and_local(self):
+        with open(os.path.join(self.m_dir, "combined.wav"), "wb") as f:
+            f.write(b"RIFF\x00\x00\x00\x00WAVE")
+        out = os.path.join(self.tmp, "free-proj")
+        proc = self._cli(out, "--aspect", "landscape")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        total = float(self.manifest["total_duration"])
+        self.assertIn('data-composition-id="free-canvas"', html)
+        self.assertIn(f'data-duration="{total:.4f}"', html)
+        self.assertIn('data-width="1920" data-height="1080"', html)
+        self.assertIn('<script src="vendor/gsap.min.js"></script>', html)
+        self.assertTrue(os.path.isfile(os.path.join(out, "vendor", "gsap.min.js")))
+        self.assertTrue(os.path.isfile(os.path.join(out, "audio", "combined.wav")))
+        self.assertIn('src="audio/combined.wav"', html)
+        self.assertNotIn(self.tmp, html.split("window.__TIMING__")[1].split("</script>")[0],
+                         "内嵌时间轴数据不应泄漏本机绝对路径")
+        self.assertIn('gsap.timeline({ paused: true })', html)
+        self.assertIn('window.__timelines["free-canvas"] = tl;', html)
+        self.assertIn("window.seededRandom", html)
+        self.assertNotIn("data-end=", html)
+        # 起手 .clip 窗口首尾相接、铺满整片（含句间停顿），不留黑缝
+        spans = [(float(a), float(a) + float(b)) for a, b in re.findall(
+            r'<section class="clip scene"[^>]*data-start="([\d.]+)"[^>]*data-duration="([\d.]+)"',
+            html)]
+        self.assertEqual(len(spans), len(self.manifest["segments"]))
+        self.assertAlmostEqual(spans[0][0], 0.0, places=3)
+        self.assertAlmostEqual(spans[-1][1], total, places=3)
+        for prev, nxt in zip(spans, spans[1:]):
+            self.assertAlmostEqual(prev[1], nxt[0], places=3)
+
+    def test_scaffold_escapes_script_breakout_and_attribute_quotes(self):
+        import free_project
+        payload = free_project.timing_payload(self.manifest)
+        payload["segments"][0]["title"] = "</script><script>window.pwn=1</script>"
+        payload["segments"][0]["sentences"][0]["text"] = "</span><img src=x>"
+        html = free_project.build_free_html(
+            payload, 1080, 1440, 'audio/a"b.wav', "vendor/gsap.min.js")
+        self.assertNotIn("</script><script>window.pwn=1</script>", html)
+        self.assertIn("\\u003c/script\\u003e", html)
+        self.assertIn("&lt;/span&gt;", html)
+        self.assertIn('src="audio/a&quot;b.wav"', html)
+        self.assertNotIn("data-end=", html)
+        self.assertIn("data-at=", html)
+
+    def test_scaffold_refuses_overwrite_without_force(self):
+        with open(os.path.join(self.m_dir, "combined.wav"), "wb") as f:
+            f.write(b"RIFF")
+        out = os.path.join(self.tmp, "hand-edited")
+        self.assertEqual(self._cli(out).returncode, 0)
+        path = os.path.join(out, "index.html")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n<!-- hand edit -->\n")
+        again = self._cli(out)
+        self.assertNotEqual(again.returncode, 0)
+        self.assertIn("--force", again.stderr + again.stdout)
+        with open(path, encoding="utf-8") as f:
+            self.assertIn("<!-- hand edit -->", f.read())
+        forced = self._cli(out, "--force")
+        self.assertEqual(forced.returncode, 0, forced.stderr)
+        with open(path, encoding="utf-8") as f:
+            self.assertNotIn("<!-- hand edit -->", f.read())
+
+    def test_scaffold_missing_audio_fails_closed_unless_no_audio(self):
+        out = os.path.join(self.tmp, "no-audio-test")
+        proc = self._cli(out)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("--no-audio", proc.stderr)
+        self.assertFalse(os.path.isfile(os.path.join(out, "index.html")))
+
+        silent = self._cli(os.path.join(out, "silent"), "--no-audio")
+        self.assertEqual(silent.returncode, 0, silent.stderr)
+        with open(os.path.join(out, "silent", "index.html"), encoding="utf-8") as f:
+            self.assertNotIn("<audio", f.read())
+
+        ext = os.path.join(self.tmp, "external.wav")
+        with open(ext, "wb") as f:
+            f.write(b"RIFF")
+        custom = self._cli(os.path.join(out, "custom"), "--audio", ext)
+        self.assertEqual(custom.returncode, 0, custom.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(out, "custom", "audio", "external.wav")))
+
+    def test_free_skeleton_hands_off_to_html_project_without_pipeline(self):
+        with open(os.path.join(self.m_dir, "combined.wav"), "wb") as f:
+            f.write(b"RIFF")
+        out = os.path.join(self.tmp, "handoff")
+        self.assertEqual(self._cli(out).returncode, 0)
+        h = Harness()
+        self.addCleanup(h.cleanup)
+        h.project = out
+        with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
+            m = re.search(r'<div id="root"[^>]*data-duration="([\d.]+)"', f.read())
+        self.assertIsNotNone(m)
+        h.video_duration = float(m.group(1))
+        with contextlib.ExitStack() as stack:
+            for p in (
+                mock.patch.object(sys, "argv", ["run.py", "--html-project", out]),
+                mock.patch.object(R.pipeline, "main", h.fake_pipeline),
+                mock.patch.object(R.gen_hyperframes, "main", h.fake_gen),
+                mock.patch.object(R, "render_wait", h.fake_render),
+                mock.patch.object(R, "hyperframes_command", lambda: ["fakehf"]),
+                mock.patch.object(R, "run_check_cached", h.fake_check),
+                mock.patch.object(R, "probe_video_duration", h.fake_probe),
+                mock.patch.object(R, "node_version_gate", lambda: ("ok", "")),
+                mock.patch.object(R, "ffmpeg_render_gate", lambda: ("ok", "")),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                stack.enter_context(p)
+            R.main()
+        self.assertIsNone(h.tts_argv, "自由创作档直通不得回跑 TTS")
+        self.assertIsNone(h.gen_argv, "自由创作档直通不得重新生成 HTML")
+        self.assertEqual(h.gate_calls, 1)
+        self.assertEqual(len(h.render_calls), 1)
+        self.assertEqual(h.report(out)["video"]["check"], "ok")
+
+    def test_animate_prepare_folds_repeat_and_accepts_complex_selector(self):
+        import gen_hyperframes
+        m = H.make_manifest()
+        seg = dict(m["segments"][1])
+        seg["layout"] = "canvas"
+        seg_dir = os.path.join(self.tmp, "proj")
+        os.makedirs(os.path.join(seg_dir, "images"))
+        with open(os.path.join(seg_dir, "images", "a.svg"), "w", encoding="utf-8") as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" '
+                    'viewBox="0 0 1080 1440"><g class="grp">'
+                    '<circle id="dot" class="node" cx="10" cy="10" r="5"/>'
+                    '</g></svg>')
+        images = {seg["id"]: {"src": "images/a.svg", "animate": {"steps": [
+            {"at": 0, "target": ".grp > .node", "to": {"opacity": 0.5},
+             "duration": 1, "repeat": -1}]}}}
+        errs, _warns = gen_hyperframes.animate_prepare(images, [seg], seg_dir)
+        self.assertEqual(errs, [])
+        steps = images[seg["id"]]["animate"]["steps"]
+        self.assertIsInstance(steps[0]["repeat"], int)
+        self.assertGreaterEqual(steps[0]["repeat"], 0)
+        self.assertTrue(images[seg["id"]].get("inline_svg"))
 
 
 if __name__ == "__main__":

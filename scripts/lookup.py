@@ -3,7 +3,7 @@
 
     python scripts/lookup.py "画面空"          # 症状 → 文档节
     python scripts/lookup.py "字幕太长" --stage 1
-    python scripts/lookup.py --list            # 全表（49 条）
+    python scripts/lookup.py --list            # 全表（53 条）
     python scripts/lookup.py --gaps            # 哪些问题还没有人答
     python scripts/lookup.py --json "动画不动"
 

@@ -248,8 +248,12 @@ class Schema(unittest.TestCase):
                                           "expr": "theta"}]))
 
     def test_bad_target_rejected(self):
-        with self.assertRaises(ValueError):
-            self._v(_block(bind=[{"target": "#a .b", "attr": "x", "expr": "theta"}]))
+        for bad in ("#a{fill:red}", "body", "[style*=\"url(https://evil)\"]"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self._v(_block(bind=[{"target": bad, "attr": "x", "expr": "theta"}]))
+        # 复合选择器在 bind 上同样合法（与属性补间同一套 target 判据）
+        self._v(_block(bind=[{"target": ".arm > #tip", "attr": "x", "expr": "theta"}]))
 
     def test_bad_expr_rejected(self):
         with self.assertRaises(ValueError):

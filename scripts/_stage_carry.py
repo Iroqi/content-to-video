@@ -17,11 +17,10 @@ _images_schema._validate_tween_vars），所以每一步的结束态只由它的
 的说话）。`from`-only 步骤的结束态 = 演之前的样子，而"演之前的样子"已经是上一段烘焙的
 结果——所以它天然是 no-op，不用碰。
 
-**谁接谁的（没有旋钮）**：两页同一张 `src`、上一段是满幅版式、且上一段写了
-`animate`，就是接续（`carry_pages`，判据唯一真源在
-`_segments.is_next_page_continuing`）。这里曾经有一个 `images.json` 的
-`stage:"keep"` 开关——它是全场唯一"字面没写就一定是错的"的字段，漏写的代价是页界
-回弹而生成期全绿。选项删掉之后，那个失败模式也不存在了。
+**谁接谁的**：默认按物理前提自动判——两页同一张 `src`、上一段是满幅版式且写了
+`animate` 就接续（`carry_pages`，判据唯一真源在 `_segments.is_next_page_continuing`）；
+条目上可显式写 `"carry": false` 关掉本页接续，或写 `"carry": true` 声明接续意图
+（物理前提仍须成立）。旧的 `stage:"keep"` 字段已退役。
 
 **为什么只在满幅页上做**：槽位页的构图归模板，两页之间隔着一条擦除 + 配图入场，那是
 **版式语义**、不是回弹，搬到手机上反而是个缺陷。而且接续在槽位页上本来就不成立：
@@ -740,7 +739,8 @@ def judging_row(seg, images):
     它：各写一份合并逻辑，漏一个键的那处会静默判成"不接续"，而成片里就是页界回弹。
     """
     entry = images.get(seg["id"]) or {}
-    return dict(seg, src=entry.get("src"), animate=entry.get("animate"))
+    return dict(seg, src=entry.get("src"), animate=entry.get("animate"),
+                carry=entry.get("carry"))
 
 
 def carry_pages(images, segments):

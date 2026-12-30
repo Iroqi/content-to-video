@@ -23,7 +23,7 @@ python scripts/perceptual.py -m OUT/timing_manifest.json --project hf-project --
 - `contact-sheet.jpg` —— 每段若干帧拼一张，**这张要人看**；
 - `perceptual_report.json` —— 每段的采样数、覆盖率区间、图槽墨水占比，加逐条判词。
 
-**只报不拦**：默认退出 0，`--strict` 才以退出码 5 结束（CI 交付档）。现行五条判据全是 error 档，所以 `--strict` 下"有判词"即"非零退出"；severity 只认 error。加 warn 档必须连同**实现**一起加——登记一个没人发射的 kind，读者会以为那里有判据。
+**只报不拦**：默认退出 0，`--strict` 才以退出码 5 结束，且只让 error 级判词致非零（warn 不拖垮退出码）。五条判据里 `empty_page`（整页近空）是 error，其余 `canvas_thin` / `canvas_top_gap` / `dead_seconds` / `switch_skew` 均为 warn（取帧失败 `no_frames` 也是 error）；在 `gate.py` 里 error 映射 hard、warn 映射 soft。判词级别真源见 `scripts/perceptual.py` 的 `ISSUE_SEVERITY`。
 
 取帧层面的失败（没取到帧、snapshot 非 0、缺 Pillow）一律走 `{"error": ...}` 与退出码 6，**不会**把已渲完的成片判成失败；取回帧数少于采样点时另打 warn——判词变少不等于通过。
 
@@ -38,6 +38,8 @@ python scripts/perceptual.py -m OUT/timing_manifest.json --project hf-project --
 | `empty_page` | 整页画布段的整帧细节覆盖率 | < 0.6% | 画布页没有内容，或占位图留在交付路径上 |
 | `dead_seconds` | 相邻采样之间的变化率，连成区间 | < 1.2% 且 ≥ 3s | 旁白讲了三件事，画面一件都没变。**采样步长 1.0s 必须明显小于 3s**，否则一段静止恒为步长、凑不满阈值 |
 | `switch_skew` | 换页读数与段落口播起点的偏移，**已扣掉采样间隔**；多句段内部的大动作（配图入场收拢）不算换页 | > 0.5s | manifest 时间轴被手改过；重配音后 `--gap` 与旧时间轴不同步 |
+
+级别提醒：`empty_page` 是 error；上表其余四条都是 warn 建议档，看到判词后结合 contact sheet 决定是否调整，不一票否决成片。
 
 ## 总量与分布：为什么 `canvas_top_gap` 必须单独一条
 

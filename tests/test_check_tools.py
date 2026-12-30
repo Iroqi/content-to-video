@@ -53,15 +53,14 @@ class ContrastNamedColors(unittest.TestCase):
     """`check_svg` 的字面对比度：色名与 hex 必须同结论。"""
 
     def test_named_color_is_judged_like_its_hex(self):
-        """修复前：写 navy 静默放行、写等价的 #000080 报 error（同一个颜色）。"""
-        named, _ = _errors_for("navy")
-        hexed, _ = _errors_for("#000080")
-        self.assertTrue(any("对比度" in e for e in named),
-                        f"navy 没被查对比度：{named}")
-        self.assertTrue(any("对比度" in e for e in hexed))
-        # 同一颜色两种写法结论必须一致
-        self.assertEqual(any("对比度" in e for e in named),
-                         any("对比度" in e for e in hexed))
+        """色名与等价 hex 在对比度提示上同结论（提示不硬拦，但仍要准确点名）。"""
+        _, named_w = _errors_for("navy")
+        _, hexed_w = _errors_for("#000080")
+        self.assertTrue(any("对比度" in w for w in named_w),
+                        f"navy 没过对比度判据：{named_w}")
+        self.assertTrue(any("对比度" in w for w in hexed_w))
+        self.assertEqual(any("对比度" in w for w in named_w),
+                         any("对比度" in w for w in hexed_w))
 
     def test_every_dark_named_color_is_judged(self):
         """反向：整批深色名都要过判据，不是 navy 一个碰巧。"""
@@ -91,9 +90,10 @@ class SvgChecker(unittest.TestCase):
     def test_good_slot_svg(self):
         self.assertEqual(self.run_check(GOOD), ([], []))
 
-    def test_wrong_ratio_is_error(self):
-        errs, _ = self.run_check(GOOD.replace('height="735" viewBox="0 0 980 735"', 'height="980" viewBox="0 0 980 980"'))
-        self.assertTrue(any("不等比" in e for e in errs))
+    def test_wrong_ratio_warns_not_errors(self):
+        errs, warns = self.run_check(GOOD.replace('height="735" viewBox="0 0 980 735"', 'height="980" viewBox="0 0 980 980"'))
+        self.assertFalse(any("不等比" in e for e in errs))
+        self.assertTrue(any("不等比" in w for w in warns), warns)
 
     def test_script_and_external_href_are_errors(self):
         errs, _ = self.run_check(GOOD.replace("</svg>", '<script>1</script><image href="https://x/y.png"/></svg>'))
@@ -214,14 +214,10 @@ class SvgChecker(unittest.TestCase):
         self.assertTrue(errs)
 
     def test_background_family_as_text_fill(self):
-        """旧主题遗留的深蓝填充仍必须是 error。
-
-        早先这条走"背景色族"字面量判定；族集与对比度判据重复（族内色对当前
-        dark stops 的对比度全部 <1.3:1）且字面量已漂移，删除后由同一条对比度
-        判据接管——回归钉住：换判据不换结论。
-        """
-        errs, _ = self.run_check(GOOD.replace("#dbe6f5", "#1a2536"))
-        self.assertTrue(any("对比度" in e for e in errs), errs)
+        """极低对比度深色填充仍被对比度算法识别，但以提示呈现（不判死创作）。"""
+        errs, warns = self.run_check(GOOD.replace("#dbe6f5", "#1a2536"))
+        self.assertFalse(any("对比度" in e for e in errs), errs)
+        self.assertTrue(any("对比度" in w for w in warns), warns)
 
     def test_small_font_warns(self):
         _, warns = self.run_check(GOOD.replace('font-size="36"', 'font-size="18"'))
@@ -245,15 +241,16 @@ class SvgChecker(unittest.TestCase):
         self.assertTrue(any("26px" in w for w in portrait_warns))
 
     def test_slot_ratio_hint_names_the_aspects_own_box(self):
-        """比例不符的报错文案要点名当前画幅的槽位尺寸。"""
+        """比例不符的提示文案要点名当前画幅的槽位尺寸。"""
         body = ('<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800">'
                 '<text x="40" y="100" font-size="36" fill="#dbe6f5">标签</text></svg>')
-        errs, _ = self.run_check(body, layout="slot", aspect="landscape")
-        self.assertTrue(any("1067×800" in e for e in errs), errs)
+        errs, warns = self.run_check(body, layout="slot", aspect="landscape")
+        self.assertEqual([], [e for e in errs if "不等比" in e])
+        self.assertTrue(any("1067×800" in w for w in warns), warns)
 
     def test_canvas_needs_matching_aspect(self):
-        errs, _ = self.run_check(GOOD, layout="canvas", aspect="landscape")
-        self.assertTrue(any("不等比" in e for e in errs))
+        errs, warns = self.run_check(GOOD, layout="canvas", aspect="landscape")
+        self.assertTrue(any("不等比" in w for w in warns))
 
     def test_canvas_downscale_is_reflected_in_font_size(self):
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 2560 1440">'
@@ -290,8 +287,9 @@ class SvgChecker(unittest.TestCase):
         errs, warns = self.run_check(self._canvas_svg(body), layout="canvas", aspect="portrait")
         self.assertEqual([e for e in errs if "对比度" in e], [])
         self.assertTrue(any("对比度" in w and "局部底板" in w for w in warns))
-        errs, _ = self.run_check(self._canvas_svg(body), layout="slot")
-        self.assertTrue(any("对比度" in e for e in errs))
+        errs, warns = self.run_check(self._canvas_svg(body), layout="slot")
+        self.assertFalse(any("对比度" in e for e in errs))
+        self.assertTrue(any("对比度" in w for w in warns))
 
     def test_canvas_full_bleed_hides_the_three_template_layers(self):
         # 模板本来就在画布页底下画了渐变/网格/氛围光三层，满幅 rect 把它们整个盖掉
@@ -307,62 +305,55 @@ class SvgChecker(unittest.TestCase):
         self.assertTrue(any("色差框" in w for w in sw))
         self.assertEqual([w for w in sw if "氛围光" in w], [])
 
-    # ── 图元越出画布（error）───────────────────────────────────
+    # ── 图元/文字越出画布：判据仍要量准，但以 warn 呈现（画外飞入/出血合法）────
 
-    def test_shape_out_of_bounds_is_error(self):
-        # rect 右缘伸出画布 40px：cover 按框裁切，贴边内容必被裁掉
-        errs, _ = self.run_check(GOOD.replace(
+    def test_shape_out_of_bounds_warns(self):
+        errs, warns = self.run_check(GOOD.replace(
             "</svg>", '<rect x="940" y="20" width="80" height="40" fill="#fff"/></svg>'))
-        self.assertTrue(any("越出画布" in e for e in errs), errs)
+        self.assertFalse(any("越出画布" in e for e in errs), errs)
+        self.assertTrue(any("越出画布" in w for w in warns), warns)
 
     def test_in_bounds_shape_passes(self):
-        errs, _ = self.run_check(GOOD.replace(
+        errs, warns = self.run_check(GOOD.replace(
             "</svg>", '<rect x="20" y="600" width="120" height="40" fill="#fff"/></svg>'))
-        self.assertFalse(any("越出画布" in e for e in errs), errs)
+        self.assertFalse(any("越出画布" in w for w in warns), warns)
 
-    def test_circle_and_polygon_oob_are_errors(self):
+    def test_circle_and_polygon_oob_warn(self):
         for body in ('<circle cx="990" cy="60" r="40" fill="#fff"/>',
                      '<polygon points="0,700 980,700 1100,800" fill="#fff"/>'):
             with self.subTest(body=body):
-                errs, _ = self.run_check(GOOD.replace("</svg>", body + "</svg>"))
-                self.assertTrue(any("越出画布" in e for e in errs), errs)
+                errs, warns = self.run_check(GOOD.replace("</svg>", body + "</svg>"))
+                self.assertFalse(any("越出画布" in e for e in errs), errs)
+                self.assertTrue(any("越出画布" in w for w in warns), warns)
 
     def test_path_oob_uses_real_span(self):
-        # path 越界按 x_span/y_span 的真实跨度（含曲线控制点）判，不靠目测
-        errs, _ = self.run_check(GOOD.replace(
+        errs, warns = self.run_check(GOOD.replace(
             "</svg>", '<path d="M0 700 C 300 300 600 300 1000 200" stroke="#fff"/></svg>'))
-        self.assertTrue(any("越出画布" in e for e in errs), errs)
+        self.assertTrue(any("越出画布" in w for w in warns), warns)
 
     def test_text_oob_vertical_and_anchor(self):
-        errs, _ = self.run_check(GOOD.replace('y="100"', 'y="730"'))
-        self.assertTrue(any("越出画布" in e for e in errs), errs)
-        errs, _ = self.run_check(GOOD.replace('x="40"', 'x="-20"'))
-        self.assertTrue(any("画布左缘" in e for e in errs), errs)
+        errs, warns = self.run_check(GOOD.replace('y="100"', 'y="730"'))
+        self.assertTrue(any("越出画布" in w for w in warns), warns)
+        errs, warns = self.run_check(GOOD.replace('x="40"', 'x="-20"'))
+        self.assertTrue(any("画布左缘" in w for w in warns), warns)
 
-    def test_text_oob_end_anchor_left_of_canvas_is_error(self):
-        """回归：end 锚点画在画布内、但文字向左伸出左缘（x - est_w < 0）必须报 error。
-
-        本批日报 seg2/seg3/seg7 的条形图标签正是锚点在画布内、文字整体向左探出被
-        cover 裁掉——旧 `_text_oob` 只查 `end 锚点 x > vb_w`（越过右缘）这一种，漏掉。
-        这里用一条必然触发左缘越界的 end 锚点文字断言它报错。
-        """
+    def test_text_oob_end_anchor_left_of_canvas_warns(self):
+        """end 锚点文字向左伸出左缘仍被 `_text_oob` 量出来，但以 warn 呈现。"""
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="980" height="735" '
                'viewBox="0 0 980 735"><style>text{font-family:sans-serif}</style>'
                '<text x="120" y="285" font-size="26" fill="#dbe6f5" '
                'text-anchor="end" font-weight="700">SEC-bench Pro</text></svg>')
-        errs, _ = self.run_check(svg)
-        self.assertTrue(any("文字越出画布" in e for e in errs), errs)
+        errs, warns = self.run_check(svg)
+        self.assertFalse(any("文字越出画布" in e for e in errs), errs)
+        self.assertTrue(any("文字越出画布" in w for w in warns), warns)
 
     def test_text_oob_judged_in_viewbox_units(self):
-        """缩放写法（width/height 与 viewBox 差一个倍数）：文字坐标写在 viewBox
-        系里，越界判定必须按 viewBox 量——拿固有像素尺寸去比会把贴边被裁掉的字
-        放行（此前 y=330 落在 300 高的 viewBox 之外，却因 h=600 而零 error）。
-        """
+        """越界判定按 viewBox 坐标系量（不受 width/height 缩放写法干扰）。"""
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" '
                'viewBox="0 0 400 300"><style>text{font-family:"s"}</style>'
                '<text x="200" y="330" font-size="20" fill="#ffffff">越界</text></svg>')
-        errs, _ = self.run_check(svg)
-        self.assertTrue(any("越出画布" in e for e in errs), errs)
+        errs, warns = self.run_check(svg)
+        self.assertTrue(any("越出画布" in w for w in warns), warns)
 
     def test_multiline_text_not_falsely_oob(self):
         """回归：多行文字块不能把各行拼成一行估宽。
@@ -388,8 +379,8 @@ class SvgChecker(unittest.TestCase):
                '<tspan>一二三四五六七八九十一二三四五六</tspan>'
                '<tspan x="40" y="180">一二三四五六七八九十一二三四五六</tspan>'
                '</text></svg>')
-        errs, _ = self.run_check(svg)
-        self.assertTrue(any("文字越出画布" in e for e in errs), errs)
+        errs, warns = self.run_check(svg)
+        self.assertTrue(any("文字越出画布" in w for w in warns), warns)
 
     def test_full_bleed_plate_is_not_oob(self):
         # 满幅背景 rect 本来就是铺满，不算越界（比例检查已另行把关）
@@ -400,28 +391,29 @@ class SvgChecker(unittest.TestCase):
     # ── 草稿档（--draft）：三条"只有定稿才有资格判死"的判据松开 ────
 
     def test_draft_downgrades_slot_ratio_to_warn(self):
-        # 槽位是 cover 取景，比例错了代价只是边缘字被裁：草稿期画个大概比例
-        # 不该被拦，定稿自查（不带 --draft）照旧 error
+        # 比例失配现在默认就是 warn：草稿与定稿自查都不因比例判死
         svg = GOOD.replace('height="735" viewBox="0 0 980 735"',
                            'height="980" viewBox="0 0 980 980"')
-        errs, _ = self.run_check(svg)
-        self.assertTrue(any("不等比" in e for e in errs), errs)
+        errs, warns = self.run_check(svg)
+        self.assertFalse(any("不等比" in e for e in errs), errs)
+        self.assertTrue(any("不等比" in w for w in warns), warns)
         errs, warns = check_svg.check_file(
             write(self.tmp.name, "a.svg", svg), "slot", "portrait", "dark",
             draft=True)
         self.assertFalse(any("不等比" in e for e in errs), errs)
-        self.assertTrue(any("草稿档降为提示" in w for w in warns), warns)
+        self.assertTrue(any("不等比" in w for w in warns), warns)
 
     def test_draft_downgrades_slot_contrast_to_warn(self):
-        # 槽位字真落在页底渐变上，<3:1 定稿必拦；草稿颜色未定，先降提示不挡探索
+        # 槽位低对比度默认也是 warn：作者可声明压在局部底板上，不被页底猜色判死
         svg = GOOD.replace("#dbe6f5", "#1a2536")
-        errs, _ = self.run_check(svg)
-        self.assertTrue(any("对比度" in e for e in errs), errs)
+        errs, warns = self.run_check(svg)
+        self.assertFalse(any("对比度" in e for e in errs), errs)
+        self.assertTrue(any("对比度" in w for w in warns), warns)
         errs, warns = check_svg.check_file(
             write(self.tmp.name, "a.svg", svg), "slot", "portrait", "dark",
             draft=True)
         self.assertFalse(errs, errs)
-        self.assertTrue(any("草稿档降为提示" in w for w in warns), warns)
+        self.assertTrue(any("对比度" in w for w in warns), warns)
 
     def test_draft_silences_loose_ends(self):
         # 端点悬空是 craft 品味（"线要结束在某处"）：探索期的草图满屏悬线，
@@ -910,8 +902,9 @@ class CheckSvgCommandLine(unittest.TestCase):
         self.assertIn("[OK]", out)
 
     def test_file_with_errors_is_one(self):
+        # 真安全 error（<script>）仍然让 CLI 退出码为 1 并打印 [FAIL]
         p = write(self.tmp.name, "b.svg", GOOD.replace(
-            'height="735" viewBox="0 0 980 735"', 'height="980" viewBox="0 0 980 980"'))
+            "</svg>", "<script>1</script></svg>"))
         rc, out, _err = self._main([p])
         self.assertEqual(rc, 1, out)
         self.assertIn("[FAIL]", out)
@@ -970,13 +963,13 @@ class LayoutAuto(unittest.TestCase):
         self.assertIn("auto → canvas", out)
 
     def test_forced_layout_still_false_reports_the_other_kind(self):
-        """同一份混用目录在旧口径下必然互相误报——留着这条，防止 auto 哪天退化成
-        "干脆什么都不判"。"""
+        """强制 --layout slot 仍会对画幅图发比例提示（指出是按 slot 量的），但不再判死。"""
         write(self.tmp.name, "slot.svg", self.SLOT_SVG)
         write(self.tmp.name, "canvas.svg", self.CANVAS_SVG)
         rc, out, _err = self._main([self.tmp.name, "--layout", "slot"])
-        self.assertEqual(rc, 1, out)
-        self.assertIn("canvas.svg", out.split("[FAIL]")[1].split("\n")[0])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("不等比", out)
+        self.assertIn("canvas.svg", out)
 
     def test_retired_layout_normalizes_to_canvas(self):
         """`plate` 已并入 canvas：不改几何、不跳过只属于满幅的那三道检查。
@@ -1026,10 +1019,11 @@ class LayoutAuto(unittest.TestCase):
         self.assertEqual(len([e for e in errs if "不等比" in e]), 0, errs)
 
     def test_explicit_layout_is_untouched(self):
-        """auto 只解 auto：显式给档位时必须原样走老路径（含那条比例 error）。"""
+        """auto 只解 auto：显式给档位时仍按该档尺寸给比例提示（warn 不 error）。"""
         p = write(self.tmp.name, "b.svg", self.CANVAS_SVG)
-        errs, _ = check_svg.check_file(p, "slot", "portrait", "dark")
-        self.assertTrue(any("不等比" in e for e in errs), errs)
+        errs, warns = check_svg.check_file(p, "slot", "portrait", "dark")
+        self.assertFalse(any("不等比" in e for e in errs), errs)
+        self.assertTrue(any("不等比" in w for w in warns), warns)
 
 
 class DocRefChecker(unittest.TestCase):

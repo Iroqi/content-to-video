@@ -42,20 +42,17 @@ class SlotSvgRatio(unittest.TestCase):
         self.box = get_image_box("portrait")
         self.canvas = get_canvas("portrait")
 
-    def test_canvas_sized_svg_is_rejected_in_slot_layout(self):
-        """按画幅出的图放进槽位段 = 错，报错要指名该画幅的槽位尺寸。
-
-        这条是本模块存在的理由：canvas_kit --help 那份"可照抄"示例出的就是
-        画幅尺寸，作者照抄去做槽位段就踩在这里。
-        """
+    def test_canvas_sized_svg_warns_in_slot_layout(self):
+        """画幅比例的图放进槽位段：给出 cover 裁切与槽位尺寸的提示，但不再拒绝生成。"""
         name = _write_svg(self.dir, "canvas.svg", *self.canvas)
-        errs, _warns = G.slot_svg_ratio_errors(
+        errs, warns = G.slot_svg_ratio_errors(
             {"seg1": {"src": name}}, [_seg("seg1")], self.dir, *self.box)
-        self.assertEqual(1, len(errs))
-        self.assertIn("980", errs[0])          # 直接给出正确尺寸，不让人回去查
-        self.assertIn("735", errs[0])
-        self.assertIn("cover", errs[0])        # 说清后果
-        self.assertIn("seg1", errs[0])         # 点名哪一段
+        self.assertEqual([], errs)
+        self.assertEqual(1, len(warns))
+        self.assertIn("980", warns[0])
+        self.assertIn("735", warns[0])
+        self.assertIn("cover", warns[0])
+        self.assertIn("seg1", warns[0])
 
     def test_slot_sized_svg_passes(self):
         """按槽位框尺寸出的图，槽位段里不该被拦。"""
@@ -82,12 +79,12 @@ class SlotSvgRatio(unittest.TestCase):
         拿一张合规的图去要求报错。
         """
         name = _write_svg(self.dir, "canvas.svg", *get_canvas("portrait"))
-        errs, _warns = G.slot_svg_ratio_errors(
+        errs, warns = G.slot_svg_ratio_errors(
             {"seg1": {"src": name}}, [_seg("seg1")], self.dir,
             *get_image_box("landscape"))
-        self.assertEqual(1, len(errs))
-        self.assertIn("{}×{}".format(*get_image_box("landscape")), errs[0])
-        self.assertNotIn("980", errs[0])
+        self.assertEqual([], errs)
+        self.assertEqual(1, len(warns))
+        self.assertIn("{}×{}".format(*get_image_box("landscape")), warns[0])
 
     def test_raster_image_is_not_judged_on_ratio(self):
         """照片/视频不查比例——那张图里没有"画在里面的字"，失配只是取景裁边。"""
@@ -114,18 +111,17 @@ class SlotSvgRatio(unittest.TestCase):
             {}, [_seg("seg1")], self.dir, *self.box))
 
     def test_draft_downgrades_ratio_to_warn(self):
-        """草稿档（draft=True）：槽位是 cover 取景，比例失配代价只是边缘字被裁，
-        探索期不该被拦；定稿生成（draft=False）照旧 error。"""
+        """槽位比例提示在 draft 与定稿两档都只 warn 不 error。"""
         name = _write_svg(self.dir, "canvas.svg", *self.canvas)
-        errs, _warns = G.slot_svg_ratio_errors(
+        errs, warns = G.slot_svg_ratio_errors(
             {"seg1": {"src": name}}, [_seg("seg1")], self.dir, *self.box)
-        self.assertEqual(1, len(errs))
+        self.assertEqual([], errs)
+        self.assertEqual(1, len(warns))
         errs, warns = G.slot_svg_ratio_errors(
             {"seg1": {"src": name}}, [_seg("seg1")], self.dir, *self.box,
             draft=True)
         self.assertEqual([], errs)
         self.assertEqual(1, len(warns))
-        self.assertIn("草稿档降为提示", warns[0])
 
 
 class EpilogWarnsAboutSlotLayout(unittest.TestCase):
@@ -175,12 +171,13 @@ class CanvasScaleUsesViewbox(unittest.TestCase):
         self.assertEqual([e for e in errs if "折算" in e or "下限" in e], [])
 
     def test_genuinely_small_font_is_still_caught(self):
-        """修复不能把门禁一起修没：viewBox 系里 20px 折成画幅仍是 20px < 24。"""
+        """小字号折算仍被量出来，但以提示呈现（刻度/注释字允许小于正文字号）。"""
         segs = [_seg("seg1", layout="canvas")]
         images = {"seg1": {"src": self._write_scaled(20)}}
-        errs, _warns = G.canvas_layout_errors(images, segs, self.dir,
-                                              *self.canvas)
-        self.assertTrue(any("下限" in e for e in errs), errs)
+        errs, warns = G.canvas_layout_errors(images, segs, self.dir,
+                                             *self.canvas)
+        self.assertFalse(any("下限" in e for e in errs), errs)
+        self.assertTrue(any("下限" in w for w in warns), warns)
 
 
 if __name__ == "__main__":

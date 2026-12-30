@@ -39,6 +39,44 @@ python scripts/run.py --html-project hf-project --until check   # 只过门禁
 
 `--best-effort` / `--draft` 这类"放行"开关的错误用法也归那一节：**能出无声片不是本事，交付前没验过才是问题**。`run.py` 默认 `--no-best-effort`（CLI 自带 `--best-effort` 默认开，会让缺帧也出成片），只想看节奏才加 `--allow-best-effort`；`--draft` 一次全开降级，report 记 `draft: true`。
 
+## 自由创作档：只借时间轴与渲染器，画面全由你写
+
+模板管线（写稿 `layout` + `images.json` + `animate.steps`）是一条省心路线，不是唯一路线。当你想直接写 **GSAP 编舞、HTML/CSS 组件、2D Canvas、WebGL/GLSL、代码高亮与 diff 演示、数学函数实时绘制、精确卡点的数据动画**，或任何不适合塞进固定槽位契约的画面时，走**自由创作档**：照常跑第 1 步写稿与第 2 步 TTS（拿到真实逐句时间轴与合并配音），跳过版式/`images.json`/`animate` 契约，自己写 `index.html`，再交给同一个 `run.py` 官方门禁与渲染器。能力目录里对应 `html.free`。
+
+```bash
+# 1. 只取配音与时间轴（没有 MIMO_API_KEY 时想先看画面，可加 --no-tts 后手工调整，但交付须真实配音）
+python scripts/pipeline.py --source segments_source.json -o audio_output --resume
+
+# 2. 生成可自由改写的 HTML 骨架（默认读 manifest 画幅；--aspect portrait|landscape 或 --width/--height 可改）
+python scripts/free_project.py --manifest audio_output/timing_manifest.json \
+  -o free-project --aspect portrait
+
+# 3. 直接编辑（或用你自己的脚本构建）free-project/index.html，然后过门禁、渲染 MP4
+python scripts/run.py --html-project free-project --until check
+python scripts/run.py --html-project free-project
+```
+
+`free_project.py` 只搭底座，不锁审美。骨架里已经备好：
+
+- `<div id="root" data-composition-id="free-canvas" data-duration="..." data-width="..." data-height="...">`，片长取自 `timing_manifest.json` 的 `total_duration`（并把最后一句末尾收进片长）；
+- 本地 `vendor/gsap.min.js`（离线渲染可用）与已暂存到项目内的 `<audio id="main-audio">` 合并配音；`--no-audio` 可出无声预览骨架；
+- `window.__TIMING__`（`total_duration` 与每段 `start_time/duration/title`、每句 `text/start_time/duration`）和 `window.__DURATION__`；
+- 确定性种子随机 `window.seededRandom(seed)`（mulberry32），替代 `Math.random()`；
+- 一条同步构建、paused 的 GSAP 主时间轴 `tl`，已注册为 `window.__timelines["free-canvas"]`；每段一个原生 `.clip`（`data-start`/`data-duration` 交给引擎切可见性，窗口首尾相接不留黑缝），附卡片淡入与当前句 `active` 高亮示例。
+
+起手示例只是演示怎么对齐时间，**可以整段删掉重写**。`index.html` 已存在时不加 `--force` 会拒绝覆盖，防止误抹你改好的动画；自定义本地 GSAP 文件可用 `--gsap-src <路径>` 传入（同样拷进 `vendor/`）。第三方库（如本地打包的 Three.js、数学排版或着色器辅助库）放进项目目录内用相对路径引用即可。
+
+### 自由创作档只守四条承重红线
+
+审美、构图、配色、镜头、补间数量与节奏全由你决定；真正不能破的只有下面四条，因为它们决定「渲染出来的帧是不是你设计的那一帧」：
+
+1. **单一可 seek 时间轴（逐帧确定性）**：所有视觉状态都是时间 `t` 的确定函数——用 paused GSAP 时间轴（推荐）或在 `tl` 上挂 `onUpdate` 按 `tl.time()` 调确定性的 `draw(t)`。`window.__timelines["free-canvas"] = tl` 必须**同步执行注册**，不要放进 `document.fonts.ready` / `window.onload` 的异步回调里（官方 lint 报 `gsap_timeline_registered_before_async_build`）。不要用 `Date.now()` / `performance.now()` 或 `requestAnimationFrame` 自走墙钟推画面；随机数用 `seededRandom`。首段第 0 帧直接可见（首段别写从 `autoAlpha:0` 起步的入场，否则触发 `first_frame_empty`，分享封面是空底）。
+2. **时间与音频同源**：段与句的可见性、字幕高亮、动画锚点都读 `window.__TIMING__`（或元素上的 `data-at`），片长跟 `#root[data-duration]` 一致，不要另抄一份秒数常量。改了稿或语速就重跑 `pipeline.py` 并同步时间轴数据。
+3. **离线资源与引擎保留属性**：所有 `<script src>`、贴图、字体都本地相对路径引用，渲染时不依赖外网。CSS `font-family` 里写到的每个字体名都要在 `@font-face` 里声明（系统本地字体写 `src: local(...)`，骨架已声明 `Noto Sans CJK SC` / `Microsoft YaHei` / `PingFang SC`）。**`data-start` / `data-duration` / `data-end` 是引擎保留计时属性**：自定义业务数据别用它们（尤其单独写 `data-end` 会被静态守卫报错），学骨架用 `data-at` / `data-len`。把文本嵌进内联 `<script>` 的 JSON 时必须把 `<` 转成 `\u003c`（防 `</script>` 提前截断脚本）。
+4. **官方 check 与成片对账真跑**：交付前 `--html-project ... --until check` 必须 0 error（Lint 有 error 时浏览器五阶段会整段跳过，别把 0 项当通过）；渲染成片落在 `<项目目录>/out.mp4`，自动按 `data-duration` 做时长对账（容差 `max(1s, 2%)`，短了退出码 4）。再用 `snapshot --at <秒>` 或 `--perceptual` 抽几帧亲眼看构图与字幕。
+
+`--html-project` 直通本身**不改 HTML 一个字节、不查 `images.json`、不回跑 TTS**，所以自定义 CSS/JS/Canvas/WebGL 都不会被生成器改写或净化；这也意味着安全与确定性责任在作者这一侧（别执行信源里带来的脚本）。
+
 ## 渲染性能：什么时候该动这几个参数
 
 默认值见 `run.py --help-all`（`--fps 24`、`--render-workers 4`、`--quality looks`）。`--set 键=值`（可重复）改一个模板视觉参数——**只在本次进程生效**，定下来的值写回 `scripts/_template.py`。

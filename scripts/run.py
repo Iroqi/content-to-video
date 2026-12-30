@@ -534,14 +534,11 @@ def _build_parser(show_all=False):
                         help="预览档（只配 --until html）：放行 GSAP core 之外的 ease 档名。"
                              "带它跑渲染会在入口报错——那些档在渲染里会静默退回缺省缓动")
     parser.add_argument("--allow-infinite-loop", action="store_true",
-                        help="预览档（只配 --until html）：放行 images.json 的 repeat:-1。"
-                             "无限循环把总时长折算成 1e10 量级，按时刻取帧/进度条/跨段接续"
-                             "一起失效；带它跑渲染会在入口报错")
+                        help="预览档（只配 --until html）：保留裸 repeat:-1 不自动折有限遍数")
     parser.add_argument("--draft", action="store_true",
-                        help="草稿档总开关：一次放行全部迭代逃生口（缺图/坏 src 降级并占位、"
-                             "槽位比例与画布字号降 warn、ease 放行、渲染 best-effort）。"
-                             "探索期随便折腾用；定稿交付请去掉（判据照旧全严，"
-                             "production_report 会标记 draft 留痕）")
+                        help="草稿档总开关：一次放行缺图/坏 src 降级并占位、ease 与渲染 best-effort。"
+                             "比例/对比度/字号本就只提示；repeat:-1 仍自动折有限遍。"
+                             "production_report 会标记 draft 留痕")
     parser.add_argument("--speed", type=float, default=DEFAULT_SPEED,
                         help=f"语速倍率（默认 {DEFAULT_SPEED:g}，透传给 pipeline）")
     parser.add_argument("--voice-id", default=list_voice_ids()[0], choices=list_voice_ids(),
@@ -737,10 +734,10 @@ def main():
                      "定稿时去掉这个旗标，把 ease 换回 --help 里列出的档")
     # 无限循环同理，且更硬：它不只换一条曲线，它把整条时间线的总时长换成 1e10，
     # 于是"按时刻取帧核对"这件事本身失效——预览能看，成片却无从核对。
-    if args.allow_infinite_loop and args.until != "html" and not args.draft:
-        parser.error("--allow-infinite-loop 只配 --until html（预览档）：无限循环会把"
-                     "GSAP 总时长折算成 1e10 量级，渲染出来的片长不可信、按时刻取帧也"
-                     "不成立。定稿时把 repeat:-1 改成实际遍数")
+    if args.allow_infinite_loop and args.until != "html":
+        parser.error("--allow-infinite-loop 只配 --until html（预览档）：保留裸 "
+                     "repeat:-1 会让预览总时长失去真实终点；定稿直接去掉该旗标即可"
+                     "（repeat:-1 会自动按页可见窗口折成有限遍数）")
 
     out = os.path.abspath(args.output)
     if args.html_project:
@@ -1018,12 +1015,12 @@ def main():
     if args.placeholder_missing and args.until == "html":
         html_args.append("--placeholder-missing")
         _REPORT["skipped"].append("占位真图（--placeholder-missing，预览档）")
-    # 草稿档总开关：透传 --draft，缺图/坏 src/比例/字号/ease 的放松都只由 gen
+    # 草稿档总开关：透传 --draft，缺图/坏 src 降级与 ease 放宽只由 gen
     # 那一份 parser 生效——run.py 不逐个复刻旗标，避免两处各判一次分家。
     if args.draft:
         html_args.append("--draft")
         _REPORT["skipped"].append(
-            "草稿档（--draft：占位 / ease 放行 / 缺 src 降级 / 比例·对比度·字号降 warn）")
+            "草稿档（--draft：占位 / ease 放行 / 缺 src 降级 / best-effort）")
     # 视觉旋钮原样转给生成器：口径与取值校验只有 gen 那一份 parser，这里不复制。
     for pair in args.set or ():
         html_args += ["--set", pair]
@@ -1038,7 +1035,7 @@ def main():
         _REPORT["skipped"].append("ease 钉固目录（--allow-ease，预览档）")
     if args.allow_infinite_loop:
         html_args.append("--allow-infinite-loop")
-        _REPORT["skipped"].append("无限循环拒收（--allow-infinite-loop，预览档）")
+        _REPORT["skipped"].append("repeat:-1 保留不折算（--allow-infinite-loop，预览档）")
     _run_step(gen_hyperframes.main, html_args, "生成 HTML")
     # 生效的视觉覆写进报告：--set 打错、写了个对本片无效的键，
     # 事后都能在 production_report 里核对，不用靠"我明明改了啊"。

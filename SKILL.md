@@ -20,7 +20,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 ```
 
 只有 `title` 与 `text` 是硬要求（`takeaway` 省了回退标题，`tagline` 省了槽位页兜底"补充阅读"，`kicker` 省了就没有标题上沿那行分类小字）。
-**结构页按体裁加，不是默认件**：章节型（周报 / 宣传片 / 科普六步）才写 `opening`/`closing` 当钩子封面与带走清单（默认 hero 组件卡）；叙述展开型（故事 / 案例 / 影评）不写 `opening`，让首段第一句带钩子直接进场，见 `references/formats.md`「结构页按体裁路由」。这一步不用管 `layout`（默认槽位版式最稳，是省事的起点，不是限制）、配图（没图只是警告，槽位页照样出 HTML）、动画（版式自带；科普推演片的 `beats` 例外，必须在第 1 步写稿时定，见 `references/science.md`）。预览满意再补配图（`imagery.md`）、该演的段写 `beats`（`motion.md`）、节奏配色（`look.md`「动画：实现要点」）；**没有配音 key 时先看版式**。报错直接查下表，别通读文档。
+**结构页按体裁加，不是默认件**：章节型（周报 / 宣传片 / 科普六步）才写 `opening`/`closing` 当钩子封面与带走清单（默认 hero 组件卡）；叙述展开型（故事 / 案例 / 影评）不写 `opening`，让首段第一句带钩子直接进场，见 `references/formats.md`「结构页按体裁路由」。这一步不用管 `layout`（默认槽位版式最稳，是省事的起点，不是限制）、配图（没图只是警告，槽位页照样出 HTML）、动画（版式自带；科普推演片建议第 1 步顺手写 `beats` 意图，见 `references/science.md`）。预览满意再补配图（`imagery.md`）、该演的段写 `beats`（`motion.md`）、节奏配色（`look.md`「动画：实现要点」）；**没有配音 key 时先看版式**。报错直接查下表，别通读文档。
 
 ## 这份文档怎么用
 按此刻这一步找那一行，出错按症状找同一张表。前五步对应 `run.py` 的五个阶段；第 3 步内部分 3a / 3b——**3a 选形式，看稿子就能答；3b 画图写编排，要等 `timing_manifest.json` 出来才卡得准点**；**卡住时先跑一句** `python scripts/lookup.py "症状"`（按症状词直接答该读哪一节，如「画面空」「字幕太长」「渲染太慢」）——见 `references/capabilities.md`「怎么查」。
@@ -42,7 +42,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 | 第 3b 步一组图形要"主体先动、链尾晚半拍跟上、全链一起落定"（拖曳档 `drag`） | `references/drag.md` | 元素本就该逐个出现（用 `stagger`）时 |
 | 第 3b 步要"一张画停几帧、换画时刻带手作不规则"（定格档 `step`） | `references/step.md` | 文字/表格要逐行落定、或要丝滑落位时 |
 | 第 3b 步落位之后别让画面整段静帧：静止窗口留多久、hold 期间推多少、怎么量"在不在动" | `references/hold.md` | 该段写了 `animate` 或本来就是满幅画布时 |
-| 第 3b 步装饰性场档：`organic` 呼吸 / `trail` 残影 / `wave` 波场 / `flow` 流线 / `lens` 透镜 / `swarm` 群集 | 各自 `references/` 下同名文档，选型见 `references/motion.md` | 文字 / 公式 / 数据图与科普推演段一律不用，见 `references/science.md` |
+| 第 3b 步装饰性场档：`organic` 呼吸 / `trail` 残影 / `wave` 波场 / `flow` 流线 / `lens` 透镜 / `swarm` 群集 | 各自 `references/` 下同名文档，选型见 `references/motion.md` | 文字/公式/数据图默认不用（非硬禁），见 `references/science.md` |
 | 第 4 步预览、渲染、调性能参数；官方门禁 | `references/rendering.md` | 从不（第 4 步就要用） |
 | 第 4 步版式、动画落地、字幕怎么跟着念 | `references/look.md` | 全走默认版式时 |
 | 画面空 / 不动 / 换了页没东西 / 不知道该改哪 | `references/troubleshooting.md` | 没出问题就不用 |
@@ -50,7 +50,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 | "这一页在屏幕上到底有没有东西"、四条判据各量什么、为什么走局部对比度 | `references/perceptual.md` | 不看判据口径时 |
 
 ## 用则用，不用可以自己 vibe
-这是**补强**不是**工序**：弱模型照「能力目录 + 四步链」跑通，全走默认也出得了片；强模型可只取一段、绕过编排、自己写 composition 或 SVG——`run.py --html-project <目录>` 就是自带项目的入口（跳过写稿/TTS/生成，直接门禁+渲染）。`capability.py list` 的「取舍」列标的就是哪些能跳过（见 `references/capabilities.md`）。
+这是**补强**不是**工序**：弱模型照「能力目录 + 四步链」跑通，全走默认也出得了片；强模型可只取一段、绕过编排、自己写 composition 或 SVG——`run.py --html-project <目录>` 就是自带项目的入口（跳过写稿/TTS/生成，直接门禁+渲染）。想只要配音时间轴、画面全自己写 HTML/GSAP/Canvas/WebGL，用 `scripts/free_project.py` 出骨架再交 `--html-project`（自由创作档，见 `references/rendering.md`「自由创作档」）。`capability.py list` 的「取舍」列标的就是哪些能跳过（见 `references/capabilities.md`）。
 
 ## 核心规则
 分四类，出问题按类找。
@@ -68,7 +68,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 - **先定编排，再选版式**：`diagram` = 推演图页（`flow`/`layers`/`chart`/`formula`/`matrix`，只声明结构与 `cues`，代码出几何、逐拍补间与单句字幕、免配图，见 `references/diagram.md`）；`canvas` = 整页一张手绘 SVG 画面；不写 `layout` = 槽位版式（标题区 + 配图槽 + 句子流）；`statement` = 一页一句的文字海报、`points` = 编号要点列表、`blocks` = 一页拼几块的场景块栈（都不必配图，`points`/`blocks` 必带同名字段）；开局与收尾默认是 `hero` 组件卡（开屏钩子封面 / 结尾带走清单，`opening_layout` 写 `"agenda"` 才退回老目录卡）。选型见 `references/look.md`「组件化版式」与 `references/writing.md`「哪些段值得交给 canvas」。
 
 **④ 交付纪律**（违反则出片没验过）
-- **演的决策在第 1 步定**：画面要跟着旁白变，就在写稿时把 `beats`（第几句旁白时画面变成什么，人话）写进那一段，再落 `animate`。`on` 必填，写不出说明这一拍没想清楚；句序只按终止标点切、由文本定死，配音不改句子也不改编号，配音后核一遍只是兜底（越界 exit 2）。见 `references/writing.md` 与 `references/motion.md`。
+- **演的意图建议第 1 步先想**：画面要跟着旁白变，就在写稿时把 `beats`（第几句旁白时画面变成什么，人话）写进那一段，再落 `animate`。`on` 必填，写不出说明这一拍没想清楚；句序只按终止标点切、由文本定死，配音不改句子也不改编号，配音后核一遍只是兜底（越界 exit 2）。见 `references/writing.md` 与 `references/motion.md`。
 - **画面要有证据**：交付前跑 `--perceptual`：图槽空不空、有没有 3 秒不动、换页对不对得上旁白。判词只证明"没有明显坏"，**好不好看仍要翻那张 contact sheet**。四道验收的次序与拦什么见 `references/look.md`「交付前四道」。 写稿侧另有一道只报不拦的爆款体检（`scripts/audit.py`，钩子/节奏/收束/证据，见 `references/viral.md`）。
 
 ## 环境
@@ -127,7 +127,7 @@ python scripts/run.py --source SOURCE -o OUTPUT                # 定稿：TTS �
 - `--theme {dark,ember,paper}` 整期一个主题（默认 `dark`；`paper` 暖纸浅底、`ember` 暖夜深色，只换表面不碰版式几何，见 `look.md`「主题」）；`--aspect portrait|landscape` 两画幅。
 - `--workers` 同名不同义：`run.py` 的是**渲染抓帧**并行度，`pipeline.py` 的是 **TTS 并发**数。
 - `--until html` 是迭代档（出 HTML 即停、人工预览），`--until check` 停在官方门禁之后，`--until render`（默认）才出成片。前两档没 key 时**自动加 `--no-tts`**（报告记 skipped、产物标 degraded）；不给 `--until` 的定稿路径绝不降级——无声片不是成片。
-- **调试旗标一律不进交付，`--draft` 是它们的总开关**：一次放行占位 / ease / 缺 src 降级 / 槽位比例·对比度与画布字号降 warn / 渲染 best-effort。`--until html` 之外带它们跑渲染在入口 exit 2；安全类与画布档判据在 draft 下照旧拦截。差异由 `production_report` 的 `draft` 标记与 skipped 清单点名。`check_svg.py` 同样吃 `--draft`。
+- **调试旗标一律不进交付，`--draft` 是它们的总开关**：一次放行占位 / ease / 缺 src 降级 / 渲染 best-effort（比例/对比度/字号本就只 warn，`repeat:-1` 仍折有限遍）。`--until html` 之外带它们跑渲染在入口 exit 2；安全类、根尺寸缺失与画布缺图等 error 在 draft 下仍拦。差异由 `production_report` 的 `draft` 标记与 skipped 清单点名。`check_svg.py` 同样吃 `--draft`。
 
 探索期改观感不必动版式常量：`--set 键=值` 临时改一个视觉参数（可重复，如 `--set animation.animate.duration=0.8`，键是 `scripts/_template.py` 的叶子路径）。它只在本次进程生效，定稿的取值写回 `_template.py`。
 

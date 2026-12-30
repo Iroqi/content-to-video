@@ -44,13 +44,13 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 | 第 3b 步落位之后别让画面整段静帧：静止窗口留多久、hold 期间推多少、怎么量"在不在动" | `references/hold.md` | 该段写了 `animate` 或本来就是满幅画布时 |
 | 第 3b 步装饰性场档：`organic` 呼吸 / `trail` 残影 / `wave` 波场 / `flow` 流线 / `lens` 透镜 / `swarm` 群集 | 各自 `references/` 下同名文档，选型见 `references/motion.md` | 文字/公式/数据图默认不用（非硬禁），见 `references/science.md` |
 | 第 4 步预览、渲染、调性能参数；官方门禁 | `references/rendering.md` | 从不（第 4 步就要用） |
-| 第 4 步版式、动画落地、字幕怎么跟着念 | `references/look.md` | 全走默认版式时 |
+| 第 4 步画面拼装：**无模板零件库（推荐，避免每条片子同质化）** `references/parts.md`；固定版式与字幕 `references/look.md` | `references/parts.md` | 只求快速出一版固定模板草稿时 |
 | 画面空 / 不动 / 换了页没东西 / 不知道该改哪 | `references/troubleshooting.md` | 没出问题就不用 |
 | 能不能交付（四道验收） | `look.md`「交付前四道」 | 交付前必过（第 4 道要人看 contact sheet） |
 | "这一页在屏幕上到底有没有东西"、四条判据各量什么、为什么走局部对比度 | `references/perceptual.md` | 不看判据口径时 |
 
 ## 用则用，不用可以自己 vibe
-这是**补强**不是**工序**：弱模型照「能力目录 + 四步链」跑通，全走默认也出得了片；强模型可只取一段、绕过编排、自己写 composition 或 SVG——`run.py --html-project <目录>` 就是自带项目的入口（跳过写稿/TTS/生成，直接门禁+渲染）。想只要配音时间轴、画面全自己写 HTML/GSAP/Canvas/WebGL，用 `scripts/free_project.py` 出骨架再交 `--html-project`（自由创作档，见 `references/rendering.md`「自由创作档」）。`capability.py list` 的「取舍」列标的就是哪些能跳过（见 `references/capabilities.md`）。
+这是**补强**不是**工序**：固定模板版式是兼容速通道，不是必须守的框架；怕同质化就按内容挑零件、自己定骨架——用 `scripts/free_project.py` 出带 `CTVParts` 零件库的开放骨架，按 `references/parts.md` 拼装（字幕轨/逐字/打字/数字滚动/描边/擦除，零件可单用也可全不用），再交 `run.py --html-project <目录>` 过门禁+渲染（`references/rendering.md`「自由创作档」）。`capability.py list` 的「取舍」列标的就是哪些能跳过（见 `references/capabilities.md`）。
 
 ## 核心规则
 分四类，出问题按类找。
@@ -100,7 +100,7 @@ GSAP 不随技能包分发：`gen_hyperframes.py` 依次从项目 `vendor/`、`~
 python scripts/pipeline.py --source segments_source.json -o audio_output --resume
 ```
 
-产出 `audio_output/timing_manifest.json`。参数、音色表、降级行为见 `references/tts_pipeline.md`。
+产出 `audio_output/timing_manifest.json`（默认做响度归一不改变时长；加 `--bgm music.wav` 垫背景乐，见 `tts_pipeline.md`「母带后处理」）。参数、音色表、降级行为见 `references/tts_pipeline.md`。
 
 **3. 配图**：三问按顺序答——这一页要不要演（第 1 步已答）→ 观众应该看到什么（3a）→ 怎么落成可渲染的素材（3b）。
 

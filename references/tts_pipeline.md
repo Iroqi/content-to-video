@@ -9,6 +9,14 @@
 - 三个默认值：全局语速默认 `1.5`（`--speed`）；开场/结尾用 `1.2`（段级 `speed` 覆盖）；句间静音默认 `0.4`（`--gap`）。
 - 四个连带：`--gap` 同时决定转场宽度（见 `references/look.md`「动画：实现要点」）；`--speed` 变速后字幕按实测时长对齐；`--resume` 日常调试建议始终加（缓存失效条件在 help 里）；`--on-fail silence` 的句子带 `synth_failed`，正式渲染须 `--allow-degraded`（见下节）。
 
+## 母带后处理：响度归一与 BGM
+
+每次从逐句 WAV 新拼出 `combined.wav` 后、写 manifest 前执行（`run.py` 同名参数透传）：
+
+- **响度归一默认开**：两遍线性 `loudnorm` 归一到 `-16 LUFS / TP -1.5`（`--loudnorm-target` 可调范围 -40 到 -8，`--no-loudnorm` 关闭）。内部强制 `aresample` 回原采样率并核对 PCM 帧数（容差 5ms），**不改变句间 gap 与逐句时间轴**。归一失败只打 `[warn]` 并保留未归一母带（`audio_post.loudnorm=false`），不伪装成已归一。
+- **BGM 默认关，按需给 `--bgm <音频>`**：短音频自动循环、按片长精确截断，首尾 `afade`（`--bgm-fade` 默认 2.0s）+ `sidechaincompress` 口播侧链压低 + `alimiter` 防爆音；`--bgm-volume` 默认 `0.18`（0–1）。混音失败直接报错退出（exit 1），不会悄悄交付没 BGM 的成片。
+- **幂等与缓存**：后处理作用在每次新拼出的母带上并原子替换，改 BGM 或音量重跑 `--resume` 只会复用逐句语音缓存，**不会叠混第二次 BGM**。结果记在 manifest 顶层 `audio_post`（`loudnorm` / `loudness_target` / `input_loudness` / `bgm`）。`--no-tts` 静音预览不做后处理；`--bgm` 与 `--no-tts` 互斥。`run.py` 与 `pipeline.py` 都在调 TTS 前校验 `--bgm` 文件存在。
+
 ## 降级与补录
 
 `manifest.status` 只取 `ok` / `degraded`；`degraded` 是封闭键集对象（由 `scripts/_degraded.py` 的 `KINDS` 派生，新增降级只改那一处）：

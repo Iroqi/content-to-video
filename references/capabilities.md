@@ -20,7 +20,7 @@ python scripts/capability.py list --json          # 给程序或模型读（带 
 ```bash
 python scripts/lookup.py "画面空"        # 症状 → 该读哪一节（带「读这一节要多少字节」）
 python scripts/lookup.py --gaps          # 哪些问题还没有人答（下一波补文档的入口）
-python scripts/lookup.py --list          # 全表（53 条）
+python scripts/lookup.py --list          # 全表（55 条）
 ```
 
 路由表（`scripts/_routes.py`）每条写 `doc` + `heading` 指向文档里的一节，`tests/check_routes.py`
@@ -66,7 +66,8 @@ python scripts/capability.py run svg.check -- images/ --layout auto
 | `extension.compile` | 3 | 可选 | 要用画风滤镜/转码素材/外部编排草稿 | `spec.json`、`svg` → `svg`、`steps`、`media` | `scripts/extension.py` | `references/extensions.md` |
 | `media.attach` | 3 | 可选 | 预渲染视频要接成合规 images.json 条目 | `images.json`、`media` → `images.json` | `scripts/attach_media.py` | `references/formats.md` |
 | `html.build` | 4 | 必经 | 模板链直接基于 manifest 出 HTML（不走 run.py） | `timing_manifest.json`、`images.json` → `index.html` | `scripts/gen_hyperframes.py` | `references/look.md` |
-| `html.free` | 4 | 可选 | 自由创作档：从 manifest 出可自由改写的 HTML 骨架 | `timing_manifest.json` → `index.html` | `scripts/free_project.py` | `references/rendering.md` |
+| `html.free` | 4 | 可选 | 自由创作档：从 manifest 出带零件底座的开放 HTML 骨架 | `timing_manifest.json` → `index.html` | `scripts/free_project.py` | `references/rendering.md` |
+| `html.parts` | 4 | 可选 | 无模板零件目录：查签名、参数与可复制片段 | — → — | `scripts/parts.py` | `references/parts.md` |
 | `video.render` | 4 | 可选 | 日常入口：--until html 看版式，再 check / render | `segments_source.json` → 全程产物 | `scripts/run.py` | `references/rendering.md` |
 | `look.perceive` | 4 | 可选 | 出 HTML 或成片后自检画面有没有东西 | `timing_manifest.json`、`index.html` → `perceptual_report.json` | `scripts/perceptual.py` | `references/perceptual.md` |
 | `gate.check` | 4 | 可选 | 交付前想知道"过没过、差在哪"：一次跑一组判据 | `segments_source.json`、`timing_manifest.json`、`images.json` → — | `scripts/gate.py` | `references/look.md` |
@@ -97,7 +98,7 @@ python scripts/capability.py run svg.check -- images/ --layout auto
 - 第 2 步：`tts.synthesize` 必经。
 - 第 3 步：没有必经项——缺图也能出槽位页或文字页；`svg.check` / `canvas.scaffold` /
   `extension.compile` / `media.attach` 全是可选。
-- 第 4 步：模板链的 `html.build` 是生成步骤的必经项；自由创作档用可选的 `html.free` 出骨架再直接改 HTML，同样走到官方 check / render。`video.render` / `look.perceive` 可选。
+- 第 4 步：模板链（兼容速通道）的 `html.build` 是生成步骤的必经项；自由拼装主线用可选的 `html.free` 出零件底座骨架、按需查 `html.parts`，改 HTML 后同样走到官方 check / render。`video.render` / `look.perceive` 可选。
 
 `video.render` 只是把 `tts.synthesize` → 配图 → `html.build` → 渲染串成一条命令的
 薄编排层——**绕过编排**自己拼、或只用其中一段（比如只跑 TTS 拿时间轴），直接调那项能力就行：

@@ -41,6 +41,8 @@ python scripts/run.py --html-project hf-project --until check   # 只过门禁
 
 ## 自由创作档：只借时间轴与渲染器，画面全由你写
 
+> **创作主线路由**：想要每条片子长得不一样、不受固定模板同质化约束，从 `references/parts.md`「无模板零件拼装」起步——`free_project.py` 默认装入 `vendor/ctv-parts.js` 与 `vendor/ctv-parts.css` 零件库，`python scripts/parts.py list` 直接查可用零件。固定版式模板（槽位 / statement / points / blocks）是**兼容速通道**，适合赶时间出草稿或照版式快速迭代；认真做原创画面时推荐零件拼装或纯手写 HTML。配音母带默认已做响度归一，加 BGM 垫底的参数见 `references/tts_pipeline.md`「母带后处理：响度归一与 BGM」。
+
 模板管线（写稿 `layout` + `images.json` + `animate.steps`）是一条省心路线，不是唯一路线。当你想直接写 **GSAP 编舞、HTML/CSS 组件、2D Canvas、WebGL/GLSL、代码高亮与 diff 演示、数学函数实时绘制、精确卡点的数据动画**，或任何不适合塞进固定槽位契约的画面时，走**自由创作档**：照常跑第 1 步写稿与第 2 步 TTS（拿到真实逐句时间轴与合并配音），跳过版式/`images.json`/`animate` 契约，自己写 `index.html`，再交给同一个 `run.py` 官方门禁与渲染器。能力目录里对应 `html.free`。
 
 ```bash
@@ -62,7 +64,8 @@ python scripts/run.py --html-project free-project
 - 本地 `vendor/gsap.min.js`（离线渲染可用）与已暂存到项目内的 `<audio id="main-audio">` 合并配音；`--no-audio` 可出无声预览骨架；
 - `window.__TIMING__`（`total_duration` 与每段 `start_time/duration/title`、每句 `text/start_time/duration`）和 `window.__DURATION__`；
 - 确定性种子随机 `window.seededRandom(seed)`（mulberry32），替代 `Math.random()`；
-- 一条同步构建、paused 的 GSAP 主时间轴 `tl`，已注册为 `window.__timelines["free-canvas"]`；每段一个原生 `.clip`（`data-start`/`data-duration` 交给引擎切可见性，窗口首尾相接不留黑缝），附卡片淡入与当前句 `active` 高亮示例。
+- 一条同步构建、paused 的 GSAP 主时间轴 `tl`，已注册为 `window.__timelines["free-canvas"]`；每段一个原生 `.clip`（`data-start`/`data-duration` 交给引擎切可见性，窗口首尾相接不留黑缝），起手示例直接调用 `CTVParts` 的 `sentences / enter / revealChars` 与字幕轨等零件演示；
+- 本地零件运行时 `vendor/ctv-parts.js`（`window.CTVParts`）与可选样式 `vendor/ctv-parts.css`（CSS 变量驱动，无固定版式）：字幕轨 `subtitle`（`clean`/`karaoke`/`type`，支持说话人）、`revealChars`、`typewriter`、`count`、`draw`、`wipe`、`enter` 等，签名与片段用 `python scripts/parts.py show <id>` 查，完整说明见 `references/parts.md`。
 
 起手示例只是演示怎么对齐时间，**可以整段删掉重写**。`index.html` 已存在时不加 `--force` 会拒绝覆盖，防止误抹你改好的动画；自定义本地 GSAP 文件可用 `--gsap-src <路径>` 传入（同样拷进 `vendor/`）。第三方库（如本地打包的 Three.js、数学排版或着色器辅助库）放进项目目录内用相对路径引用即可。
 

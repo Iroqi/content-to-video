@@ -147,6 +147,16 @@ ROUTES = [
 
     # ── 第 2 步：配音 ──────────────────────────────────────────────
     {
+        "id": "audio.post",
+        "keywords": ("响度", "音量小", "声音忽大忽小", "loudnorm", "BGM", "背景音乐",
+                     "配乐", "bgm", "bgm-volume", "混音", "--no-loudnorm"),
+        "doc": "references/tts_pipeline.md",
+        "heading": "母带后处理：响度归一与 BGM",
+        "stage": 2,
+        "when": "配音音量偏小/不统一，或想给成片垫背景音乐、调 BGM 音量",
+        "level": "read",
+    },
+    {
         "id": "tts.params",
         "keywords": ("音色", "voices", "语速", "pipeline 参数", "怎么配音",
                      "TTS 参数", "--voice", "配音", "有配音吗"),
@@ -394,6 +404,16 @@ ROUTES = [
         "heading": "3'. 自带项目：不生成 HTML，直接渲染",
         "stage": 4,
         "when": "自己有一份 Hyperframes 项目，想跳过生成直接渲染",
+        "level": "read",
+    },
+    {
+        "id": "out.parts",
+        "keywords": ("零件", "拼装", "去模板", "不要模板", "同质化", "审美疲劳",
+                     "数字滚动", "打字机", "描边", "字幕逐字", "parts.py", "自由拼装"),
+        "doc": "references/parts.md",
+        "heading": "无模板零件拼装：按内容选零件，不选版式",
+        "stage": 4,
+        "when": "不想套固定版式导致每条片子同质化，想按内容挑零件自由拼装画面",
         "level": "read",
     },
     {

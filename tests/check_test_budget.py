@@ -182,7 +182,17 @@ TESTS = os.path.join(ROOT, "tests")
 # --html-project 真实交接时 TTS 与生成器零调用且门禁渲染各跑一次、animate_prepare
 # 折叠后的有限 steps 与内联产物为准，不锁内部函数调用次数。既有 `repeat:-1` 与接续
 # 用例已原地改写复用，不再另开文件。
-TOTAL_MAX_CASES = 2050
+# 2061：本轮新增「母带响度归一 + BGM 混音」与「无模板零件库」共 11 条用例。新能力
+# 落在三处真源（音频后处理 scripts/_audio.py、零件运行时 scripts/_assets/ctv-parts.js
+# 与目录入口 scripts/parts.py，参数透传走既有 pipeline.py / run.py），没有第二套生产逻辑；
+# 5 条并进 tests/test_audio.py（9 → 14），1 条并进 tests/test_run_orchestration.py
+# （77 → 78），5 条按独立契约放进新文件 tests/test_parts.py，均未破单文件 120。判据
+# 均为产物级：loudnorm 两遍后的实测 LUFS 与 WAV 精确帧数、超出短 BGM 原时长的窗口
+# 仍有能量证明循环生效、混音失败原母带逐字节不变、重拼后两次混音 RMS 不叠涨、Node
+# 沙箱里 CTVParts 真导出与目录 id 集合相等、Chromium 任意跳帧再回跳与直达同一时刻的
+# DOM 状态逐项相等。抬线前已合并相近断言（schema 正反例并进幂等用例、CLI list/show/
+# 未知 id 合成一条）。
+TOTAL_MAX_CASES = 2061
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

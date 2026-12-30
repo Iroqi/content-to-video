@@ -4,6 +4,8 @@
 包含：时长测量、静音生成、atempo 变速、拼接。所有函数都只依赖
 "ffmpeg 路径 + 参数"，不碰 TTS/网络，可脱离 pipeline 单独测试。
 """
+import json
+import math
 import os
 import subprocess
 import re
@@ -476,6 +478,179 @@ def concat_audio(ffmpeg_path, file_list, gap_sec, out_path):
             remove_if_exists(tmp)
 
     return True
+
+
+# ── 母带后处理：响度归一与 BGM 侧链混音 ─────────────────────────────
+# 两条路都写到目标同目录的唯一临时 WAV，验证采样帧数与目标一致后再 os.replace
+# 原子替换。母带帧数就是逐句时间轴的物理长度——任何改变片长的音频滤镜都会让
+# 后面的字幕整体漂移，所以「帧数对不上」一律视为失败、绝不替换母带。
+LOUDNORM_I = -16.0
+LOUDNORM_TP = -1.5
+LOUDNORM_LRA = 11.0
+DEFAULT_BGM_VOLUME = 0.18
+DEFAULT_BGM_FADE = 2.0
+
+
+def _wav_spec(audio_path):
+    """返回 (采样率, 声道数, 帧数)；读不出或非 WAV 返回 None。"""
+    try:
+        with wave.open(audio_path, "rb") as w:
+            rate, ch, frames = w.getframerate(), w.getnchannels(), w.getnframes()
+            if rate > 0 and ch > 0 and frames > 0:
+                return (rate, ch, frames)
+    except (wave.Error, EOFError, OSError):
+        pass
+    return None
+
+
+def _parse_loudnorm_json(stderr_text):
+    """从 ffmpeg loudnorm print_format=json 的 stderr 尾部解析最后一组 JSON。"""
+    text = stderr_text or ""
+    end = text.rfind("}")
+    if end < 0:
+        raise RuntimeError("loudnorm 第一遍未输出 JSON（stderr 无闭合大括号）")
+    start = text.rfind("{", 0, end + 1)
+    # loudnorm JSON 是扁平对象（值不含嵌套大括号），rfind 找到的就是该对象开头
+    if start < 0:
+        raise RuntimeError("loudnorm 第一遍未输出 JSON（找不到起始大括号）")
+    try:
+        raw = json.loads(text[start:end + 1])
+    except ValueError as e:
+        raise RuntimeError(f"loudnorm JSON 解析失败：{e}") from e
+    keys = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+    out = {}
+    for k in keys:
+        try:
+            v = float(raw[k])
+        except (KeyError, TypeError, ValueError) as e:
+            raise RuntimeError(f"loudnorm JSON 缺少有效字段 {k}：{raw!r}") from e
+        if not math.isfinite(v):
+            # 全静音或纯数字静音输入会得到 -inf：线性归一无法作用，交由调用方决定回退
+            raise RuntimeError(f"loudnorm 测得非有限 {k}={v}（可能是纯静音输入）")
+        out[k] = v
+    return out
+
+
+def measure_integrated_loudness(ffmpeg_path, audio_path, target_i=LOUDNORM_I,
+                                target_tp=LOUDNORM_TP, target_lra=LOUDNORM_LRA):
+    """loudnorm 第一遍：测量输入的综合响度/峰值/LRA/阈值与 offset（不改变文件）。"""
+    af = (f"loudnorm=I={target_i:g}:TP={target_tp:g}:LRA={target_lra:g}"
+          ":print_format=json")
+    result = _run_ff([ffmpeg_path, "-hide_banner", "-nostats", "-i", audio_path,
+                      "-af", af, "-f", "null", "-"], 180)
+    if result is None:
+        raise RuntimeError("loudnorm 第一遍测量超时（180s）")
+    if result.returncode != 0:
+        raise RuntimeError(f"loudnorm 第一遍失败（exit {result.returncode}）："
+                           f"{(result.stderr or '')[-240:]}")
+    return _parse_loudnorm_json(result.stderr)
+
+
+def _commit_post_wav(ffmpeg_path, filter_args, voice_or_base, target_path,
+                     expected_spec, extra_inputs=None, complex_filter=None,
+                     timeout=240):
+    """跑一条输出到临时 WAV 的 ffmpeg 命令，校验帧数后原子替换 target_path。"""
+    rate, channels, frames = expected_spec
+    tmp = unique_tmp(os.path.dirname(os.path.abspath(target_path)),
+                     ".post.", ".tmp.wav")
+    try:
+        inputs = ["-i", voice_or_base]
+        if extra_inputs:
+            inputs += extra_inputs
+        cmd = [ffmpeg_path, "-hide_banner", "-nostats", "-y"] + inputs
+        if complex_filter is not None:
+            cmd += ["-filter_complex", complex_filter, "-map", "[out]"]
+        else:
+            cmd += ["-af", filter_args]
+        cmd += ["-ar", str(rate), "-ac", str(channels), "-c:a", "pcm_s16le", tmp]
+        result = _run_ff(cmd, timeout)
+        if result is None:
+            raise RuntimeError(f"ffmpeg 音频后处理超时（{timeout}s）")
+        if result.returncode != 0:
+            raise RuntimeError(f"ffmpeg 音频后处理失败（exit {result.returncode}）："
+                               f"{(result.stderr or '')[-320:]}")
+        got = _wav_spec(tmp)
+        if not got:
+            raise RuntimeError("音频后处理产物不是可读的 PCM WAV")
+        tolerance_frames = max(4, int(rate * 0.005))  # 重采样边界容差 ≤5ms
+        if abs(got[2] - frames) > tolerance_frames or got[:2] != (rate, channels):
+            raise RuntimeError(
+                f"音频后处理改变了时间轴长度或格式：输入 {frames} 帧/{rate}Hz/{channels}ch，"
+                f"输出 {got[2]} 帧/{got[0]}Hz/{got[1]}ch（已拒绝替换母带）")
+        os.replace(tmp, target_path)
+    finally:
+        remove_if_exists(tmp)
+
+
+def normalize_loudness(ffmpeg_path, wav_path, target_i=LOUDNORM_I,
+                       target_tp=LOUDNORM_TP, target_lra=LOUDNORM_LRA):
+    """两遍线性 loudnorm 原地归一 WAV；帧数变化超过 5ms 时不替换并抛错。
+
+    loudnorm 内部以 192kHz 处理，因此第二遍显式 `aresample` 回原采样率并锁定
+    `-ar/-ac/-c:a pcm_s16le`，保证句间 gap 与逐句时间轴物理长度不变。
+    """
+    for val, name in ((target_i, "target_i"), (target_tp, "target_tp"),
+                      (target_lra, "target_lra")):
+        if not isinstance(val, (int, float)) or not math.isfinite(val):
+            raise ValueError(f"{name} 必须是有限数值（收到 {val!r}）")
+    if not (-40.0 <= float(target_i) <= -8.0):
+        raise ValueError(f"loudnorm 目标响度应在 -40 到 -8 LUFS 之间（收到 {target_i}）")
+    spec = _wav_spec(wav_path)
+    if not spec:
+        raise RuntimeError(f"待归一母带不是可读的 WAV：{wav_path}")
+    rate = spec[0]
+    m = measure_integrated_loudness(ffmpeg_path, wav_path, target_i, target_tp, target_lra)
+    af = (f"loudnorm=I={float(target_i):g}:TP={float(target_tp):g}:LRA={float(target_lra):g}"
+          f":measured_I={m['input_i']:.4f}:measured_TP={m['input_tp']:.4f}"
+          f":measured_LRA={m['input_lra']:.4f}:measured_thresh={m['input_thresh']:.4f}"
+          f":offset={m['target_offset']:.4f}:linear=true,aresample={rate}")
+    _commit_post_wav(ffmpeg_path, af, wav_path, wav_path, spec)
+    return {"loudnorm": True, "loudness_target": round(float(target_i), 2),
+            "input_loudness": round(m["input_i"], 2)}
+
+
+def mix_bgm(ffmpeg_path, voice_wav, bgm_path, volume=DEFAULT_BGM_VOLUME,
+            fade=DEFAULT_BGM_FADE, out_wav=None):
+    """把循环 BGM 混进母带：首尾淡入淡出 + 口播侧链压低 + 峰值限制，原地原子替换。
+
+    BGM 只作垫底，不延长也不截短片长（`atrim=0:D` + `amix duration=first`）。
+    若显式给 `out_wav` 且与 `voice_wav` 不同，则读取 `voice_wav` 写到 `out_wav`。
+    """
+    if not os.path.isfile(bgm_path):
+        raise RuntimeError(f"BGM 文件不存在：{bgm_path}")
+    for val, name in ((volume, "volume"), (fade, "fade")):
+        if not isinstance(val, (int, float)) or not math.isfinite(val):
+            raise ValueError(f"{name} 必须是有限数值（收到 {val!r}）")
+    if not (0.0 <= float(volume) <= 1.0):
+        raise ValueError(f"BGM 音量比例应在 0 到 1 之间（收到 {volume}）")
+    if float(fade) < 0:
+        raise ValueError(f"BGM 淡入淡出秒数不能为负（收到 {fade}）")
+    spec = _wav_spec(voice_wav)
+    if not spec:
+        raise RuntimeError(f"待混音母带不是可读的 WAV：{voice_wav}")
+    rate, channels, frames = spec
+    duration = frames / float(rate)
+    fade_eff = min(float(fade), duration / 2.0)
+    fade_out_st = max(0.0, duration - fade_eff)
+    layout = "mono" if channels == 1 else ("stereo" if channels == 2 else None)
+    voice_chain = f"aresample={rate}" + (f",aformat=channel_layouts={layout}" if layout else "")
+    fc = (
+        f"[0:a]{voice_chain},asplit=2[voice_out][sc];"
+        f"[1:a]atrim=0:{duration:.6f},asetpts=PTS-STARTPTS,{voice_chain},"
+        f"volume={float(volume):.4f},"
+        f"afade=t=in:st=0:d={fade_eff:.4f},"
+        f"afade=t=out:st={fade_out_st:.4f}:d={fade_eff:.4f}[bgm_raw];"
+        "[bgm_raw][sc]sidechaincompress=threshold=0.02:ratio=6:attack=30:release=500[bgm_duck];"
+        "[voice_out][bgm_duck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+        f"alimiter=limit=0.95,aresample={rate}[out]"
+    )
+    target = out_wav or voice_wav
+    _commit_post_wav(
+        ffmpeg_path, None, voice_wav, target, spec,
+        extra_inputs=["-stream_loop", "-1", "-i", bgm_path],
+        complex_filter=fc, timeout=300)
+    return {"file": os.path.basename(bgm_path), "volume": round(float(volume), 4),
+            "fade": round(fade_eff, 4), "ducking": True}
 
 
 # ── FFmpeg runtime helpers ─────────────────────────────────────────

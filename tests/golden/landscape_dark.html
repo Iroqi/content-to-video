@@ -110,7 +110,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    模拟舞台主光。径向渐变中心透、外缘淡出，所以压在哪一行文字上都
    不遮字；z-index:-1 衬在 agenda 列内容之下、卡片 .bg（-2）之上；透明度完全
    交给 GSAP 编排（淡入 + 呼吸，遍数按片长折算），CSS 只负责形状与颜色。 */
-.full-halo{position:absolute;inset:0 0 42% 0;z-index:-1;pointer-events:none;background:radial-gradient(58% 92% at 50% 34%,color-mix(in srgb,var(--seg-accent) 34%,transparent),transparent 68%)}
+.full-halo{position:absolute;inset:0 0 42% 0;z-index:-1;pointer-events:none;background:radial-gradient(58% 92% at 50% 34%,color-mix(in srgb,var(--seg-accent) 22%,transparent),transparent 68%)}
 /* 开屏编排副光斑：与主光错位的一枚冷调光，负责"漂移"的景深层次——主光呼吸 +
    副光 x/y/scale 漂移 = 双光斑，比单枚静态光斑的"贴纸感"更有层次。颜色固定
    冷色系（sky），与任意 accent 主光都能形成双色对比。漂移由 GSAP 编排。 */
@@ -120,7 +120,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    对比（accent 暖主光 + 冷副光），但冷光退回衬底，标题重新是画面的主角。
    GSAP 那边对 #glow-opening 的淡入/漂移参数（opacity 0.50→0.28 等）不变——
    那些是补间的"动作幅度"，这里调的是光斑"自身浓度"，两件事互不覆盖。 */
-.full-glow{position:absolute;inset:0 0 42% 0;z-index:-1;pointer-events:none;background:radial-gradient(42% 78% at 68% 30%,color-mix(in srgb,#7dd3fc 20%,transparent),transparent 70%)}
+.full-glow{position:absolute;inset:0 0 42% 0;z-index:-1;pointer-events:none;background:radial-gradient(42% 78% at 68% 30%,color-mix(in srgb,var(--ctv-text-color) 9%,transparent),transparent 70%)}
 /* 开屏编排标题的逐字 span（渲染器只在开屏编排时拆字）：inline-block 让 GSAP
    的 transform 生效（inline 元素不能 transform），white-space:pre 保住空格宽度
    与折行；静态开场标题是纯文本、不命中这里。 */
@@ -926,7 +926,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
       <div class="reveal-line" id="line-opening" style="height:6px"></div>
     <div class="peel-shade" id="shade-opening" style="height:86px"></div>
 </div>
-  <div id="seg-a" class="clip seg-card" data-start="2.00" data-duration="5.20" data-accent="#6fb7d4" data-track-index="1" data-chapter="1" data-chapters="1" style="--ctv-ch-n:1;--seg-accent:#6fb7d4;--seg-accent-text:#6fb7d4;clip-path:inset(100% 0 0 0);">
+  <div id="seg-a" class="clip seg-card" data-start="2.00" data-duration="5.20" data-accent="#8ba7b0" data-track-index="1" data-chapter="1" data-chapters="1" style="--ctv-ch-n:1;--seg-accent:#8ba7b0;--seg-accent-text:#8ba7b0;clip-path:inset(100% 0 0 0);">
     <div class="bg"></div>
     <div class="grid"></div>
     <div class="micro"></div>
@@ -935,15 +935,15 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
     <div class="text-col">
     <div class="seg-title-wrap">
       <div class="title-reveal" id="rev-title-seg-a"><div class="seg-title" id="title-seg-a" style="font-size:62px">第一件事</div></div>
-      <div class="title-reveal" id="rev-tag-seg-a"><div class="tagline" id="tag-seg-a" style="color:#c8e4ef">背景</div></div>
+      <div class="title-reveal" id="rev-tag-seg-a"><div class="tagline" id="tag-seg-a" style="color:#d3dee1">背景</div></div>
     </div>
     
-    <div class="verse" id="verse-seg-a" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#6fb7d4" style="--ctv-verse-who-color:#6fb7d4"><div class="verse-line" data-i="1" data-t0="2.40" data-t1="4.80" data-layout-allow-overlap data-layout-allow-occlusion>这是第一段的第一句。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这是第一段的第一句。"></div></div><div class="verse-line" data-i="2" data-t0="4.80" data-t1="6.80" data-layout-allow-overlap data-layout-allow-occlusion>这是第一段的第二句，稍微长一点点。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这是第一段的第二句，稍微长一点点。"></div></div></div></div>
+    <div class="verse" id="verse-seg-a" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#8ba7b0" style="--ctv-verse-who-color:#8ba7b0"><div class="verse-line" data-i="1" data-t0="2.40" data-t1="4.80" data-layout-allow-overlap data-layout-allow-occlusion>这是第一段的第一句。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这是第一段的第一句。"></div></div><div class="verse-line" data-i="2" data-t0="4.80" data-t1="6.80" data-layout-allow-overlap data-layout-allow-occlusion>这是第一段的第二句，稍微长一点点。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这是第一段的第二句，稍微长一点点。"></div></div></div></div>
     </div>
     <div class="seg-image bare-media" id="img-seg-a" data-layout-allow-overflow>
       <img src="images/seg-a.svg" alt="">
     </div>
-    <div class="seg-progress" id="prog-seg-a" style="background:#6fb7d4;width:0"></div>
+    <div class="seg-progress" id="prog-seg-a" style="background:#8ba7b0;width:0"></div>
       <div class="reveal-line" id="line-seg-a" style="height:6px"></div>
 </div>
   <div id="seg-b" class="clip seg-card seg-canvas" data-start="7.20" data-duration="4.80" data-accent="#f59e0b" data-track-index="1" style="--seg-accent:#f59e0b;--seg-accent-text:#f59e0b;clip-path:inset(100% 0 0 0);">

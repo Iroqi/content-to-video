@@ -103,7 +103,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    模拟舞台主光。径向渐变中心透、外缘淡出，所以压在哪一行文字上都
    不遮字；z-index:-1 衬在 agenda 列内容之下、卡片 .bg（-2）之上；透明度完全
    交给 GSAP 编排（淡入 + 呼吸，遍数按片长折算），CSS 只负责形状与颜色。 */
-.full-halo{position:absolute;inset:0 0 42% 0;z-index:-1;pointer-events:none;background:radial-gradient(58% 92% at 50% 34%,color-mix(in srgb,var(--seg-accent) 34%,transparent),transparent 68%)}
+.full-halo{position:absolute;inset:0 0 42% 0;z-index:-1;pointer-events:none;background:radial-gradient(58% 92% at 50% 34%,color-mix(in srgb,var(--seg-accent) 22%,transparent),transparent 68%)}
 /* 开屏编排副光斑：与主光错位的一枚冷调光，负责"漂移"的景深层次——主光呼吸 +
    副光 x/y/scale 漂移 = 双光斑，比单枚静态光斑的"贴纸感"更有层次。颜色固定
    冷色系（sky），与任意 accent 主光都能形成双色对比。漂移由 GSAP 编排。 */
@@ -113,7 +113,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    对比（accent 暖主光 + 冷副光），但冷光退回衬底，标题重新是画面的主角。
    GSAP 那边对 #glow-opening 的淡入/漂移参数（opacity 0.50→0.28 等）不变——
    那些是补间的"动作幅度"，这里调的是光斑"自身浓度"，两件事互不覆盖。 */
-.full-glow{position:absolute;inset:0 0 42% 0;z-index:-1;pointer-events:none;background:radial-gradient(42% 78% at 68% 30%,color-mix(in srgb,#7dd3fc 20%,transparent),transparent 70%)}
+.full-glow{position:absolute;inset:0 0 42% 0;z-index:-1;pointer-events:none;background:radial-gradient(42% 78% at 68% 30%,color-mix(in srgb,var(--ctv-text-color) 9%,transparent),transparent 70%)}
 /* 开屏编排标题的逐字 span（渲染器只在开屏编排时拆字）：inline-block 让 GSAP
    的 transform 生效（inline 元素不能 transform），white-space:pre 保住空格宽度
    与折行；静态开场标题是纯文本、不命中这里。 */

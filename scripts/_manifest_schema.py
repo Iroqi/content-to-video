@@ -64,7 +64,9 @@ MANIFEST_SEGMENT_KEYS = ("id", "title", "tagline", "kicker", "accent",
 # 拼错了读侧 .get() 兜默认值，一声不吭（清单在 17 份真实 manifest 上实测稳定）。
 MANIFEST_TOP_KEYS = ("schema_version", "status", "degraded", "sentences",
                      "segments", "total_duration", "gap", "voice_id",
-                     "combined_audio", "closing_cta")
+                     "combined_audio", "closing_cta", "audio_post")
+_AUDIO_POST_KEYS = ("loudnorm", "loudness_target", "input_loudness", "bgm")
+_AUDIO_BGM_KEYS = ("file", "volume", "fade", "ducking")
 # 对话轮的键集（build_from_structured.turns 的产出形状）。它在 manifest 里，
 # 但只服务人工回查、不进 HTML——所以拼错的键同样是"静默忽略"，一并封。
 _TURN_KEYS = ("start", "end", "speaker", "label", "voice_id", "voice_style")
@@ -157,6 +159,27 @@ def validate_timing_manifest(data):
     if data.get("gap") is not None:
         _validate_finite_number(data["gap"], "timing_manifest.json 的 gap",
                                 nonnegative=True)
+    if data.get("audio_post") is not None:
+        ap = data["audio_post"]
+        if not isinstance(ap, dict):
+            raise ValueError("timing_manifest.json 的 'audio_post' 必须是对象")
+        _reject_unknown_keys(ap, _AUDIO_POST_KEYS, "timing_manifest.json 的 audio_post")
+        if not isinstance(ap.get("loudnorm"), bool):
+            raise ValueError("audio_post.loudnorm 必须是布尔值")
+        for k in ("loudness_target", "input_loudness"):
+            if k in ap and ap[k] is not None:
+                _validate_finite_number(ap[k], f"audio_post.{k}")
+        if ap.get("bgm") is not None:
+            bgm = ap["bgm"]
+            if not isinstance(bgm, dict):
+                raise ValueError("audio_post.bgm 必须是对象")
+            _reject_unknown_keys(bgm, _AUDIO_BGM_KEYS, "audio_post.bgm")
+            if not isinstance(bgm.get("file"), str) or not bgm["file"]:
+                raise ValueError("audio_post.bgm.file 必须是非空字符串")
+            _validate_finite_number(bgm.get("volume"), "audio_post.bgm.volume", nonnegative=True)
+            _validate_finite_number(bgm.get("fade"), "audio_post.bgm.fade", nonnegative=True)
+            if not isinstance(bgm.get("ducking"), bool):
+                raise ValueError("audio_post.bgm.ducking 必须是布尔值")
     # schema_version 与 status 都是必填：二者只有 pipeline.py 的两个合法取值
     # （2 / ok|degraded），"缺字段"从来不是有效状态而是漏写或旧版产物。允许
     # schema_version 缺席会留一条逃逸口——手写 manifest 少写它就能绕开 status

@@ -198,6 +198,24 @@ class FlagPassthrough(unittest.TestCase):
             self.assertEqual(self.h.tts_argv[self.h.tts_argv.index(pair[0]) + 1],
                              pair[1])
 
+    def test_audio_post_flags_forward_and_missing_bgm_blocks_before_tts(self):
+        bgm = os.path.join(self.h.tmp, "music.wav")
+        with open(bgm, "wb") as f:
+            f.write(b"RIFF")
+        self.h.invoke(["--until", "tts", "--bgm", bgm, "--bgm-volume", "0.3",
+                       "--bgm-fade", "1.2", "--no-loudnorm", "--loudnorm-target", "-14"])
+        for pair in (("--bgm", bgm), ("--bgm-volume", "0.3"),
+                     ("--bgm-fade", "1.2"), ("--loudnorm-target", "-14.0")):
+            self.assertIn(pair[0], self.h.tts_argv)
+            self.assertEqual(self.h.tts_argv[self.h.tts_argv.index(pair[0]) + 1], pair[1])
+        self.assertIn("--no-loudnorm", self.h.tts_argv)
+        # 缺文件时入口 parser.error(2) 拦在 TTS 之前，假 pipeline 一次都没被调
+        self.h.tts_argv = None
+        with self.assertRaises(SystemExit) as ctx:
+            self.h.invoke(["--until", "tts", "--bgm", os.path.join(self.h.tmp, "nope.wav")])
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIsNone(self.h.tts_argv, "BGM 文件不存在却先去跑了 TTS")
+
     def test_gap_help_default_matches_the_single_source(self):
         """--gap 的 help 不许自己抄一份默认值：DEFAULT_GAP 一改，help 就漂。
 

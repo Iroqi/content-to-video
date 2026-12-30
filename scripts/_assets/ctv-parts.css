@@ -1,0 +1,83 @@
+/* content-to-video 零件样式（全部可选、CSS 变量驱动、无固定版式）。
+ * 只提供质感与氛围积木；布局（位置/尺寸/栅格/留白）由你在自己的 CSS 里定。
+ * 覆盖方式：直接改 :root 的 --ctv-* 变量，或写更高优先级的你自己的规则。
+ */
+:root {
+  --ctv-bg: #0b1020;
+  --ctv-fg: #f1f5f9;
+  --ctv-muted: #94a3b8;
+  --ctv-accent: #38bdf8;
+  --ctv-accent-2: #a78bfa;
+  --ctv-panel: rgba(15, 23, 42, 0.72);
+  --ctv-border: rgba(148, 163, 184, 0.22);
+}
+
+/* 氛围背景层：放在场景里作为绝对定位底，不挡鼠标事件 */
+.ctv-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 22% 20%, color-mix(in srgb, var(--ctv-accent) 22%, transparent), transparent 70%),
+    radial-gradient(55% 50% at 82% 78%, color-mix(in srgb, var(--ctv-accent-2) 18%, transparent), transparent 72%);
+}
+.ctv-grid-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(75% 75% at 50% 50%, #000 40%, transparent 100%);
+}
+.ctv-noise {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* 容器与标签：只有质感，没有宽高与外边距 */
+.ctv-panel {
+  background: var(--ctv-panel);
+  border: 1px solid var(--ctv-border);
+  border-radius: 24px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+}
+.ctv-kicker {
+  color: var(--ctv-accent);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 3px;
+}
+.ctv-chip {
+  display: inline-block;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--ctv-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ctv-muted);
+  font-size: 24px;
+}
+.ctv-accent-text { color: var(--ctv-accent); }
+
+/* 自动挂载字幕层与说话人标签 */
+.ctv-subtitle {
+  z-index: 40;
+  width: calc(100% - 128px);
+  min-height: 1.6em;
+  text-align: center;
+  color: var(--ctv-fg);
+  font-size: 34px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+.ctv-sub-row {
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+}
+.ctv-speaker {
+  color: var(--ctv-accent);
+}

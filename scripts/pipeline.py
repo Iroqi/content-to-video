@@ -25,7 +25,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from _audio import (apply_speed, concat_audio,  # noqa: E402
                     ffmpeg_usable, generate_silence, get_ffmpeg, measure_duration,
-                    wav_data_consistent, COMBINED_AUDIO_NAME,
+                    wav_data_consistent, normalize_loudness, mix_bgm,
+                    COMBINED_AUDIO_NAME, DEFAULT_BGM_VOLUME, DEFAULT_BGM_FADE,
                     SPEED_TMP_PREFIX, SPEED_TMP_SUFFIX)
 # 核心管线不反向依赖任何可选脚本：默认倍速与时长估算一律从契约模块取
 from _timeline import (DEFAULT_SPEED, DEFAULT_GAP, TIMELINE_TOLERANCE,  # noqa: E402
@@ -661,6 +662,21 @@ def _build_parser():
                              f"or '{DEFAULT_BASE_URL}')")
     parser.add_argument("--api-timeout", type=float, default=30.0,
                         help="单次 TTS API 调用超时（默认 30s）")
+    _ln = parser.add_mutually_exclusive_group()
+    _ln.add_argument("--loudnorm", dest="loudnorm", action="store_true", default=True,
+                     help="母带两遍线性响度归一（默认开，目标 -16 LUFS / TP -1.5；"
+                          "锁定采样率、声道与帧数，不改时间轴）")
+    _ln.add_argument("--no-loudnorm", dest="loudnorm", action="store_false",
+                     help="关闭母带响度归一，保留原始拼接电平")
+    parser.add_argument("--loudnorm-target", type=float, default=-16.0,
+                        help="响度归一目标 LUFS（默认 -16，范围 -40 到 -8）")
+    parser.add_argument("--bgm", default=None,
+                        help="可选背景音乐文件（循环铺满全片、首尾淡入淡出、按口播侧链压低；"
+                             "混音失败即报错退出，不悄悄交付无 BGM 的成片）")
+    parser.add_argument("--bgm-volume", type=float, default=DEFAULT_BGM_VOLUME,
+                        help=f"BGM 基础音量比例 0–1（默认 {DEFAULT_BGM_VOLUME:g}，侧链会在说话时进一步压低）")
+    parser.add_argument("--bgm-fade", type=float, default=DEFAULT_BGM_FADE,
+                        help=f"BGM 首尾淡入淡出秒数（默认 {DEFAULT_BGM_FADE:g}）")
 
     parser.add_argument("--dry-run", action="store_true",
                         help="Only split sentences + detect segments; print preview "
@@ -706,6 +722,18 @@ def _validate_args(parser, args):
     # 整条管线在烧完时间后才报"全部句子失败"。
     if not math.isfinite(args.api_timeout) or args.api_timeout <= 0:
         parser.error(f"--api-timeout 必须是大于 0 的有限秒数（收到 {args.api_timeout}）")
+    # 音频后处理参数同样在烧 TTS 额度之前 fail-fast
+    if not math.isfinite(args.loudnorm_target) or not (-40.0 <= args.loudnorm_target <= -8.0):
+        parser.error(f"--loudnorm-target 必须在 -40 到 -8 LUFS 之间（收到 {args.loudnorm_target}）")
+    if not math.isfinite(args.bgm_volume) or not (0.0 <= args.bgm_volume <= 1.0):
+        parser.error(f"--bgm-volume 必须在 0 到 1 之间（收到 {args.bgm_volume}）")
+    if not math.isfinite(args.bgm_fade) or args.bgm_fade < 0:
+        parser.error(f"--bgm-fade 必须是非负有限秒数（收到 {args.bgm_fade}）")
+    if args.bgm is not None:
+        if args.no_tts:
+            parser.error("--bgm 不能与 --no-tts 同用（静音预览不铺背景音乐）")
+        if not os.path.isfile(args.bgm):
+            parser.error(f"--bgm 文件不存在：{args.bgm}")
 
 
 def api_key_for_provider(args, env, probe_client):
@@ -881,6 +909,45 @@ def _concat_voice_audio(args, ffmpeg_path, sentence_data):
     return combined_path, total_dur
 
 
+def _postprocess_combined_audio(args, ffmpeg_path, combined_path, total_dur):
+    """对刚拼好的母带做响度归一与可选 BGM 混音，返回写进 manifest 的 audio_post。
+
+    每次都在刚由逐句 WAV 重拼出的 combined.wav 上做（原子替换），所以 --resume
+    或改 BGM 参数重跑不会把上一次的 BGM 再叠一遍。响度归一失败回退原母带并
+    打 [warn]（不冒充已归一，也不把整条片子判成 degraded）；用户显式点了 BGM
+    而混音失败则硬停，不悄悄交付没有 BGM 的成片。
+    """
+    info = {"loudnorm": False}
+    if args.loudnorm:
+        try:
+            res = normalize_loudness(ffmpeg_path, combined_path, args.loudnorm_target)
+            info.update(res)
+            print(f"[audio] 响度归一完成：{res.get('input_loudness')} → "
+                  f"{args.loudnorm_target:g} LUFS", flush=True)
+        except Exception as e:
+            print(f"[warn] 响度归一未完成，保留原始拼接母带继续（{type(e).__name__}: {e}）",
+                  file=sys.stderr, flush=True)
+    if args.bgm:
+        try:
+            bgm_info = mix_bgm(ffmpeg_path, combined_path, args.bgm,
+                               volume=args.bgm_volume, fade=args.bgm_fade)
+            info["bgm"] = bgm_info
+            print(f"[audio] BGM 已混入：{bgm_info['file']}（volume={bgm_info['volume']:g}，"
+                  "侧链避让已开）", flush=True)
+        except Exception as e:
+            print(f"[error] BGM 混音失败：{type(e).__name__}: {e}。"
+                  "母带已保留未混 BGM 版本；修好 BGM 文件后重跑即可（--resume 复用配音）",
+                  file=sys.stderr, flush=True)
+            sys.exit(1)
+    # 收口再量一次时长：任何后处理造成超出对账容差的片长变化都不许流进 manifest
+    after_dur = measure_duration(ffmpeg_path, combined_path)
+    if not after_dur or abs(after_dur - total_dur) > max(0.05, TIMELINE_TOLERANCE):
+        print(f"[error] 音频后处理后片长漂移：{total_dur:.3f}s → {after_dur:.3f}s",
+              file=sys.stderr, flush=True)
+        sys.exit(1)
+    return info
+
+
 def _manifest_sentence_entries(sentence_data):
     """句数据 → manifest.sentences 行（只带下游要读的键）。"""
     manifest_sentences = []
@@ -1047,6 +1114,7 @@ def _finalize_audio_and_manifest(args, ffmpeg_path, sentence_data, source_data, 
 
     combined_path, total_dur = _concat_voice_audio(
         args, ffmpeg_path, sentence_data)
+    audio_post = _postprocess_combined_audio(args, ffmpeg_path, combined_path, total_dur)
 
     # ── Calculate start times ──────────────────────────────────────
     cumulative = 0.0
@@ -1079,6 +1147,7 @@ def _finalize_audio_and_manifest(args, ffmpeg_path, sentence_data, source_data, 
         # 单音色是那一个词，多音色是逗号清单。
         "voice_id": ",".join(_voices),
         "combined_audio": os.path.abspath(combined_path),
+        "audio_post": audio_post,
     }
     # 结尾 agenda 卡的至多一条可选尾行：行动号召或下期预告二选一，
     # 顶层字段透传进 manifest，renderer 拼在要点总结之后。

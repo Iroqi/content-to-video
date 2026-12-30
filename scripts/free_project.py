@@ -32,6 +32,8 @@ from _script_utils import guard_not_in_skill_dir, setup_stdio, write_text_atomic
 COMPOSITION_ID = "free-canvas"
 FPS = 30
 ASPECT_SIZES = {"portrait": (1080, 1440), "landscape": (1920, 1080)}
+PARTS_JS = "vendor/ctv-parts.js"
+PARTS_CSS = "vendor/ctv-parts.css"
 
 
 def _attr(value):
@@ -159,23 +161,42 @@ window.seededRandom = function(seed) {
 // 在 tl 上挂 draw(t) 驱动），不要用 Date.now()/performance.now() 推画面。
 const tl = gsap.timeline({ paused: true });
 
-// 起手示例（可直接整段删掉重写）：每段卡片入场 + 句子按 manifest 时刻切换高亮
+// 起手示例（可直接整段删掉重写）：用零件拼装，而不是套固定版式。
+// 零件只是 window.CTVParts 上的普通函数，全部挂在同一条 paused tl 上、可逐帧 seek。
+// 零件内部用 fromTo + immediateRender:true，保证任意时刻直接 seek 都先拿到正确的初态；
+// 你自己加同元素同属性的补间时别互相重叠，多段变化优先写进一条 fromTo 的 keyframes 数组。
+// 查更多零件签名与片段：python scripts/parts.py list  /  python scripts/parts.py show <id>
+const P = window.CTVParts;
+const sents = P ? P.sentences() : [];
+
 TIMING.segments.forEach(function(sg, idx) {
   const card = document.getElementById("card-" + (sg.id || ("seg" + idx)));
   if (!card) return;
-  // 首段第 0 帧直接可见（首帧就是社交封面，不做从全透明起步）
+  const titleEl = card.querySelector(".seg-title");
+  // 首段第 0 帧直接可见（首帧就是封面，不做从全透明起步）；后续段标题用逐字揭示零件
   if (idx > 0) {
-    tl.fromTo(card, { autoAlpha: 0, y: 28 }, {
-      autoAlpha: 1, y: 0, duration: 0.45, ease: "power2.out", immediateRender: false
-    }, sg.start_time);
+    P.enter(tl, card, { at: sg.start_time, preset: "rise", distance: 26, duration: 0.4 });
+    P.revealChars(tl, titleEl, { at: sg.start_time + 0.06, stagger: 0.028 });
   }
-  const sents = card.querySelectorAll(".sent");
-  sents.forEach(function(el, j) {
+  card.querySelectorAll(".sent").forEach(function(el) {
     const t = parseFloat(el.dataset.at);
-    tl.set(sents, { className: "sent" }, t);
-    tl.set(el, { className: "sent active" }, t);
+    const end = t + parseFloat(el.dataset.len);
+    tl.fromTo(el, { opacity: 0.35 }, {
+      keyframes: [
+        { opacity: 1, duration: 0.12 },
+        { opacity: 1, duration: Math.max(0.05, end - t - 0.24) },
+        { opacity: 0.35, duration: 0.12 }
+      ], immediateRender: true
+    }, t);
   });
 });
+
+// 随手可用的其它零件（取消注释或改写到任意场景即可，不用整套照搬）：
+// P.subtitle(tl, '#subtitle', { mode: 'karaoke', activeColor: '#7dd3fc' }); // 逐字点亮字幕
+// P.typewriter(tl, '#formula', { at: sents[1].start_time, cursor: true });    // 打字机
+// P.count(tl, '#big-num', { at: sents[2].start_time, to: 96.4, unit: '%' });  // 数字滚动
+// P.draw(tl, 'svg path', { at: 1.0, duration: 1.2, stagger: 0.12 });          // SVG 描边
+// P.wipe(tl, '#scene-next', { at: 8.0, direction: 'circle' });                // 圆形擦除转场
 // 把时间轴末端钉到片长，保证即使删掉示例补间时长也对得上
 tl.to({}, { duration: 0 }, DURATION);
 
@@ -188,10 +209,12 @@ window.__timelines["__COMP_ID__"] = tl;
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width={width},height={height}">
-<title>自由创作档 · 可自由改写画面与动效</title>
+<title>零件拼装起手 · 画面与动效全由你定</title>
+<link rel="stylesheet" href="{PARTS_CSS}">
 <script src="{_attr(gsap_src)}"></script>
+<script src="{PARTS_JS}"></script>
 <style>
-/* 起手样式仅为了让骨架直接可预览：整页视觉由作者自由重写，不受本样式约束 */
+/* 起手样式只是最小可读兜底：没有卡片栅格/固定版式，整页视觉由你自由重写 */
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
 @font-face {{ font-family: "Microsoft YaHei"; src: local("Microsoft YaHei"), local("MicrosoftYaHei"), local("Noto Sans CJK SC"), local("Noto Sans CJK JP"); }}
 @font-face {{ font-family: "PingFang SC"; src: local("PingFang SC"), local("PingFangSC"), local("Noto Sans CJK SC"), local("Noto Sans CJK JP"); }}
@@ -212,6 +235,8 @@ html, body {{ width: {width}px; height: {height}px; overflow: hidden;
 </head>
 <body>
 <div id="root" data-composition-id="{COMPOSITION_ID}" data-start="0" data-duration="{total:.4f}" data-width="{width}" data-height="{height}" data-fps="{FPS}">
+  <div class="ctv-glow" aria-hidden="true"></div>
+  <div class="ctv-grid-bg" aria-hidden="true"></div>
   <main id="stage">
 {segs_block}
   </main>
@@ -305,9 +330,21 @@ def main(argv=None):
                   "已先写引用 vendor/gsap.min.js；离线渲染前请把 gsap.min.js 放进 vendor/。",
                   file=sys.stderr)
 
+    # 零件运行时与可选样式表随脚手架拷进项目 vendor/（离线可渲染，无需联网）
+    import shutil
+    assets_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_assets")
+    for src_name, rel_dst in (("ctv-parts.js", PARTS_JS), ("ctv-parts.css", PARTS_CSS)):
+        src_file = os.path.join(assets_dir, src_name)
+        if not os.path.isfile(src_file):
+            raise SystemExit(f"[error] 零件库资源缺失：{src_file}")
+        dst_file = os.path.join(out_dir, rel_dst)
+        os.makedirs(os.path.dirname(dst_file), exist_ok=True)
+        shutil.copyfile(src_file, dst_file)
+
     html = build_free_html(payload, w, h, audio_src, gsap_src)
     write_text_atomic(index_path, html)
-    print(f"[free] 骨架已生成：{index_path}")
+    print(f"[free] 骨架已生成：{index_path}（已装入 {PARTS_JS} / {PARTS_CSS}）")
+    print("[free] 零件目录：python scripts/parts.py list；看单个零件：python scripts/parts.py show subtitle")
     print(f"[free] 片长 {payload['total_duration']:.2f}s · 画幅 {w}×{h} · "
           f"段落 {len(payload['segments'])} 段 · 音频 {audio_src or '无（--no-audio）'}")
     print("[free] 下一步：直接编辑 index.html 写你的画面与动画（GSAP / Canvas / WebGL 均可），然后：")

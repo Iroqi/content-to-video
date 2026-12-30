@@ -15,6 +15,7 @@ TTS / 生成 HTML 两步**进程内直调**子脚本的 main(argv)（参数校�
 """
 import argparse
 import datetime
+import math
 import os
 import re
 import sys
@@ -406,6 +407,7 @@ _HIDDEN_OPTIONS = frozenset({
     "--on-fail", "--allow-ease", "--allow-infinite-loop",
     "--voice-style", "--gap", "--check-frames", "--slot-no-image",
     "--render-resume", "--html-project",
+    "--bgm", "--bgm-volume", "--bgm-fade", "--no-loudnorm", "--loudnorm-target",
 })
 
 
@@ -447,7 +449,7 @@ def _build_parser(show_all=False):
         epilog="TTS 凭据不从本 CLI 传入，由 pipeline 从环境/用户级 .env 读取："
                "MIMO_API_KEY（必需）、MIMO_BASE_URL、MIMO_TTS_MODEL。"
                "完整取值与优先级见 pipeline.py --help 与 references/tts_pipeline.md。\n"
-               "全部 27 个参数（渲染调参 / 低配兜底 / 四个 --allow-* 逃生口）"
+               "全部调参与逃生口参数（渲染调参 / 音频后处理 / 低配兜底 / --allow-*）"
                "见：run.py --help-all")
     parser.add_argument("--source", default=None, help="segments_source.json 路径")
     parser.add_argument("--html-project", default=None, metavar="DIR",
@@ -552,6 +554,16 @@ def _build_parser(show_all=False):
     parser.add_argument("--gap", type=float, default=None,
                         help=f"句间静音秒数（透传给 pipeline，时间轴与段落擦除时长的"
                              f"钳制上限都依赖它）；默认 {DEFAULT_GAP:g}")
+    parser.add_argument("--bgm", default=None,
+                        help="可选 BGM 音频路径（循环、首尾淡入淡出、口播侧链压低），透传给 pipeline")
+    parser.add_argument("--bgm-volume", type=float, default=None,
+                        help="BGM 基础音量比例 0–1（不给则由 pipeline 默认 0.18）")
+    parser.add_argument("--bgm-fade", type=float, default=None,
+                        help="BGM 首尾淡入淡出秒数（不给则由 pipeline 默认 2.0）")
+    parser.add_argument("--no-loudnorm", action="store_true",
+                        help="关闭母带响度归一（默认两遍线性归一到 -16 LUFS，时长不变）")
+    parser.add_argument("--loudnorm-target", type=float, default=None,
+                        help="母带响度目标 LUFS（-40 到 -8；不给则由 pipeline 默认 -16）")
     parser.add_argument("--dry-run", action="store_true",
                         help="只预检 TTS 链路（分句/段检测/稿件契约），不合成、"
                              "不写任何文件；--until 在 dry-run 下不生效（HTML/"
@@ -719,6 +731,19 @@ def main():
         parser.error(str(e))
     if args.render_workers < 1:
         parser.error("--render-workers 必须是正整数")
+    # BGM / 响度参数在入口先拦：--bgm 不存在时不能等到 TTS 烧完额度才报错
+    if args.bgm is not None:
+        if args.html_project:
+            parser.error("--bgm 只作用于从稿件合成配音的流程；--html-project 请在 HTML 内自行混音")
+        if not os.path.isfile(args.bgm):
+            parser.error(f"--bgm 文件不存在：{args.bgm}")
+    for val, opt, lo, hi in (
+            (args.bgm_volume, "--bgm-volume", 0.0, 1.0),
+            (args.bgm_fade, "--bgm-fade", 0.0, None),
+            (args.loudnorm_target, "--loudnorm-target", -40.0, -8.0)):
+        if val is not None:
+            if not math.isfinite(val) or val < lo or (hi is not None and val > hi):
+                parser.error(f"{opt} 取值不合法：{val}（范围 {lo}–{hi if hi is not None else '∞'}）")
     # 占位档只对预览有意义：带它渲染等于把占位图烧进成片，那是交付事故而不是
     # 迭代便利。与其在渲染跑到一半才发现，不如在入口说清。
     # --draft 例外：草稿档的成片本来就是"粗剪看节奏"，占位页/空位是草稿的
@@ -802,6 +827,16 @@ def main():
         tts_args += ["--voice-style", args.voice_style]
     if args.gap is not None:
         tts_args += ["--gap", str(args.gap)]
+    if args.bgm is not None:
+        tts_args += ["--bgm", args.bgm]
+    if args.bgm_volume is not None:
+        tts_args += ["--bgm-volume", str(args.bgm_volume)]
+    if args.bgm_fade is not None:
+        tts_args += ["--bgm-fade", str(args.bgm_fade)]
+    if args.no_loudnorm:
+        tts_args.append("--no-loudnorm")
+    if args.loudnorm_target is not None:
+        tts_args += ["--loudnorm-target", str(args.loudnorm_target)]
     # --on-fail 同理永远透传：silence 会让 manifest 进 degraded，那是下方拦截
     # 真正能触达的入口。
     tts_args += ["--on-fail", args.on_fail]

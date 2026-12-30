@@ -394,12 +394,12 @@ _TEMPLATE_JSON = r'''
         "whoGap": 10
       },
       "title": {
-        "fontSize": 62,
+        "fontSize": 72,
         "lineHeight": 1.15,
         "guardChars1": 16,
-        "guardSize1": 54,
+        "guardSize1": 62,
         "guardChars2": 22,
-        "guardSize2": 48,
+        "guardSize2": 54,
         "kicker": {
           "fontSize": 28,
           "tracking": 0.16,

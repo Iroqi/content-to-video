@@ -339,8 +339,8 @@ FACTS = [
     ),
     (
         "canvas-tier-title-l",
-        ("json", "scripts/_template.py", "layout.landscape.title.fontSize"), 62,
-        [("references/canvas.md", r"62/33/28")],
+        ("json", "scripts/_template.py", "layout.landscape.title.fontSize"), 72,
+        [("references/canvas.md", r"72/33/28")],
         "同上，横屏 title 档",
     ),
     # ── 手绘旋钮：作者按这个上限取 roughness，超过只是噪声 ──

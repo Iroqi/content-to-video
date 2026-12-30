@@ -946,7 +946,12 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     # 段落氛围光（.seg-card::after 的径向渐变几何）。它是随画幅变的——竖屏那团
     # 居中、宽大于高；横屏偏媒体区中心（68% 50%）且高大于宽。所以几何进模板，
     # CSS 只拿 var(--ctv-amb-*) 拼字符串，不在 [data-aspect] 分支里存第二份。
-    _amb = tpl_layout["ambience"]
+    _amb = dict(tpl_layout["ambience"])
+    # 浅色主题可覆写氛围光浓度：纸面上的 accent 光晕读作"屏幕脏了"而不是"有气氛"，
+    # 所以 paper 把两档 alpha 压到接近不可见（缺省仍沿用模板，登记在 _theme.py）。
+    for _tk, _tv in (("alpha", "ambienceAlpha"), ("warmAlpha", "ambienceWarmAlpha")):
+        if _tv in rc.theme_colors:
+            _amb[_tk] = rc.theme_colors[_tv]
     _camb = tpl["canvasAmbience"]
     # 外观层的真源：光晕半径与框架描边/阴影的稀释比例。CSS 侧只拿 var(--ctv-glow-*)
     # / var(--ctv-fr-*)，不写第二份字面量——改模板一处即全片跟。
@@ -1051,6 +1056,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     css_title_tracking = tpl_typo["titleTracking"]
     css_tagline_weight = tpl_typo["taglineWeight"]
     css_font_family = tpl_typo["fontFamily"]
+    css_display_family = tpl_typo["displayFamily"]
     css_mono_family = tpl_typo["monoStack"]
     css_tagline_mt = _tgl["marginTop"]
 
@@ -1064,6 +1070,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-bg-gradient:{rc.theme_colors["bg_gradient"]};
   --ctv-bg-color:{_bg_flat};
   --ctv-font-family:{css_font_family};
+  --ctv-font-display:{css_display_family};
   --ctv-font-mono:{css_mono_family};
   --ctv-grid-size:{css_grid_size}px;--ctv-grid-color:{rc.theme_colors["grid_color"]};
   --ctv-text-color:{rc.theme_colors["text_color"]};
@@ -1950,37 +1957,58 @@ def _plate_caption_html(seg, sid, ac_text_attr):
     )
 
 
+def _chapter_nos(card):
+    """组件版式的 (章号, 总章数)；没有编号（开屏/画布/收束页）时返回 (None, None)。
+
+    图片卡片的章号读的是 `clip["chapter"]`（clips 预处理一次算定，`(k, n)`），
+    没有就是 None。封面的期号水印与刊头页码都从这里取，不另算第二份编号。
+    """
+    ch = getattr(card, "chapter", None)
+    if not ch:
+        return (None, None)
+    return (int(ch[0]), int(ch[1]))
+
+
 def _assemble_hero(rc, card, clips, manifest):
     """hero 卡（结构页的强钩子封面 / 带走清单）：整列 DOM 由 `_components` 出。"""
     rows, tail_rows = _agenda_rows(card.sid, clips, manifest, rc.ag)
     card.agenda_row_count = len(rows) + len(tail_rows)
     card.has_recap_cta = bool(tail_rows)
+    cc = _chapter_nos(card)
     if card.sid == "closing":
         col = comp.recap_html(card.seg, rows, tail_rows,
-                              card.title_size, card.verse_html)
+                              card.title_size, card.verse_html,
+                              chapter_no=cc[0], chapter_total=cc[1])
     else:
         col = comp.hero_cover_html(card.seg, rows,
-                                   card.title_size, card.verse_html)
+                                   card.title_size, card.verse_html,
+                                   chapter_no=cc[0], chapter_total=cc[1])
     return card.card_open + col + card.progress_html + '  </div>'
 
 
 def _assemble_statement(rc, card, clips, manifest):
+    cc = _chapter_nos(card)
     col = comp.statement_html(card.seg, card.title_size, card.kicker_row,
-                              card.chapter_html, card.verse_html)
+                              card.chapter_html, card.verse_html,
+                              chapter_no=cc[0], chapter_total=cc[1])
     return card.card_open + col + card.progress_html + '  </div>'
 
 
 def _assemble_points(rc, card, clips, manifest):
+    cc = _chapter_nos(card)
     col = comp.points_html(card.seg, card.seg.get("points") or [],
                            card.title_size, card.kicker_row,
-                           card.chapter_html, card.verse_html)
+                           card.chapter_html, card.verse_html,
+                           chapter_no=cc[0], chapter_total=cc[1])
     return card.card_open + col + card.progress_html + '  </div>'
 
 
 def _assemble_blocks(rc, card, clips, manifest):
+    cc = _chapter_nos(card)
     col = blk.blocks_html(card.seg, card.seg.get("blocks") or [],
                           card.title_size, card.kicker_row,
-                          card.chapter_html, card.verse_html)
+                          card.chapter_html, card.verse_html,
+                          chapter_no=cc[0], chapter_total=cc[1])
     return card.card_open + col + card.progress_html + '  </div>'
 
 

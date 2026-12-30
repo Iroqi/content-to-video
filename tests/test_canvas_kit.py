@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 
 import _helpers as H  # noqa: F401  仅副作用：把 scripts/ 放进 sys.path（本文件随后 import 的脚本模块需要它）
 import _svg_sanitize
+import _theme as T
 import canvas_kit as K
 import check_svg
 from _images_schema import validate_images_json
@@ -147,7 +148,10 @@ class LineVisibilityNotes(unittest.TestCase):
         `accent not in get_accent_palette()` 判，每次生成都吃一条冤枉 hint
         （hint 训练人忽略提示，比漏报更贵）。
         """
-        for mixed in ("#a6c497", "#4dcee5", "#c4bf7e", "#ffc64e", "#faaf65", "#f06087"):
+        # 样本从当前色板现算（旧写法抄死六支色，换色板就假报"脱弧"）。
+        mixed_colors = tuple(T.arc_accent(k + 0.5)
+                             for k in range(len(T._ARC_CYCLE) - 1))
+        for mixed in mixed_colors:
             with self.subTest(accent=mixed):
                 self.assertEqual(self.off_arc_notes(mixed), [])
 
@@ -158,7 +162,7 @@ class LineVisibilityNotes(unittest.TestCase):
     def test_default_accent_written_uppercase_is_not_reported(self):
         """默认强调色按设计不在弧上（显式豁免）；写成大写 hex 与色板小写是同一支。"""
         validated = K.validate_spec(spec_for("portrait"))
-        raw = dict(validated, accent="#2DD4BF")
+        raw = dict(validated, accent=T.get_default_accent().upper())
         notes = [n for n in K._line_visibility_notes(raw, K._context(validated))
                  if "脱出全片" in n]
         self.assertEqual(notes, [])

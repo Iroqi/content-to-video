@@ -17,6 +17,7 @@
 import html as _html
 
 from _validate import _reject_unknown_keys, _validate_display_text  # noqa: E402
+from _components import masthead_html, folio_html  # noqa: E402
 
 # ── 作者决策阈值（改动会改变写稿写法，登记在 tests/check_numbers.py）──────────
 BLOCKS_MAX = 4            # 一页最多几块：竖屏块栈高有限，再多压到句子流
@@ -201,20 +202,22 @@ def blocks_list_html(blocks):
                    for i, b in enumerate(blocks))
 
 
-def blocks_html(seg, blocks, title_size, kicker_row, chapter_html, verse_html):
-    """积木页整列：题头组 + 标题 + 块栈 + 句子流（与 points/statement 同骨架）。"""
+def blocks_html(seg, blocks, title_size, kicker_row, chapter_html, verse_html,
+                chapter_no=None, chapter_total=None):
+    """积木页整列：刊头 + 题头组 + 标题 + 块栈 + 句子流（与 points/statement 同骨架）。"""
     sid = seg["id"]
     eyebrow_row = (f'<div class="comp-eyebrow-row">{kicker_row}{chapter_html}</div>'
                    if (chapter_html or kicker_row) else "")
     return (
         '<div class="agenda-col blocks-col">'
-        '%s'
+        '%s%s%s'
         '<div class="title-reveal" id="rev-title-%s">'
         '<div class="seg-title blocks-title" id="title-%s" '
         'style="font-size:%s">%s</div></div>'
         '<div class="blocks-list">%s</div>'
         '%s'
         '</div>'
-        % (eyebrow_row, sid, sid, title_size,
+        % (masthead_html(seg, chapter_no, chapter_total), folio_html(chapter_no),
+           eyebrow_row, sid, sid, title_size,
            esc(seg["title"]), blocks_list_html(blocks), verse_html)
     )

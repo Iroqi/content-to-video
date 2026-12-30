@@ -293,30 +293,30 @@ _TEMPLATE_JSON = r'''
         "maxLines": 2,
         "kicker": {
           "fontSize": 28,
-          "tracking": 0.18,
-          "ruleWidth": 24,
-          "ruleGap": 10,
-          "marginBottom": 13
+          "tracking": 0.22,
+          "ruleWidth": 30,
+          "ruleGap": 12,
+          "marginBottom": 16
         }
       },
       "tagline": {
         "fontSize": 32,
         "marginTop": 8,
         "lineHeight": 1.25,
-        "indent": 16,
+        "indent": 18,
         "tickWidth": 8
       },
       "image": {
         "width": 980,
         "height": 735,
         "bottomGapToVerse": 50,
-        "borderRadius": 12,
+        "borderRadius": 6,
         "marginSide": 0,
         "glow": 40,
         "compareGap": 14
       },
       "subtitle": {
-        "fontSize": 40,
+        "fontSize": 42,
         "relay": 0.32
       },
       "progressBar": {
@@ -540,7 +540,7 @@ _TEMPLATE_JSON = r'''
       "rowActiveMix": 26,
       "rowActiveBar": 4,
       "idxMix": 70,
-      "durMix": 55,
+      "durMix": 62,
       "hairlineMix": 24
     },
     "grid": {
@@ -776,11 +776,12 @@ _TEMPLATE_JSON = r'''
     }
   },
   "typography": {
-    "fontFamily": "\"Microsoft YaHei\", \"PingFang SC\", \"Noto Sans SC\", \"Noto Sans CJK SC\", \"Noto Sans CJK JP\", sans-serif",
-    "monoStack": "ui-monospace, \"SF Mono\", Consolas, \"Courier New\", monospace",
+    "fontFamily": "\"Noto Sans CJK SC\", \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK JP\", sans-serif",
+    "displayFamily": "\"Noto Serif CJK SC\", \"Noto Serif SC\", \"Source Han Serif SC\", \"Songti SC\", \"Noto Serif CJK JP\", \"Noto Sans CJK SC\", serif",
+    "monoStack": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Consolas, \"Courier New\", monospace",
     "titleWeight": 700,
     "taglineWeight": 600,
-    "titleLineHeight": 1.45,
+    "titleLineHeight": 1.42,
     "titleTracking": "-0.02em"
   }
 }

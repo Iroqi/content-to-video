@@ -54,6 +54,15 @@ html,body{width:var(--ctv-w);height:var(--ctv-h);overflow:hidden;background:var(
    本机没有该字体时依旧按字体栈正常回落。 */
 @font-face{font-family:"Noto Sans CJK SC";src:local("Noto Sans CJK SC"),local("NotoSansCJKsc-Regular")}
 @font-face{font-family:"Noto Sans CJK JP";src:local("Noto Sans CJK JP"),local("NotoSansCJKjp-Regular")}
+/* 编辑主义 Display 字族：衬线衬起标题与巨型序号（像刊物封面），正文仍用无衬线。
+   字体栈里出现过的名字都要有 @font-face（StaticGuard 按名字判），所以这里同样
+   把每个家族声明出来、src 只用 local()；本机没有就按字体栈回落。 */
+@font-face{font-family:"Noto Serif CJK SC";src:local("Noto Serif CJK SC"),local("NotoSerifCJKsc-Bold"),local("Noto Serif CJK JP")}
+@font-face{font-family:"Noto Serif SC";src:local("Noto Serif SC"),local("NotoSerifSC-Bold"),local("Noto Serif CJK SC")}
+@font-face{font-family:"Source Han Serif SC";src:local("Source Han Serif SC"),local("Noto Serif CJK SC")}
+@font-face{font-family:"Songti SC";src:local("Songti SC"),local("STSong"),local("Noto Serif CJK SC")}
+@font-face{font-family:"Noto Serif CJK JP";src:local("Noto Serif CJK JP"),local("NotoSerifCJKjp-Bold"),local("Noto Serif CJK SC")}
+@font-face{font-family:"JetBrains Mono";src:local("JetBrains Mono"),local("JetBrainsMono-Regular"),local("DejaVu Sans Mono")}
 body{font-family:var(--ctv-font-family)}
 
 .bg{position:absolute;inset:0;background:var(--ctv-bg-gradient)}
@@ -185,7 +194,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    把 gap 抵掉，只剩 kicker 自己的 marginBottom。写 calc 而不是硬编码 -44px：
    改列间距时这里自动跟，不会静默多出一段空白。 */
 [data-aspect="landscape"] .seg-kicker{margin-bottom:calc(var(--ctv-kick-mb) - var(--ctv-l-text-gap))}
-.seg-title{font-weight:var(--ctv-title-weight);letter-spacing:var(--ctv-title-tracking);color:var(--ctv-text-color);line-height:var(--ctv-title-lh);word-break:break-word;text-shadow:0 0.03em calc(var(--ctv-glow-title) * 0.35) color-mix(in srgb,var(--seg-accent) 14%,transparent)}
+.seg-title{font-family:var(--ctv-font-display);font-weight:var(--ctv-title-weight);letter-spacing:var(--ctv-title-tracking);color:var(--ctv-text-color);line-height:var(--ctv-title-lh);word-break:break-word;text-shadow:0 .02em calc(var(--ctv-glow-title) * .45) color-mix(in srgb,var(--seg-accent) 12%,transparent)}
 /* 标题下的强调线（编辑式「标题 → 细线 → 副标题/正文」的过渡）：挂在标题自己的
    揭示裁窗层 `.title-reveal[id^="rev-title-"]` 上——它只在内容段标题出现（agenda
    用的是 .agenda-head 下的同名层、tagline 是 rev-tag-），选择器按 id 前缀认，不用
@@ -432,7 +441,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    · 逐字进度与句尾收束都**不写 transition**：两者都由 runtime.js 用时间轴 t
      直接求值，过渡会让它们滞后于逐帧 seek。
    · 三态辨识度靠 accent（已念/在念）与 past(0.45) 拉开。 */
-.verse-ved{position:absolute;top:0;left:0;right:0;margin:calc(-1 * var(--ctv-verse-line)) 0;padding:calc(var(--ctv-verse-line) * 2) 0 0 var(--ctv-ved-dx,0px);font-family:inherit;font-size:var(--ctv-sub-font);font-weight:600;letter-spacing:inherit;line-height:inherit;white-space:inherit;color:color-mix(in srgb,var(--ctv-text-color) 62%,var(--ctv-bg-color,#000));pointer-events:none;display:none}
+.verse-ved{position:absolute;top:0;left:0;right:0;margin:calc(-1 * var(--ctv-verse-line)) 0;padding:calc(var(--ctv-verse-line) * 2) 0 0 var(--ctv-ved-dx,0px);font-family:inherit;font-size:var(--ctv-sub-font);font-weight:600;letter-spacing:inherit;line-height:inherit;white-space:inherit;color:color-mix(in srgb,var(--ctv-text-color) 70%,var(--ctv-bg-color,#000));pointer-events:none;display:none}
 .verse-line.verse-ved-on .verse-ved{display:block}
 /* 念完之后的收束不再使用 transition: opacity；.verse-ved-settled 只作状态标记。
    旧实现把逐字延迟交给 CSS 过渡，过渡按墙钟走，直接/倒退 seek 会停在过渡起点。
@@ -695,16 +704,16 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .hero-kick-rule{flex:none;width:30px;height:3px;border-radius:2px;background:var(--seg-accent)}
 .hero-meta{font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-meta);letter-spacing:.12em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap}
 .hero-main{margin-top:auto;padding-top:22px}
-.hero-title{display:block;line-height:var(--ctv-hero-title-lh);letter-spacing:-.03em;font-weight:700;word-break:break-word;text-wrap:balance;overflow:visible;-webkit-line-clamp:none;max-height:none}
+.hero-title{display:block;font-family:var(--ctv-font-display);line-height:var(--ctv-hero-title-lh);letter-spacing:-.03em;font-weight:700;word-break:break-word;text-wrap:balance;overflow:visible;-webkit-line-clamp:none;max-height:none}
 .hero-rule{height:var(--ctv-hero-rule-h);width:min(38%,360px);margin-top:26px;border-radius:999px;background:linear-gradient(90deg,var(--seg-accent),color-mix(in srgb,var(--seg-accent) 26%,transparent));transform-origin:left center}
 .hero-chapters{display:grid;grid-template-columns:repeat(var(--ctv-hero-ch-cols),minmax(0,1fr));gap:18px 36px;margin-top:38px}
 .hero-ch{display:flex;align-items:baseline;gap:12px;min-width:0;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 18%,transparent)}
 .hero-ch-i{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-ch-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
-.hero-ch-t{font-size:var(--ctv-hero-ch-size);font-weight:600;line-height:1.3;color:color-mix(in srgb,var(--ctv-text-color) 66%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-ch-t{font-size:var(--ctv-hero-ch-size);font-weight:600;line-height:1.3;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-aspect] .hero-title,[data-aspect] .recap-title,[data-aspect] .statement-title,[data-aspect] .points-title{display:block;overflow:visible;-webkit-line-clamp:none;max-height:none}
 [data-aspect="landscape"] .hero-chapters{margin-top:30px}
 [data-aspect] .statement-col .seg-kicker,[data-aspect] .points-col .seg-kicker,[data-aspect] .blocks-col .seg-kicker{position:static;margin-bottom:18px}
-.recap-title{line-height:1.12;letter-spacing:-.02em;margin-top:18px}
+.recap-title{font-family:var(--ctv-font-display);line-height:1.12;letter-spacing:-.02em;margin-top:18px}
 .recap-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden}
 .recap-row{display:flex;align-items:baseline;gap:26px;padding:18px 0;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
 .recap-idx{flex:none;font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-hero-ch-idx) * 1.25);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.04em}
@@ -712,10 +721,10 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .recap-cta{display:flex;align-items:center;gap:14px;padding:20px 0 0;border-top:1px solid color-mix(in srgb,var(--seg-accent) 46%,transparent);font-size:calc(var(--ctv-hero-ch-size) * 1.1);font-weight:700;color:var(--seg-accent-text)}
 .recap-arrow{font-family:var(--ctv-font-mono);font-weight:400}
 .statement-main{margin:auto 0;max-width:100%}
-.statement-title{display:block;line-height:1.14;letter-spacing:-.025em;font-weight:700;text-wrap:balance}
+.statement-title{display:block;font-family:var(--ctv-font-display);line-height:1.14;letter-spacing:-.025em;font-weight:700;text-wrap:balance}
 .statement-rule{height:6px;width:120px;margin-top:32px;border-radius:3px;background:var(--seg-accent);transform-origin:left center}
 .statement-tagline{margin-top:22px;font-family:var(--ctv-font-mono);font-size:var(--ctv-tagline-font);font-weight:600;letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
-.points-title{display:block;line-height:1.2;letter-spacing:-.015em}
+.points-title{display:block;font-family:var(--ctv-font-display);line-height:1.2;letter-spacing:-.015em}
 .points-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:16px;overflow:hidden}
 .point-row{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * 1.4);padding:var(--ctv-pt-gap) 0;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
 .point-idx{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-pt-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
@@ -725,15 +734,15 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    块栈纵向排、垂直居中；每块只声明语义（大数字 / 引文 / 清单 / 步骤 / 对照）。
    尺寸全部由 --ctv-pt-size / --ctv-pt-gap（模板 layout.<画幅>.hero 的要点字号
    与行距）派生，两画幅同一套比例；颜色只走主题与段落强调色令牌。 */
-.blocks-title{display:block;line-height:1.2;letter-spacing:-.015em}
+.blocks-title{display:block;font-family:var(--ctv-font-display);line-height:1.2;letter-spacing:-.015em}
 .blocks-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden;gap:calc(var(--ctv-pt-gap) * 1.1)}
 .block-item{min-width:0}
 .blk-stat{display:flex;flex-direction:column;gap:4px;padding-left:calc(var(--ctv-pt-gap) * 1.1);border-left:6px solid var(--seg-accent)}
 .blk-stat-value{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * 3.4);font-weight:700;line-height:.98;letter-spacing:-.04em;color:var(--seg-accent-text)}
-.blk-stat-label{font-size:calc(var(--ctv-pt-size) * .92);font-weight:600;line-height:1.35;color:color-mix(in srgb,var(--ctv-text-color) 66%,transparent)}
+.blk-stat-label{font-size:calc(var(--ctv-pt-size) * .92);font-weight:600;line-height:1.35;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
 .blk-quote{display:flex;flex-direction:column;gap:6px;padding:2px 0 2px calc(var(--ctv-pt-gap) * 1.1);border-left:3px solid color-mix(in srgb,var(--seg-accent) 55%,transparent)}
 .blk-quote-text{font-size:calc(var(--ctv-pt-size) * 1.12);font-weight:700;line-height:1.45}
-.blk-quote-by{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 58%,transparent)}
+.blk-quote-by{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
 .blk-bullets{display:flex;flex-direction:column;gap:calc(var(--ctv-pt-gap) * .55)}
 .blk-bullet{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * .7)}
 .blk-bullet-dot{flex:none;width:calc(var(--ctv-pt-size) * .4);height:calc(var(--ctv-pt-size) * .4);border-radius:50%;background:var(--seg-accent)}
@@ -745,7 +754,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .blk-compare{display:flex;align-items:stretch;gap:calc(var(--ctv-pt-gap) * .7)}
 .blk-cmp{flex:1 1 0;min-width:0;padding:calc(var(--ctv-pt-gap) * .8) calc(var(--ctv-pt-gap) * .9);border-radius:calc(var(--ctv-sf-card-radius) * .8);background:color-mix(in srgb,var(--ctv-text-color) 6%,transparent);border:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
 .blk-cmp-r{border-color:color-mix(in srgb,var(--seg-accent) 46%,transparent);background:color-mix(in srgb,var(--seg-accent) 10%,transparent)}
-.blk-cmp-label{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .58);letter-spacing:.1em;color:color-mix(in srgb,var(--ctv-text-color) 58%,transparent);margin-bottom:6px}
+.blk-cmp-label{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .58);letter-spacing:.1em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);margin-bottom:6px}
 .blk-cmp-text{font-size:calc(var(--ctv-pt-size) * .92);font-weight:700;line-height:1.35}
 .blk-cmp-vs{flex:none;align-self:center;font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);font-weight:700;letter-spacing:.14em;color:var(--seg-accent-text)}
 
@@ -755,7 +764,10 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .agenda-col .comp-eyebrow-row{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:14px}
 .agenda-col .comp-eyebrow-row .seg-kicker{position:static;left:auto;top:auto;margin-bottom:0;min-width:0;flex:0 1 auto}
 .agenda-col .comp-eyebrow-row .chapter-num{position:static;margin-left:auto;flex:none;font-size:max(28px,calc(var(--ctv-tagline-font) * .85));line-height:1.45}
-.diagram-col .diagram-title{display:block;line-height:1.36;letter-spacing:-.015em;margin-bottom:12px}
+/* 组件页的页码已经在刊头右上角报过（01/04），题头再排一枚同号码就是重号。
+   这里只隐藏复本，DOM 仍保留——`data-chapter` 刻度层与审计都要读它。 */
+.agenda-col .comp-eyebrow-row .chapter-num{display:none}
+.diagram-col .diagram-title{display:block;font-family:var(--ctv-font-display);line-height:1.36;letter-spacing:-.015em;margin-bottom:12px}
 .diagram-stage{position:relative;width:100%;flex:1 1 auto;min-height:0;margin-top:4px;display:flex;align-items:center;justify-content:center}
 .diagram-stage .dg-svg{display:block;width:100%;height:100%;max-width:100%;max-height:100%}
 .dg-notes{position:relative;width:100%;height:calc(var(--ctv-tagline-font) * 2.15);flex:none;margin-top:12px;overflow:hidden}
@@ -771,28 +783,46 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .diagram-card .plate-line{position:absolute;left:0;right:0;bottom:0;font-size:var(--ctv-pl-cap-fs);line-height:var(--ctv-pl-cap-lh);font-weight:var(--ctv-pl-cap-weight);color:var(--ctv-text-color);text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--ctv-pl-cap-lines);overflow:hidden}
 .diagram-card .plate-line.plate-accent{color:var(--seg-accent-text)}
 
+/* ── 刊头（masthead）与章号水印（folio）：两枚"版面记号" ──
+   刊头是版心上沿那条眉线：左栏目名、右页码（本章/全篇）。它把"这是第几页"
+   从上沿写住，细线用 text-color 20% 混色——paper 浅纸上不会是突兀的黑杠；
+   压在细线上的 46px 赤铜短杠是 accent 记号，与 hero-rule 同一支笔。
+   水印是衬线巨号章号，落右下、出画半格，只当纸面肌理（8% 混色）。
+   z-index:-1 安全：父级 .hero-col/.statement-col/.points-col 带 z-index:1，
+   自成套叠上下文，水印压在文字之下、又盖在卡片 ::after 光晕之上。
+   两者都 aria-hidden——真正的章号读数在 .chapter-num，不重复报给读屏。 */
+.masthead{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:20px;flex:none;padding-bottom:12px;margin-bottom:20px;border-bottom:1px solid color-mix(in srgb,var(--ctv-text-color) 20%,transparent)}
+.masthead .mast-rule{position:absolute;left:0;bottom:-1px;width:46px;height:3px;border-radius:2px;background:var(--seg-accent)}
+.mast-name{font-family:var(--ctv-font-mono);font-size:max(28px,calc(var(--ctv-tagline-font) * .62));font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mast-page{flex:none;display:inline-flex;align-items:baseline;gap:6px;font-family:var(--ctv-font-mono);font-size:max(28px,calc(var(--ctv-tagline-font) * .62));letter-spacing:.06em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);font-variant-numeric:tabular-nums}
+.mast-cur{font-weight:700;color:var(--seg-accent-text)}
+.folio{position:absolute;right:-.2em;top:44%;transform:translateY(-50%);z-index:-1;pointer-events:none;line-height:.8;opacity:.07}
+.folio-num{display:block;font-family:var(--ctv-font-display);font-size:calc(var(--ctv-tagline-font) * 9.5);font-weight:700;letter-spacing:-.05em;color:var(--ctv-text-color);white-space:nowrap}
+[data-aspect="landscape"] .folio-num{font-size:calc(var(--ctv-tagline-font) * 8)}
+
 :root{
   --ctv-w:1080px;--ctv-h:1440px;
-  --ctv-bg-gradient:radial-gradient(160% 130% at 78% -22%,#151d28 0%,#111822 32%,transparent 74%),radial-gradient(105% 85% at 0% 108%,#10161f 0%,transparent 66%),linear-gradient(180deg,#0a0e14 0%,#080b10 46%,#050709 100%);
-  --ctv-bg-color:#151d28;
-  --ctv-font-family:"Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Noto Sans CJK JP", sans-serif;
-  --ctv-font-mono:ui-monospace, "SF Mono", Consolas, "Courier New", monospace;
-  --ctv-grid-size:60px;--ctv-grid-color:rgba(170,185,190,0.10);
-  --ctv-text-color:#f1f5f2;
+  --ctv-bg-gradient:radial-gradient(150% 115% at 82% -18%,#2a211a 0%,#1a1512 34%,transparent 72%),radial-gradient(110% 80% at 8% 106%,#1b1613 0%,transparent 62%),linear-gradient(180deg,#191512 0%,#13100c 48%,#0b0907 100%);
+  --ctv-bg-color:#2a211a;
+  --ctv-font-family:"Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK JP", sans-serif;
+  --ctv-font-display:"Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "Noto Serif CJK JP", "Noto Sans CJK SC", serif;
+  --ctv-font-mono:"JetBrains Mono", ui-monospace, "SF Mono", Consolas, "Courier New", monospace;
+  --ctv-grid-size:60px;--ctv-grid-color:rgba(236,214,180,0.045);
+  --ctv-text-color:#f4ecdf;
   --ctv-glow-title:18px;
   --ctv-glow-agenda-title:30px;--ctv-glow-image:64px;
   --ctv-glow-image-mix:34%;
   --ctv-img-glow:40px;
   --ctv-title-weight:700;
-  --ctv-title-lh:1.45;--ctv-title-tracking:-0.02em;
+  --ctv-title-lh:1.42;--ctv-title-tracking:-0.02em;
   --ctv-tagline-font:32px;--ctv-tagline-mt:8px;
   --ctv-tagline-lh:1.25;--ctv-tagline-weight:600;
-  --ctv-tagline-indent:16px;--ctv-tagline-tick:8px;
-  --ctv-kick-font:28px;--ctv-kick-track:0.18em;
-  --ctv-kick-rule:24px;--ctv-kick-gap:10px;
-  --ctv-kick-mb:13px;--ctv-kick-top:39.00px;
+  --ctv-tagline-indent:18px;--ctv-tagline-tick:8px;
+  --ctv-kick-font:28px;--ctv-kick-track:0.22em;
+  --ctv-kick-rule:30px;--ctv-kick-gap:12px;
+  --ctv-kick-mb:16px;--ctv-kick-top:36.00px;
   --ctv-prog-height:4px;--ctv-ch-tick-h:14px;
-  --ctv-sub-font:40px;
+  --ctv-sub-font:42px;
   --ctv-verse-h:280px;--ctv-verse-clip:40px;
   --ctv-verse-line:5px;--ctv-verse-lh:1.5;
   --ctv-verse-pad-right:-10px;--ctv-verse-shade:block;
@@ -842,7 +872,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
   --ctv-fr-ag-row-active:26%;
   --ctv-fr-ag-row-bar:4px;
   --ctv-fr-ag-idx-mix:70%;
-  --ctv-fr-ag-dur-mix:55%;
+  --ctv-fr-ag-dur-mix:62%;
   --ctv-fr-ag-hairline:24%;
   --ctv-fr-grid-major-mix:4%;
   --ctv-fr-verse-glow-mix:45%;
@@ -862,9 +892,9 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
   --ctv-focus-future:0.62;--ctv-focus-past:0.45;--ctv-focus-ratio:0.726;--ctv-focus-scale:0.94;--ctv-focus-blur:0.02;
   --ctv-v-pad-left:50px;
   --ctv-v-title-top:80px;
-  --ctv-v-title-area:233.60px;--ctv-v-title-lines:2;
+  --ctv-v-title-area:229.76px;--ctv-v-title-lines:2;
   --ctv-v-img-w:980px;--ctv-v-img-ms:0px;
-  --ctv-v-img-top:325px;--ctv-v-img-height:735px;--ctv-v-img-radius:12px;
+  --ctv-v-img-top:325px;--ctv-v-img-height:735px;--ctv-v-img-radius:6px;
   --ctv-v-img-cmp-gap:14px;
   --ctv-v-verse-bottom:50px;
 }
@@ -881,7 +911,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
   <div class="grid"></div>
   <div class="micro"></div>
 
-  <div id="opening" class="clip seg-card agenda-card" data-start="0.00" data-duration="2.40" data-accent="#2dd4bf" data-track-index="1" style="--seg-accent:#2dd4bf;--seg-accent-text:#2dd4bf;">
+  <div id="opening" class="clip seg-card agenda-card" data-start="0.00" data-duration="2.40" data-accent="#e0a458" data-track-index="1" style="--seg-accent:#e0a458;--seg-accent-text:#e0a458;">
     <div class="bg"></div>
     <div class="grid"></div>
     <div class="micro"></div>
@@ -891,13 +921,13 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
       <div class="agenda-head"><div class="seg-title" id="title-opening" style="font-size:84px"><span class="t-mk"><span class="t-ch"><span class="t-in">本</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">期</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">内</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">容</span></span></span></div></div>
       <div class="agenda"><div class="agenda-row"><span class="ag-idx">01</span><span class="ag-name">第一件事</span><span class="ag-dur">0:04</span></div><div class="agenda-row"><span class="ag-idx">02</span><span class="ag-name">第二件事</span><span class="ag-dur">0:04</span></div></div>
     
-    <div class="verse" id="verse-opening" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#2dd4bf" style="--ctv-verse-who-color:#2dd4bf"><div class="verse-line" data-i="0" data-t0="0.00" data-t1="2.00" data-layout-allow-overlap data-layout-allow-occlusion>大家好，今天聊两件事。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="大家好，今天聊两件事。"></div></div></div></div>
+    <div class="verse" id="verse-opening" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#e0a458" style="--ctv-verse-who-color:#e0a458"><div class="verse-line" data-i="0" data-t0="0.00" data-t1="2.00" data-layout-allow-overlap data-layout-allow-occlusion>大家好，今天聊两件事。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="大家好，今天聊两件事。"></div></div></div></div>
     </div>
-    <div class="seg-progress" id="prog-opening" style="background:#2dd4bf;width:0"></div>
+    <div class="seg-progress" id="prog-opening" style="background:#e0a458;width:0"></div>
       <div class="reveal-line" id="line-opening" style="height:6px"></div>
     <div class="peel-shade" id="shade-opening" style="height:115px"></div>
 </div>
-  <div id="seg-a" class="clip seg-card" data-start="2.00" data-duration="5.20" data-accent="#4fc3f7" data-track-index="1" data-chapter="1" data-chapters="1" style="--ctv-ch-n:1;--seg-accent:#4fc3f7;--seg-accent-text:#4fc3f7;clip-path:inset(100% 0 0 0);">
+  <div id="seg-a" class="clip seg-card" data-start="2.00" data-duration="5.20" data-accent="#6fb7d4" data-track-index="1" data-chapter="1" data-chapters="1" style="--ctv-ch-n:1;--seg-accent:#6fb7d4;--seg-accent-text:#6fb7d4;clip-path:inset(100% 0 0 0);">
     <div class="bg"></div>
     <div class="grid"></div>
     <div class="micro"></div>
@@ -905,14 +935,14 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
     <div class="chapter-num" id="cap-seg-a">01/01</div>
     <div class="seg-title-wrap">
       <div class="title-reveal" id="rev-title-seg-a"><div class="seg-title" id="title-seg-a" style="font-size:64px">第一件事</div></div>
-      <div class="title-reveal" id="rev-tag-seg-a"><div class="tagline" id="tag-seg-a" style="color:#bce8fc">背景</div></div>
+      <div class="title-reveal" id="rev-tag-seg-a"><div class="tagline" id="tag-seg-a" style="color:#c8e4ef">背景</div></div>
     </div>
     <div class="seg-image bare-media" id="img-seg-a" data-layout-allow-overflow>
       <img src="images/seg-a.svg" alt="">
     </div>
-    <div class="seg-progress" id="prog-seg-a" style="background:#4fc3f7;width:0"></div>
+    <div class="seg-progress" id="prog-seg-a" style="background:#6fb7d4;width:0"></div>
     
-    <div class="verse" id="verse-seg-a" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#4fc3f7" style="--ctv-verse-who-color:#4fc3f7"><div class="verse-line" data-i="1" data-t0="2.40" data-t1="4.80" data-layout-allow-overlap data-layout-allow-occlusion>这是第一段的第一句。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这是第一段的第一句。"></div></div><div class="verse-line" data-i="2" data-t0="4.80" data-t1="6.80" data-layout-allow-overlap data-layout-allow-occlusion>这是第一段的第二句，稍微长一点点。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这是第一段的第二句，稍微长一点点。"></div></div></div></div>
+    <div class="verse" id="verse-seg-a" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#6fb7d4" style="--ctv-verse-who-color:#6fb7d4"><div class="verse-line" data-i="1" data-t0="2.40" data-t1="4.80" data-layout-allow-overlap data-layout-allow-occlusion>这是第一段的第一句。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这是第一段的第一句。"></div></div><div class="verse-line" data-i="2" data-t0="4.80" data-t1="6.80" data-layout-allow-overlap data-layout-allow-occlusion>这是第一段的第二句，稍微长一点点。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这是第一段的第二句，稍微长一点点。"></div></div></div></div>
       <div class="reveal-line" id="line-seg-a" style="height:6px"></div>
 </div>
   <div id="seg-b" class="clip seg-card seg-canvas" data-start="7.20" data-duration="4.80" data-accent="#f59e0b" data-track-index="1" style="--seg-accent:#f59e0b;--seg-accent-text:#f59e0b;clip-path:inset(100% 0 0 0);">
@@ -927,7 +957,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
     
     <div class="plate-caption" id="plcap-seg-b" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="plate-clip" data-accent="#f59e0b"><div class="plate-lines" id="pl-seg-b"><div class="plate-slot"><div class="plate-line" data-i="3" data-t0="7.20" data-t1="9.20" data-layout-allow-overlap data-layout-allow-occlusion>这一段是整页画布。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这一段是整页画布。"></div></div></div><div class="plate-slot"><div class="plate-line" data-i="4" data-t0="9.60" data-t1="11.60" data-layout-allow-overlap data-layout-allow-occlusion>它没有字幕。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="它没有字幕。"></div></div></div></div></div></div>
   </div>
-  <div id="closing" class="clip seg-card agenda-card" data-start="11.60" data-duration="2.40" data-accent="#2dd4bf" data-track-index="1" data-chapter="1" data-chapters="1" style="--ctv-ch-n:1;--seg-accent:#2dd4bf;--seg-accent-text:#2dd4bf;clip-path:inset(100% 0 0 0);">
+  <div id="closing" class="clip seg-card agenda-card" data-start="11.60" data-duration="2.40" data-accent="#e0a458" data-track-index="1" data-chapter="1" data-chapters="1" style="--ctv-ch-n:1;--seg-accent:#e0a458;--seg-accent-text:#e0a458;clip-path:inset(100% 0 0 0);">
     <div class="bg"></div>
     <div class="grid"></div>
     <div class="micro"></div>
@@ -936,9 +966,9 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
       <div class="agenda-head"><div class="title-reveal" id="rev-title-closing"><div class="seg-title" id="title-closing" style="font-size:84px">小结</div></div></div>
       <div class="agenda"><div class="agenda-row"><span class="ag-idx">01</span><span class="ag-name">记住第一件事</span></div><div class="agenda-row"><span class="ag-idx">02</span><span class="ag-name">第二件事</span></div></div><div class="agenda-tail"><div class="agenda-row agenda-row--tail"><span class="ag-idx">→</span><span class="ag-name">关注我们</span></div></div>
     
-    <div class="verse" id="verse-closing" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#2dd4bf" style="--ctv-verse-who-color:#2dd4bf"><div class="verse-line" data-i="5" data-t0="12.00" data-t1="14.00" data-layout-allow-overlap data-layout-allow-occlusion>谢谢观看，下期再见。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="谢谢观看，下期再见。"></div></div></div></div>
+    <div class="verse" id="verse-closing" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#e0a458" style="--ctv-verse-who-color:#e0a458"><div class="verse-line" data-i="5" data-t0="12.00" data-t1="14.00" data-layout-allow-overlap data-layout-allow-occlusion>谢谢观看，下期再见。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="谢谢观看，下期再见。"></div></div></div></div>
     </div>
-    <div class="seg-progress" id="prog-closing" style="background:#2dd4bf;width:0"></div>
+    <div class="seg-progress" id="prog-closing" style="background:#e0a458;width:0"></div>
       <div class="reveal-line" id="line-closing" style="height:6px"></div>
 </div>
 

@@ -27,68 +27,64 @@ import re
 # 区分，新加的下划线键容易被误当成配色。
 _THEMES = {
     "dark": {
-        # 三层背景：顶部 `spot_top` 向 `spot_mid` 落一束冷调天光（从右上角斜下来，
-        # 不是对称的"夜空"），中段 `spot_mid` 略抬亮度形成一条暗中带，底部回到
-        # 最深的 `#040507` 压住页脚——纵向有"光从上方来"的指向，而不是三档几乎
-        # 一样的暗色平铺（旧值 #060709→#0d0f13→#080a0c 实测三档亮度差 <2 级，
-        # 画面上等效于纯黑）。
+        # 编辑主义暖夜：像一本深夜印的杂志——不是冷蓝科技屏，而是暖纸被灯打亮。
+        # 三层背景：右上角一束暖灯（`spot_light`），中段一条暗暖带，四角沉到墨黑。
+        # 色温统一偏暖（R>G>B），让整片读作"纸上的东西"而不是"屏幕里的东西"。
         # 所有色标都必须是 6 位小写十六进制：theme_bg_stops 靠它做文字对比度校验，
         # rgba() 写法会被扫描漏掉（那等于把文字对比度校验关掉）。
-        "bg_gradient": ("radial-gradient(160% 130% at 78% -22%,#151d28 0%,#111822 32%,transparent 74%),"
-                        "radial-gradient(105% 85% at 0% 108%,#10161f 0%,transparent 66%),"
-                        "linear-gradient(180deg,#0a0e14 0%,#080b10 46%,#050709 100%)"),
-        # 网格色是中性灰（不承担"这段是什么颜色"，那是氛围光的活），在页底
-        # 0.10 的透明度上留 1.20:1 的对比，压缩后仍可见。
-        "grid_color": "rgba(170,185,190,0.10)",
-        # 正文文字：比纯白灰一档（#f4f6f4 → #f1f5f2），避免大片纯白字在暗底上
-        # 的"发光过曝"感，同时保持 15:1 以上的对比。
-        # 表面观感覆写（可选）：纸面浅底不需要暗角把四角压黑，颗粒也收一档
-        # ——沿用 dark 的 46% 暗角会让整张纸显得脏。品牌色是墨黑 + 朱红，
-        # 由 accent 弧按段注入，这里不覆盖 accent 色板。
-        "text_color": "#f1f5f2",
+        "bg_gradient": ("radial-gradient(150% 115% at 82% -18%,#2a211a 0%,#1a1512 34%,transparent 72%),"
+                        "radial-gradient(110% 80% at 8% 106%,#1b1613 0%,transparent 62%),"
+                        "linear-gradient(180deg,#191512 0%,#13100c 48%,#0b0907 100%)"),
+        # 网格色是中性暖灰（不承担"这段是什么颜色"，那是氛围光的活），极淡：
+        # 编辑版式靠**留白与比例**分层，不靠网格显形。
+        "grid_color": "rgba(236,214,180,0.045)",
+        # 正文是暖白（#f4ecdf），像印在米色纸上的墨——比冷白柔一档，不刺眼。
+        "text_color": "#f4ecdf",
     },
     "paper": {
-        # 浅色编辑排印主题：暖纸底 + 墨黑字。三档底色从右上柔白落到左下暖灰，
-        # 保持与 dark 同构的纵深方向（光仍从右上来），只是把"夜"换成"纸"。
+        # 暖纸版面：像一本摊开的书。纸面从右上柔白落到边缘暖灰，墨黑正文。
         "bg_gradient": (
-            "radial-gradient(160% 130% at 78% -22%,#ffffff 0%,#fbf8f1 34%,transparent 74%),"
-            "radial-gradient(105% 85% at 0% 108%,#faf7f0 0%,transparent 66%),"
-            "linear-gradient(180deg,#fbf8f1 0%,#f8f3ea 46%,#f2ecdf 100%)"),
-        "grid_color": "rgba(40,34,24,0.08)",
-        "text_color": "#000000",
-        "vignette": 8,
+            "radial-gradient(150% 115% at 82% -18%,#fffdf8 0%,#fbf6ea 36%,transparent 72%),"
+            "radial-gradient(110% 80% at 8% 106%,#f7f0df 0%,transparent 62%),"
+            "linear-gradient(180deg,#fdfaf2 0%,#f8f2e4 48%,#efe6d3 100%)"),
+        "grid_color": "rgba(70,54,32,0.05)",
+        "text_color": "#1a140c",
+        "vignette": 6,
         "grainOpacity": 3,
-        "cornerGlowAlpha": 8,
+        "cornerGlowAlpha": 6,
+        # 纸面上 accent 光晕会读成"脏"：浅色主题把氛围光压到几乎不可见。
+        "ambienceAlpha": 4,
+        "ambienceWarmAlpha": 3,
     },
     "ember": {
-        # 暖调暗夜：深胡桃底 + 暖白字。与 dark 的冷蓝调形成整片气质差：
-        # 适合人物、历史、叙事类稿子，accent 弧不变。
+        # 朱砂暖夜：更浓的红铜调，适合人物与叙事——像戏台的灯落在纸上。
         "bg_gradient": (
-            "radial-gradient(160% 130% at 78% -22%,#241713 0%,#180f0d 34%,transparent 74%),"
-            "radial-gradient(105% 85% at 0% 108%,#1a100d 0%,transparent 66%),"
-            "linear-gradient(180deg,#130c0a 0%,#0e0807 46%,#070404 100%)"),
-        "grid_color": "rgba(230,195,170,0.09)",
-        "text_color": "#f6eee4",
-        "vignette": 48,
+            "radial-gradient(150% 115% at 82% -18%,#3a2019 0%,#241713 34%,transparent 72%),"
+            "radial-gradient(110% 80% at 8% 106%,#1e1411 0%,transparent 62%),"
+            "linear-gradient(180deg,#1c1210 0%,#130c0a 48%,#080505 100%)"),
+        "grid_color": "rgba(240,205,170,0.045)",
+        "text_color": "#f7efe3",
+        "vignette": 50,
         "grainOpacity": 6,
-        "cornerGlowAlpha": 14,
+        "cornerGlowAlpha": 12,
     },
 }
 DEFAULT_THEME = "dark"
-_DEFAULT_ACCENT = "#2dd4bf"
+_DEFAULT_ACCENT = "#e0a458"
 # 下标即"弧上的位置"（0 = 开场冷调，3 = 中段最暖，7 = 收束最冷）——顺序是有
 # 语义的，`tests/check_numbers.py` 不锁它，但 `_ARC_CYCLE` 依赖它。改顺序等于
 # 改全片色温走向，改之前先看一遍 test_arc_accent 里的期望序列。
+# 编辑主义色板：低饱和、暖调为骨、冷调只做开场与收束——像印刷杂志的油墨色。
 _ACCENT_PALETTE = [
-    "#4fc3f7", "#81c784", "#4dd0e1", "#ffb74d",
-    "#ffd54f", "#f06292", "#ba68c8", "#ef5350",
+    "#6fb7d4", "#9ec08a", "#5ecbc4", "#e8a45c",
+    "#f0d38a", "#db9aa8", "#b592d6", "#d97a63",
 ]
 # 一条完整弧 = 开场一支 → 中段偏暖 → 收束回到冷调。8 支色板上走 6 步，
-# 跳过的是 1（#81c784 与 2 的青色太近，进入弧里读成"同一段"）与 6（紫，
-# 与 5 粉撞）。推进第 4 步（#ffd54f 黄，全片最亮）是全片的"峰值"——派给它
+# 跳过的是 1（#9ec08a 与 2 的青色太近，进入弧里读成"同一段"）与 6（紫，
+# 与 5 粉撞）。推进第 4 步（#f0d38a 金，全片最亮）是全片的"峰值"——派给它
 # 的那一段在视觉上最有分量，写稿时留给结论/转折最狠的那一段。
 _ARC_CYCLE = (0, 2, 3, 4, 5, 7)
-# 弧上"峰值"位置：全片最亮的一档（#ffd54f）。arc_accent_indices 保证段数再少
+# 弧上"峰值"位置：全片最亮的一档（#f0d38a）。arc_accent_indices 保证段数再少
 # 也走到这里，否则两三段的稿子永远看不到峰值色。
 _ARC_PEAK = 3
 

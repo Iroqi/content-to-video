@@ -56,7 +56,40 @@ def _meta_line(left, right=""):
     return f'<div class="hero-meta">{esc(" · ".join(parts))}</div>'
 
 
-def hero_cover_html(seg, rows, title_size, verse_html):
+def masthead_html(seg, chapter_no=None, chapter_total=None):
+    """刊头：页顶一条细线 + 左右两枚小字（栏目名 / 页码）。
+
+    编辑主义的第一层信息——它不是装饰：一条横线把"版头"与"版心"分开，
+    左边是这一页的栏目名（tagline），右边是本页在整期里的位置。
+    两样都没有时返回空串（不生成空刊头）。
+    """
+    tagline = str(seg.get("tagline") or "").strip()
+    left = f'<span class="mast-name">{esc(tagline)}</span>' if tagline else ""
+    right = ""
+    if chapter_no and chapter_total:
+        right = (f'<span class="mast-page"><span class="mast-cur">{chapter_no:02d}</span>'
+                 f'<span class="mast-slash">/</span>'
+                 f'<span class="mast-tot">{chapter_total:02d}</span></span>')
+    if not (left or right):
+        return ""
+    return (f'<div class="masthead" aria-hidden="true">'
+            f'<span class="mast-rule"></span>{left}{right}</div>')
+
+
+def folio_html(chapter_no=None):
+    """章号水印：衬线巨型数字（只当背景层，读屏忽略）。
+
+    它是这一页的身份——观众瞟一眼就知道"这是第几章"，不用回头找角标。
+    没有章号的页（开屏/收尾/画布）不生成，否则每页都是水印、读不出特殊性。
+    """
+    if not chapter_no:
+        return ""
+    return (f'<div class="folio" aria-hidden="true">'
+            f'<span class="folio-num">{chapter_no:02d}</span></div>')
+
+
+def hero_cover_html(seg, rows, title_size, verse_html,
+                    chapter_no=None, chapter_total=None):
     """开屏钩子页：巨型标题 + 章节横排。
 
     rows 来自渲染器的 `_agenda_rows("opening", …)`（(序号, 标题, 时长)）。
@@ -75,6 +108,7 @@ def hero_cover_html(seg, rows, title_size, verse_html):
     meta = _meta_line(f"全篇 {len(rows)} 章") if rows else ""
     return (
         '<div class="agenda-col hero-col">'
+        '%s'
         '<div class="hero-top">%s%s</div>'
         '<div class="hero-main">'
         '<div class="title-reveal" id="rev-title-%s">'
@@ -85,7 +119,8 @@ def hero_cover_html(seg, rows, title_size, verse_html):
         '%s'
         '%s'
         '</div>'
-        % (_kicker_line(tagline, "hero-kicker"),
+        % (masthead_html(seg, chapter_no, chapter_total),
+           _kicker_line(tagline, "hero-kicker"),
            meta,
            sid, sid, title_size,
            split_title_html(seg["title"]),
@@ -94,7 +129,8 @@ def hero_cover_html(seg, rows, title_size, verse_html):
     )
 
 
-def recap_html(seg, rows, tail_rows, title_size, verse_html):
+def recap_html(seg, rows, tail_rows, title_size, verse_html,
+               chapter_no=None, chapter_total=None):
     """结尾带走页：编辑式清单（大序号 + 结论），CTA 单独一行落款。"""
     sid = seg["id"]
     tagline = str(seg.get("tagline") or "").strip()
@@ -112,13 +148,15 @@ def recap_html(seg, rows, tail_rows, title_size, verse_html):
     )
     return (
         '<div class="agenda-col recap-col">'
+        '%s'
         '<div class="hero-top">%s%s</div>'
         '<div class="title-reveal" id="rev-title-%s">'
         '<div class="seg-title recap-title" id="title-%s" '
         'style="font-size:%s">%s</div></div>'
         '%s%s%s'
         '</div>'
-        % (_kicker_line(tagline, "hero-kicker"),
+        % (masthead_html(seg, chapter_no, chapter_total),
+           _kicker_line(tagline, "hero-kicker"),
            meta,
            sid, sid, title_size, esc(seg["title"]),
            list_html, cta, verse_html)
@@ -132,7 +170,8 @@ def _eyebrow_row(chapter_html, kicker_row):
     return f'<div class="comp-eyebrow-row">{kicker_row}{chapter_html}</div>'
 
 
-def statement_html(seg, title_size, kicker_row, chapter_html, verse_html):
+def statement_html(seg, title_size, kicker_row, chapter_html, verse_html,
+                   chapter_no=None, chapter_total=None):
     """文字海报页：超大标题即画面，副标题退成落款小字。无需配图。"""
     sid = seg["id"]
     tagline = str(seg.get("tagline") or "").strip()
@@ -140,7 +179,7 @@ def statement_html(seg, title_size, kicker_row, chapter_html, verse_html):
                 if tagline else "")
     return (
         '<div class="agenda-col statement-col">'
-        '%s'
+        '%s%s'
         '<div class="statement-main">'
         '<div class="title-reveal" id="rev-title-%s">'
         '<div class="seg-title statement-title" id="title-%s" '
@@ -149,12 +188,14 @@ def statement_html(seg, title_size, kicker_row, chapter_html, verse_html):
         '</div>'
         '%s'
         '</div>'
-        % (_eyebrow_row(chapter_html, kicker_row), sid, sid, title_size,
-           esc(seg["title"]), tag_html, verse_html)
+        % (masthead_html(seg, chapter_no, chapter_total), folio_html(chapter_no),
+           sid, sid,
+           title_size, esc(seg["title"]), tag_html, verse_html)
     )
 
 
-def points_html(seg, points, title_size, kicker_row, chapter_html, verse_html):
+def points_html(seg, points, title_size, kicker_row, chapter_html, verse_html,
+                chapter_no=None, chapter_total=None):
     """要点页：编号编辑列表，序号与要点同排，随旁白逐条落下。"""
     sid = seg["id"]
     rows = "".join(
@@ -164,13 +205,14 @@ def points_html(seg, points, title_size, kicker_row, chapter_html, verse_html):
     )
     return (
         '<div class="agenda-col points-col">'
-        '%s'
+        '%s%s%s'
         '<div class="title-reveal" id="rev-title-%s">'
         '<div class="seg-title points-title" id="title-%s" '
         'style="font-size:%s">%s</div></div>'
         '<div class="points-list">%s</div>'
         '%s'
         '</div>'
-        % (_eyebrow_row(chapter_html, kicker_row), sid, sid, title_size,
+        % (masthead_html(seg, chapter_no, chapter_total), folio_html(chapter_no),
+           _eyebrow_row(chapter_html, kicker_row), sid, sid, title_size,
            esc(seg["title"]), rows, verse_html)
     )

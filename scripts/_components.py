@@ -56,15 +56,20 @@ def _meta_line(left, right=""):
     return f'<div class="hero-meta">{esc(" · ".join(parts))}</div>'
 
 
-def masthead_html(seg, chapter_no=None, chapter_total=None):
+def masthead_html(seg, chapter_no=None, chapter_total=None, show_name=True):
     """刊头：页顶一条细线 + 左右两枚小字（栏目名 / 页码）。
 
     编辑主义的第一层信息——它不是装饰：一条横线把"版头"与"版心"分开，
     左边是这一页的栏目名（tagline），右边是本页在整期里的位置。
     两样都没有时返回空串（不生成空刊头）。
+
+    show_name=False 时只留眉线 + 页码：statement 页正文里本来就有一行
+    `.statement-tagline`（同一段 tagline 作落款），再在刊头写一遍就是
+    同一句话出现两次。
     """
     tagline = str(seg.get("tagline") or "").strip()
-    left = f'<span class="mast-name">{esc(tagline)}</span>' if tagline else ""
+    left = (f'<span class="mast-name">{esc(tagline)}</span>'
+            if (tagline and show_name) else "")
     right = ""
     if chapter_no and chapter_total:
         right = (f'<span class="mast-page"><span class="mast-cur">{chapter_no:02d}</span>'
@@ -188,7 +193,8 @@ def statement_html(seg, title_size, kicker_row, chapter_html, verse_html,
         '</div>'
         '%s'
         '</div>'
-        % (masthead_html(seg, chapter_no, chapter_total), folio_html(chapter_no),
+        % (masthead_html(seg, chapter_no, chapter_total, show_name=False),
+           folio_html(chapter_no),
            sid, sid,
            title_size, esc(seg["title"]), tag_html, verse_html)
     )

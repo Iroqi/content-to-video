@@ -510,14 +510,14 @@ _TEMPLATE_JSON = r'''
     "vignette": 46
   },
   "surface": {
-    "cardFillMix": 3,
-    "cardRadius": 30,
-    "mediaPad": 12,
-    "mediaRadius": 22,
-    "mediaShadowBlur": 90,
-    "mediaShadowY": 34,
-    "mediaShadowDark": 55,
-    "mediaGlowAlpha": 30,
+    "cardFillMix": 2,
+    "cardRadius": 20,
+    "mediaPad": 10,
+    "mediaRadius": 10,
+    "mediaShadowBlur": 56,
+    "mediaShadowY": 18,
+    "mediaShadowDark": 46,
+    "mediaGlowAlpha": 8,
     "titleAccentRule": 0.34
   },
   "frame": {

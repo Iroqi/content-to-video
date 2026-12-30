@@ -17,7 +17,7 @@ from urllib.parse import quote
 from _script_utils import num_fmt  # noqa: E402  数值字面形态的单一实现
 from _theme import (
     get_theme_colors, get_default_accent, mix, normalize_accent,
-    theme_bg_stops, ensure_text_contrast, DEFAULT_THEME,
+    theme_bg_stops, ensure_text_contrast, relative_luminance, DEFAULT_THEME,
 )
 from _template import (MIN_READABLE_FONT_PX, FOCUS_BLUR_MAX_EM, load_template,
                        get_canvas, get_image_box, normalize_aspect, seg_card_pad_x)
@@ -1063,8 +1063,11 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     # ── :root 变量表 ──────────────────────────────────────────────────────
     # _assets/*.css 不写硬编码尺寸，一律 var(--ctv-*)。前缀：无后缀 = 两画幅
     # 同名各取各块，-v- 仅竖屏，-l- 仅横屏，-ag- agenda 同名取各自 layout。
-    # 压暗覆盖层要**实色**底：文本色按 0.62 混到主底色（渐变第一个色标，无则纯黑）。
-    _bg_flat = rc.bgs[0] if rc.bgs else "#000000"
+    # 压暗覆盖层要**实色**底：文本色按 0.62 混到主底色（取渐变里**最暗**的那一档，
+    # 无则纯黑）。原先取第一档——渐变改成"右上角一束灯"之后第一档是最亮的光斑色，
+    # 于是句子流的暗垫不是变暗而是糊了一块比周围更亮的棕，页面上能看见一条方边。
+    _bg_flat = (min(rc.bgs, key=relative_luminance)
+                if rc.bgs else "#000000")
     _kicker_pad = _kicker_kern_pad_px(rc)
     root_shared = f"""  --ctv-w:{width}px;--ctv-h:{height}px;
   --ctv-bg-gradient:{rc.theme_colors["bg_gradient"]};

@@ -527,7 +527,6 @@ def _hero_opening_seconds(title):
         hp = load_template()["animation"]["opening"]["hero"]
         n_chars = max(1, len(re.sub(r"\s", "", title)))
         return max(
-            hp["ghost"]["delay"] + hp["ghost"]["duration"],
             hp["kicker"]["delay"] + hp["kicker"]["duration"],
             hp["title"]["delay"] + hp["title"]["duration"]
             + hp["title"]["stagger"] * max(0, n_chars - 1),

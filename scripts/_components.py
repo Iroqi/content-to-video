@@ -57,7 +57,7 @@ def _meta_line(left, right=""):
 
 
 def hero_cover_html(seg, rows, title_size, verse_html):
-    """开屏钩子页：巨型标题 + 章节横排 + 巨型期号水印。
+    """开屏钩子页：巨型标题 + 章节横排。
 
     rows 来自渲染器的 `_agenda_rows("opening", …)`（(序号, 标题, 时长)）。
     不渲染序时长的目录表——那正是「PPT 目录页」的来源；章节只留序号与标题，
@@ -74,8 +74,6 @@ def hero_cover_html(seg, rows, title_size, verse_html):
                      if chapters else "")
     meta = _meta_line(f"全篇 {len(rows)} 章") if rows else ""
     return (
-        '<div class="hero-ghost" id="ghost-%s" aria-hidden="true"'
-        ' data-layout-allow-overflow>01</div>'
         '<div class="agenda-col hero-col">'
         '<div class="hero-top">%s%s</div>'
         '<div class="hero-main">'
@@ -87,8 +85,7 @@ def hero_cover_html(seg, rows, title_size, verse_html):
         '%s'
         '%s'
         '</div>'
-        % (sid,
-           _kicker_line(tagline, "hero-kicker"),
+        % (_kicker_line(tagline, "hero-kicker"),
            meta,
            sid, sid, title_size,
            split_title_html(seg["title"]),

@@ -1097,7 +1097,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-hero-kick:{_hero["kickerSize"]}px;--ctv-hero-meta:{_hero["metaSize"]}px;
   --ctv-hero-ch-size:{_hero["chapterSize"]}px;--ctv-hero-ch-idx:{_hero["chapterIdxSize"]}px;
   --ctv-hero-ch-cols:{_hero["chapterCols"]};--ctv-hero-rule-h:{_hero["ruleHeight"]}px;
-  --ctv-hero-ghost:{_hero["ghostSize"]}px;--ctv-hero-title-lh:{_hero["titleLineHeight"]};
+  --ctv-hero-title-lh:{_hero["titleLineHeight"]};
   --ctv-pt-size:{_hero["pointsSize"]}px;--ctv-pt-idx:{_hero["pointsIdxSize"]}px;
   --ctv-pt-gap:{_hero["pointsGap"]}px;
   --ctv-amb-rx:{_amb["rx"]}%;--ctv-amb-ry:{_amb["ry"]}%;
@@ -3403,11 +3403,10 @@ def _hero_opening_lines(rc, card):
     hp = rc.anim.get("opening", {}).get("hero")
     if not hp:
         return []
-    g, kk, tt, rr, cc = hp["ghost"], hp["kicker"], hp["title"], hp["rule"], hp["chapters"]
+    kk, tt, rr, cc = hp["kicker"], hp["title"], hp["rule"], hp["chapters"]
     n_chars = max(1, len(re.sub(r"\s", "", str(card.seg.get("title") or ""))))
     n_rows = max(0, int(getattr(card, "agenda_row_count", 0) or 0))
     need = max(
-        g["delay"] + g["duration"],
         kk["delay"] + kk["duration"],
         tt["delay"] + tt["duration"] + tt["stagger"] * max(0, n_chars - 1),
         rr["delay"] + rr["duration"],
@@ -3421,16 +3420,11 @@ def _hero_opening_lines(rc, card):
     # 首帧钩子（`first_frame_empty`）：擦除起点那一帧不能只有背景——第 0 帧就是
     # 社交平台的分享封面。做法是给标题一条**非零起点的揭示**：`.t-in` 的 y 起点
     # 取 `1 − fs` 比例（fs = 首帧预演进度），标题在 t=0 已有一段推到裁窗里；
-    # 水印与强调线也从半程起步，第 0 帧就有纵深和强调线。补间的落点、曲线、
+    # 强调线也从半程起步，第 0 帧就有强调线。补间的落点、曲线、
     # 错峰全不变，只是起点从零态抬到 `fs` 处——`fs` 真源在模板
     # `animation.opening.hero.title.start`（0 则维持全零态旧行为）。
     fs = min(max(float(tt.get("start", 0.0) or 0.0), 0.0), 0.9)
-    lines = [
-        f'tl.from("#ghost-{sid}",{{opacity:{1.0 - fs if fs else 0:.2f},'
-        f'y:{g["y"] * (1.0 - fs) if fs else g["y"]},'
-        f'scale:{round(1.0 + (g["scale"] - 1.0) * (1.0 - fs), 3) if fs else g["scale"]},'
-        f'duration:{g["duration"] * k:.2f},ease:"{g["ease"]}"}},{t + g["delay"] * k:.2f})',
-    ]
+    lines = []
     # kicker 只在真有 tagline 时生成 DOM（_kicker_line 的空值行为），补间同闸：
     # 否则无 tagline 的开屏必报 `GSAP target #opening .hero-kicker not found`。
     if card.seg.get("tagline"):

@@ -353,7 +353,6 @@ _TEMPLATE_JSON = r'''
         "chapterIdxSize": 40,
         "chapterCols": 2,
         "ruleHeight": 8,
-        "ghostSize": 620,
         "titleCharsPerLine": 6,
         "statementTitleMax": 152,
         "statementTitleMin": 64,
@@ -467,7 +466,6 @@ _TEMPLATE_JSON = r'''
         "chapterIdxSize": 32,
         "chapterCols": 3,
         "ruleHeight": 6,
-        "ghostSize": 480,
         "titleCharsPerLine": 9,
         "statementTitleMax": 132,
         "statementTitleMin": 56,
@@ -706,7 +704,6 @@ _TEMPLATE_JSON = r'''
     },
     "opening": {
       "hero": {
-        "ghost": {"delay": 0.0, "y": 70, "scale": 1.14, "duration": 1.4, "ease": "expo.out"},
         "kicker": {"delay": 0.12, "y": 14, "duration": 0.5, "ease": "power2.out"},
         "title": {"delay": 0.22, "start": 0.34, "rise": 0.32, "duration": 0.72, "stagger": 0.032, "blur": 10, "blurDuration": 0.9, "ease": "expo.out"},
         "rule": {"delay": 0.58, "duration": 0.72, "ease": "expo.out"},

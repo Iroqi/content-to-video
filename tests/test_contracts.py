@@ -816,8 +816,8 @@ class ComponentLayouts(unittest.TestCase):
             html = generate_html(m, "audio/combined.wav",
                                  images=H.sample_images(m),
                                  aspect="portrait", theme="dark")
-        # 开屏 = hero 强钩子封面（巨型标题 + 章节横排 + 期号水印）
-        self.assertIn("hero-ghost", html)
+        # 开屏 = hero 强钩子封面（巨型标题 + 章节横排，已去掉右下角期号水印）
+        self.assertNotIn("hero-ghost", html)
         self.assertIn("hero-chapters", html)
         # 结尾 = 带走清单 recap
         self.assertIn("recap-col", html)

@@ -873,6 +873,15 @@ class ComponentLayouts(unittest.TestCase):
         # 短标题不硬折：一行放得下就不折
         self.assertEqual(COMP.fit_title("睡眠不是休息", avail, 152.0, floor, 3)[0],
                          ["睡眠不是休息"])
+        # 长到任何断法都低于可读下限时，**不许**落回 cap 硬折：旧写法把最好的
+        # 候选（逗号处 73px）按 min_size 硬丢，候选表空了就按 176px 硬折 10 字
+        # 一行 = 1760px 塞进 936 的栏，标题右半句冲出画面。下限是软的。
+        ll, lpx = COMP.fit_title("一张图看懂，为什么你的专注力只剩 40 秒",
+                                 avail, 176.0, 84.0, 2)
+        self.assertEqual(ll, ["一张图看懂，", "为什么你的专注力只剩 40 秒"])
+        self.assertLess(lpx, 84)
+        self.assertLessEqual(max(sum(COMP._glyph_w(c) for c in x) for x in ll) * lpx,
+                             avail + 1)
 
     def test_hero_title_reveals_by_line_with_a_fixed_beat(self):
         """开屏标题按**行**分组揭示：一行一条补间，行与行之间隔 lineStagger。

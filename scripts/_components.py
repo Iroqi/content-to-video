@@ -167,21 +167,27 @@ def fit_title(text, avail, cap, min_size=0.0, max_lines=2):
             continue
         lines, widths, pen = got
         size = min(cap, avail / max(max(widths), 1e-6))
-        if size < min_size:
-            continue
-        score = size - 30.0 * pen
+        # 可读下限是**软**的：低于 min_size 的候选照样参赛，但每缺 1px 扣 2px 分。
+        # 旧写法是硬 `continue`——最好的断法（逗号处，73px）因为低于 84 的下限被
+        # 整条丢弃，候选表变空，落进兜底分支按 cap=176 硬折 10 字一行：1760px 的
+        # 字塞进 936 的栏，标题从右边冲出画面、后半句看不见。溢出比小一号难看
+        # 一万倍，下限只该让"小字"输给"大字"，不该让它输给"不存在"。
+        gap = max(0.0, min_size - size)
+        score = size - 30.0 * pen - 2.0 * gap
         if best is None or score > best[0]:
             best = (score, lines, size)
     if best is not None:
         # 向下取整：字号 × 最长行字宽必须 ≤ 栏宽，四舍五入会把 0.4% 的溢出
         # 塞进画面（实测算过 941 > 936 的一条）。
         return best[1], int(best[2])
-    # 放不下（超长标题）：退回均分硬折，字号压到可读下限。
+    # 连候选原子都排不出来（空标题已在上游拦掉，剩一行一个字这种极端）：
+    # 均分硬折，字号按折出来的行反推——**不能**回 cap，那是又一次溢出。
     n = len(text)
-    parts = max(1, min(max_lines, -(-n // max(1, int(avail // max(min_size or 1.0, 1.0))))))
+    parts = max(1, min(max_lines, n))
     step = -(-n // parts)
     lines = [text[i:i + step] for i in range(0, n, step)]
-    return lines, int(max(min_size, cap))
+    maxw = max(max(sum(_glyph_w(c) for c in ln), 1e-6) for ln in lines)
+    return lines, int(min(cap, avail / maxw))
 
 
 def title_lines_html(lines):

@@ -199,7 +199,14 @@ TESTS = os.path.join(ROOT, "tests")
 # 环流中心圆与每个节点规线（SVG 里 height=3 的 rect）的几何距离大于圆半径
 # （旧版写死长短轴，四节点时中心圆正压在左右两个节点上）；横屏四层的矮带里
 # 四条 sub 必须全部出现在产物文本中（旧分支"带高不足就不排说明"会整条吞掉）。
-TOTAL_MAX_CASES = 2064
+# 2067：本轮修两处组件页版面的**失明**并改一处排印真源——新增 3 条用例全部并进
+# tests/test_contracts.py 的 ComponentLayouts（4 → 7），没有新模块、没有新契约
+# 字段；断行与字号仍只在 scripts/_components.py 的 fit_title 一处决定，模板里
+# 两枚已无人读的键（titleCharsPerLine / statementWidthChars）随这次删掉。判据都是
+# 产物级：无图档下组件页句子流窗口的令牌与规则必须钉回模板窗口高（修前 blocks
+# 文档示例整页一块都看不见）、标题断行落在标点上且行首不出闭标点且行宽×字号不
+# 越栏宽、有 kicker 的页刊头不再印第二遍栏目名（正文里同一句话只剩一处）。
+TOTAL_MAX_CASES = 2067
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

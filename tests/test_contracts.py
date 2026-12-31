@@ -825,6 +825,81 @@ class ComponentLayouts(unittest.TestCase):
         self.assertIn("statement-title", html)
         self.assertIn("points-list", html)
 
+    def test_component_verse_window_is_not_widened_by_slot_no_image(self):
+        """组件页的句子流高度只认模板窗口，不跟着无图档（--slot-no-image）放宽。
+
+        无图档把 `--ctv-verse-h` 放大成"图槽腾出来的整块"是给**槽位段**铺句子用的；
+        组件页的句子流在列内普通流里，吃下这个数会把整列预算挤空——hero 的章节
+        表与句子流被顶出画面底边，points / blocks 的列表（flex:1 + min-height:0）
+        收缩到 0，整页只剩标题与字幕。修前实测：blocks 文档示例整页一块都看不见。
+        """
+        from html_renderer import generate_html
+        from _template import load_template
+        src = H.sample_source()
+        src.pop("opening_layout", None)      # 开屏走 hero（组件页）
+        src.pop("closing_layout", None)
+        m = H.make_manifest(source=src, dur=3.0)
+        with contextlib.redirect_stderr(io.StringIO()):
+            html = generate_html(m, "audio/combined.wav",
+                                 images=H.sample_images(m),
+                                 aspect="portrait", theme="dark",
+                                 slot_no_image=True)
+        win = load_template()["layout"]["vertical"]["verse"]["windowHeight"]
+        # 窗口仍是模板值（无图档放宽的是 --ctv-verse-h，不是这枚）
+        self.assertIn(f"--ctv-verse-window:{win}px", html)
+        # 组件列的句子流把高度钉回窗口
+        self.assertRegex(
+            html, r"\.agenda-col \.verse\{[^}]*height:var\(--ctv-verse-window\)!important")
+
+    def test_display_title_breaks_on_clause_not_char_count(self):
+        """巨型标题的断行：标点优先、禁则不许断、字号由最长一行反推。
+
+        旧口径按字数均分：「睡眠不是休息，是另一班工作」切成 5+5+5 会把逗号劈开、
+        「睡眠是记忆的外挂」4+4 会把「记忆」拦腰斩断。现在断点按印刷禁则与词界
+        打分，字号取最长行的字宽——两件事必须同一个函数出，否则右缘要么短一截
+        要么冲出栏宽。"""
+        import _components as COMP
+        avail, cap, floor = 936.0, 152.0, 64.0
+        lines, size = COMP.fit_title("睡眠不是休息，是另一班工作", avail, cap, floor, 3)
+        self.assertEqual(lines, ["睡眠不是休息，", "是另一班工作"])
+        self.assertEqual(size, 133)          # 936 / 7 字（最长行），向下取整
+        # 禁则：行首不许是闭标点；每行字宽 × 字号不越栏宽
+        for t in ("睡眠是记忆的外挂", "一张图看懂，为什么你的专注力只剩 40 秒",
+                  "AI 时代，我们还需要记住什么吗", "GPT-5 发布，参数翻了三倍"):
+            got, px = COMP.fit_title(t, avail, 176.0, floor, 2)
+            self.assertFalse(any(x[:1] in COMP._CLOSE_PUNCT for x in got), (t, got))
+            self.assertLessEqual(max(sum(COMP._glyph_w(c) for c in x) for x in got) * px,
+                                 avail + 1, (t, got, px))
+        # 短标题不硬折：一行放得下就不折
+        self.assertEqual(COMP.fit_title("睡眠不是休息", avail, 152.0, floor, 3)[0],
+                         ["睡眠不是休息"])
+
+    def test_masthead_does_not_repeat_the_kicker(self):
+        """刊头（栏目名）与题头小字（kicker）是同一层信息，只印一次。
+
+        旧版两点重复：hero 封面刊头写 tagline、下面 hero-kicker 又写同一句；
+        points / blocks 刊头写 tagline、紧贴着的题头写「第三章 · 代价」——同一屏
+        40px 之内把栏目名报两遍。有 kicker 的页刊头只留眉线与页码（页码仍靠
+        margin-left:auto 钉右）。"""
+        from html_renderer import generate_html
+        src = H.sample_source()
+        src.pop("opening_layout", None)
+        src.pop("closing_layout", None)
+        src["opening_tagline"] = "神经科学 · 第 12 期"
+        src["segments"][0]["layout"] = "points"
+        src["segments"][0]["points"] = ["先写思考", "再给结论"]
+        src["segments"][0]["kicker"] = "第一章 · 起跑线"
+        m = H.make_manifest(source=src, dur=3.0)
+        with contextlib.redirect_stderr(io.StringIO()):
+            html = generate_html(m, "audio/combined.wav",
+                                 images=H.sample_images(m),
+                                 aspect="portrait", theme="dark")
+        opening = html.split('id="opening"', 1)[1].split('id="seg-a"', 1)[0]
+        self.assertEqual(opening.count("神经科学 · 第 12 期"), 1)
+        points = html.split('id="seg-a"', 1)[1][:4000]
+        self.assertIn("第一章 · 起跑线", points)
+        self.assertNotIn('class="mast-name"', points)
+
 
 class ThemeRegistry(unittest.TestCase):
     """三主题：dark 默认 / paper 暖纸 / ember 暖夜——只改表面，不碰版式几何。

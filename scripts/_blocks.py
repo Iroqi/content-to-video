@@ -217,7 +217,8 @@ def blocks_html(seg, blocks, title_size, kicker_row, chapter_html, verse_html,
         '<div class="blocks-list">%s</div>'
         '%s'
         '</div>'
-        % (masthead_html(seg, chapter_no, chapter_total), folio_html(chapter_no),
+        % (masthead_html(seg, chapter_no, chapter_total, show_name=not kicker_row),
+           folio_html(chapter_no),
            eyebrow_row, sid, sid, title_size,
            esc(seg["title"]), blocks_list_html(blocks), verse_html)
     )

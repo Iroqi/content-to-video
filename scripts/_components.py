@@ -25,52 +25,181 @@ def esc(value):
     return _html.escape(str(value), quote=True)
 
 
-def _title_lines(title, max_chars):
-    """把开屏标题切成行：先按预算定行数，再把字数均分，避免把词拆成锯齿。
+# ── 巨型标题的排印：禁则 + 词界感知的折行与字号 ────────────────────────────
+# 版式里最大的那层字（开屏封面 / 收尾清单 / 文字海报的标题）是观众第一眼
+# 读到的东西，"断在哪"比"多大"更决定它像不像人排的。均分字数是不够的：
+# 「睡眠是记忆的外挂」均分成 4+4 正好把「记忆」拦腰斩断，读起来像排版事故；
+# 「睡眠不是休息，是另一班工作」按 5+5+5 切成三行会把一个逗号切成两半的孤字。
+#
+# 这一层做两件事：
+#   1. 折行按**印刷禁则 + 词界偏好**打分（标点后最优，句首连词次之，黏着字
+#      之后为禁，任意位置最差），再在候选行数之间比"字号 − 断点代价"——同样
+#      干净的两个方案挑字号大的，断得难看的方案再大也不选。
+#   2. 字号由**最长那一行的实测字宽**反推（avail / 行宽），不再按均分字数
+#      估：否则行宽 5 字的按 4 字排，右缘永远短一截，或者反过来冲出栏宽。
+# 全表只有一个地方决定标题断在哪（这里是真源），渲染侧只负责把 lines 印出来。
+_CLOSE_PUNCT = "，。、；：？！）】》」』”’…—·%,.;:?!)]}"
+_OPEN_PUNCT = "（【《「『“‘([{"
+# 断在这些字之后 = 自然分句（"但是/而且/所以"起头，"……，是……"另起一行）
+_GOOD_START = "但而就也都才却则或并且所因如若虽即"
+# 断在这些字之前 = 一个新短语的开始（介词 / 连词起头："…… / 在做什么"）
+_GOOD_BEFORE = "在把被对为从到向给让用跟与和或"
+# 断在这些字之后读起来别扭：它们黏后一个字（"我的/猫"）
+_BIND_AFTER = "的地得了着过们吗呢吧啊之"
+# 断在这些字之前也读不通：它们回指前一个字（"……/的是"）
+_BIND_BEFORE = "的是了着过们吗呢吧啊之"
+# 单音节动词 / 介词：断在它们后面是中文排版的常规落点（"睡眠是 / 记忆的外挂"）
+_GOOD_END = "是在有和与及把被对为以从到向给让用使跟同比将已不没会能要可"
 
-    逐字 span 是 inline-block，浏览器的 text-wrap:balance 对它们不生效——
-    7 字标题会被切成 3+4（"热量如 / 何变成电"），断点还落在词中间。这里按
-    模板的 titleCharsPerLine 先算行数（7 字、预算 6 → 2 行），再均分成
-    4+3（"热量如何 / 变成电"）：每行字数差不超过 1，读起来也更像刻意排的版。
-    行内若出现连续 ASCII 词/数字，尽量不把它拦腰截断（前后挪一位）。
+
+def _glyph_w(ch):
+    """一个字符的字宽（单位 = 1em，即一个汉字宽）。只用于折行与字号估算。"""
+    if ch.isspace():
+        return 0.3
+    if ch.isascii():
+        if ch.isdigit():
+            return 0.56
+        if ch.isalpha():
+            return 0.58 if ch.islower() else 0.7
+        return 0.4
+    return 1.0
+
+
+def _title_atoms(text):
+    """切成不可再分的排版原子：连续半角字母数字串是一个原子，其余一字一个。"""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch.isascii() and (ch.isalnum() or ch in ".%+-/"):
+            j = i + 1
+            while j < n and text[j].isascii() and (text[j].isalnum() or text[j] in ".%+-/"):
+                j += 1
+            chunk = text[i:j]
+            out.append((chunk, sum(_glyph_w(c) for c in chunk)))
+            i = j
+        else:
+            out.append((ch, _glyph_w(ch)))
+            i += 1
+    return out
+
+
+def _break_cost(atoms, b):
+    """在第 b 个原子之前断行的代价（0 最好，越大越难看）；None = 禁则不许断。"""
+    prev, nxt = atoms[b - 1][0], atoms[b][0]
+    if nxt[0] in _CLOSE_PUNCT or prev[-1] in _OPEN_PUNCT:
+        return None                       # 行首闭标点 / 行尾开括号
+    if prev[-1] in _CLOSE_PUNCT:
+        return 0.0                        # 标点之后：天经地义的断点
+    if nxt[0] in _BIND_BEFORE:
+        return 3.4                        # 回指前字的虚词打头
+    if prev[-1] in _BIND_AFTER:
+        return 3.4                        # 黏着字之后：几乎一定断错
+    if nxt[0] in _GOOD_BEFORE:
+        return 1.2                        # 介词起头：一个新短语的开始
+    if nxt[0] in _GOOD_START:
+        return 1.4                        # 连词起头：一个分句的开始
+    if prev[-1] in _GOOD_END:
+        return 1.6                        # 介词 / 判断动词之后
+    return 3.0                            # 普通字之间：可能切在词里
+
+
+def _best_split(atoms, k):
+    """把 atoms 切成恰好 k 行，代价最小。返回 (lines, 行宽列表, 断点代价) 或 None。"""
+    m = len(atoms)
+    if k < 1 or k > m:
+        return None
+    pref = [0.0]
+    for _s, w in atoms:
+        pref.append(pref[-1] + w)
+    target = pref[m] / k
+    inf = float("inf")
+    dp = [[inf] * (m + 1) for _ in range(k + 1)]
+    back = [[-1] * (m + 1) for _ in range(k + 1)]
+    dp[0][0] = 0.0
+    for j in range(1, k + 1):
+        for i in range(j, m + 1):
+            for s in range(j - 1, i):
+                if dp[j - 1][s] == inf:
+                    continue
+                w = pref[i] - pref[s]
+                c = dp[j - 1][s] + 0.05 * (target - w) ** 2
+                if i < m:
+                    bc = _break_cost(atoms, i)
+                    if bc is None:
+                        continue
+                    c += bc
+                elif m > 1 and w < target * 0.34:
+                    c += 1.2                 # 末行孤字（"…… / 作"）
+                if c < dp[j][i]:
+                    dp[j][i], back[j][i] = c, s
+    if dp[k][m] == inf:
+        return None
+    cut, lines, widths = [], [], []
+    i = m
+    for j in range(k, 0, -1):
+        s = back[j][i]
+        lines.append("".join(a for a, _w in atoms[s:i]).strip())
+        widths.append(pref[i] - pref[s])
+        cut.append(s)
+        i = s
+    lines.reverse()
+    widths.reverse()
+    total_break = sum(_break_cost(atoms, b) or 0.0 for b in cut[:-1] if 0 < b < m)
+    return lines, widths, total_break
+
+
+def fit_title(text, avail, cap, min_size=0.0, max_lines=2):
+    """排一行巨型标题：返回 (lines, 字号 px)。
+
+    候选行数 1..max_lines 各求一次最优断点，比 `字号 − 断点代价×折合像素`：
+    干净的断法即使小一号也胜过把词切开的满幅字（一个"任意字之间"的断点折
+    30px 字号：实测 8+13 断在逗号上赢过 11+12 断在"是"后面）。
+    字号取最长那一行的字宽反推，再夹进 [min_size, cap]。
     """
-    text = str(title).strip()
+    text = str(text).strip()
+    if not text:
+        return [""], int(round(cap))
+    atoms = _title_atoms(text)
+    best = None
+    for k in range(1, max_lines + 1):
+        got = _best_split(atoms, k)
+        if not got:
+            continue
+        lines, widths, pen = got
+        size = min(cap, avail / max(max(widths), 1e-6))
+        if size < min_size:
+            continue
+        score = size - 30.0 * pen
+        if best is None or score > best[0]:
+            best = (score, lines, size)
+    if best is not None:
+        # 向下取整：字号 × 最长行字宽必须 ≤ 栏宽，四舍五入会把 0.4% 的溢出
+        # 塞进画面（实测算过 941 > 936 的一条）。
+        return best[1], int(best[2])
+    # 放不下（超长标题）：退回均分硬折，字号压到可读下限。
     n = len(text)
-    if not max_chars or n <= max_chars or n == 0:
-        return [text]
-    nlines = (n + max_chars - 1) // max_chars
-    base, rem = divmod(n, nlines)
-    sizes = [base + (1 if i < rem else 0) for i in range(nlines)]
-    lines, pos = [], 0
-    for i, size in enumerate(sizes):
-        end = pos + size if i < nlines - 1 else n
-        # 断点落在 ASCII 词内部时，向左右最近的空白挪一格（没有就不动）
-        if end < n and text[end - 1].isascii() and text[end - 1].isalnum() \
-                and text[end].isascii() and text[end].isalnum():
-            left = end
-            while left > pos and text[left - 1].isascii() and text[left - 1].isalnum():
-                left -= 1
-            right = end
-            while right < n and text[right].isascii() and text[right].isalnum():
-                right += 1
-            if left > pos and abs(left - end) <= abs(right - end):
-                end = left
-            elif right < n:
-                end = right
-        lines.append(text[pos:end])
-        pos = end
-    return lines or [text]
+    parts = max(1, min(max_lines, -(-n // max(1, int(avail // max(min_size or 1.0, 1.0))))))
+    step = -(-n // parts)
+    lines = [text[i:i + step] for i in range(0, n, step)]
+    return lines, int(max(min_size, cap))
 
 
-def split_title_html(title, max_chars=None):
+def title_lines_html(lines):
+    """静态标题按行印出：每行一个 .t-line 块，行内不折（断点已经定死）。"""
+    if len(lines) <= 1:
+        return esc(lines[0] if lines else "")
+    return "".join(f'<span class="t-line">{esc(x)}</span>' for x in lines)
+
+
+def split_title_html(title, lines=None):
     """标题逐字拆成「裁窗 + 内层字」两层 span（.t-mk > .t-ch > .t-in）。
 
     与开屏 agenda 的揭示边同一套结构：字不透明、只被裁窗边推上来。
     空格也保留为 .t-sp，配合 white-space:pre 不能塌掉。
-    传 max_chars 时按均分折行，每个视觉行用一个 .t-line 块承载；
-    不传则整段一行（旧行为，库调用方不受影响）。
+    lines 是 `fit_title` 已定好的行（断点只在那一处决定）；不传就整段一行。
     """
-    lines = _title_lines(title, max_chars) if max_chars else [str(title)]
+    if lines is None:
+        lines = [str(title)]
 
     def _chars(chunk):
         out = []
@@ -140,7 +269,7 @@ def folio_html(chapter_no=None):
 
 
 def hero_cover_html(seg, rows, title_size, verse_html,
-                    chapter_no=None, chapter_total=None, title_chars_per_line=None):
+                    chapter_no=None, chapter_total=None, title_lines=None):
     """开屏钩子页：巨型标题 + 章节横排。
 
     rows 来自渲染器的 `_agenda_rows("opening", …)`（(序号, 标题, 时长)）。
@@ -170,18 +299,18 @@ def hero_cover_html(seg, rows, title_size, verse_html,
         '%s'
         '%s'
         '</div>'
-        % (masthead_html(seg, chapter_no, chapter_total),
+        % (masthead_html(seg, chapter_no, chapter_total, show_name=False),
            _kicker_line(tagline, "hero-kicker"),
            meta,
            sid, sid, title_size,
-           split_title_html(seg["title"], title_chars_per_line),
+           split_title_html(seg["title"], lines=title_lines),
            chapters_html,
            verse_html)
     )
 
 
 def recap_html(seg, rows, tail_rows, title_size, verse_html,
-               chapter_no=None, chapter_total=None):
+               chapter_no=None, chapter_total=None, title_lines=None):
     """结尾带走页：编辑式清单（大序号 + 结论），CTA 单独一行落款。"""
     sid = seg["id"]
     tagline = str(seg.get("tagline") or "").strip()
@@ -206,10 +335,10 @@ def recap_html(seg, rows, tail_rows, title_size, verse_html,
         'style="font-size:%s">%s</div></div>'
         '%s%s%s'
         '</div>'
-        % (masthead_html(seg, chapter_no, chapter_total),
+        % (masthead_html(seg, chapter_no, chapter_total, show_name=False),
            _kicker_line(tagline, "hero-kicker"),
            meta,
-           sid, sid, title_size, esc(seg["title"]),
+           sid, sid, title_size, title_lines_html(title_lines or [str(seg["title"])]),
            list_html, cta, verse_html)
     )
 
@@ -222,7 +351,7 @@ def _eyebrow_row(chapter_html, kicker_row):
 
 
 def statement_html(seg, title_size, kicker_row, chapter_html, verse_html,
-                   chapter_no=None, chapter_total=None):
+                   chapter_no=None, chapter_total=None, title_lines=None):
     """文字海报页：超大标题即画面，副标题退成落款小字。无需配图。"""
     sid = seg["id"]
     tagline = str(seg.get("tagline") or "").strip()
@@ -242,7 +371,8 @@ def statement_html(seg, title_size, kicker_row, chapter_html, verse_html,
         % (masthead_html(seg, chapter_no, chapter_total, show_name=False),
            folio_html(chapter_no),
            sid, sid,
-           title_size, esc(seg["title"]), tag_html, verse_html)
+           title_size, title_lines_html(title_lines or [str(seg["title"])]),
+           tag_html, verse_html)
     )
 
 
@@ -264,7 +394,8 @@ def points_html(seg, points, title_size, kicker_row, chapter_html, verse_html,
         '<div class="points-list">%s</div>'
         '%s'
         '</div>'
-        % (masthead_html(seg, chapter_no, chapter_total), folio_html(chapter_no),
+        % (masthead_html(seg, chapter_no, chapter_total, show_name=not kicker_row),
+           folio_html(chapter_no),
            _eyebrow_row(chapter_html, kicker_row), sid, sid, title_size,
            esc(seg["title"]), rows, verse_html)
     )

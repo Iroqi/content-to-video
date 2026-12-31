@@ -645,8 +645,16 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    这里的 !important 是**全表唯一承重的一处**：对手是句子流样式表里那条
    竖屏钉底规则，两条选择器同为 0,2,0 打平，靠源序决胜就等于把正确性押在
    那份样式表的注入位置上；用 importance 决胜与注入点无关。
-   对面的规则因此不再需要 !important。 */
-.agenda-col .verse{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;width:100%!important;max-width:var(--ctv-ag-verse-w);margin:auto 0 0!important;flex-shrink:0}
+   对面的规则因此不再需要 !important。
+   **高度必须钉回 --ctv-verse-window（模板 layout.<画幅>.verse.windowHeight）**：
+   竖屏那条钉底规则写的是 `height:var(--ctv-verse-h)`，而 --ctv-verse-h 在无图档
+   （--slot-no-image）被放宽成"图槽腾出的整块"给槽位段铺句子用——组件页（hero /
+   statement / points / blocks / agenda）的句子流是列内普通流，跟着这个数长到
+   七百上千像素，把整列预算吃空：hero 的章节表与句子流被挤出画面底边，
+   blocks / points 的列表是 flex:1 + min-height:0 只好收缩到 0（实测整页只剩标题
+   与句子流，块一块都看不见）。组件页没有"图槽腾出来的那块"，窗口高一率回模板
+   值；槽位无图段仍走 --ctv-verse-h（它有 .seg-card.text-only 自己那套几何）。 */
+.agenda-col .verse{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;width:100%!important;max-width:var(--ctv-ag-verse-w);margin:auto 0 0!important;flex-shrink:0;height:var(--ctv-verse-window)!important}
 /* agenda 标题整体豁免竖屏内容段标题钳制（-webkit-box / line-clamp /
    overflow:hidden / max-height 四件套）：agenda 卡是全高 flex 列、没有固定
    标题区，单行大标题不需要行数钳制，挂着 overflow:hidden 反而会把雅黑字体
@@ -720,9 +728,9 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .statement-tagline{margin-top:22px;font-family:var(--ctv-font-mono);font-size:var(--ctv-tagline-font);font-weight:600;letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
 .points-title{display:block;font-family:var(--ctv-font-display);line-height:1.2;letter-spacing:-.015em}
 .points-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:16px;overflow:hidden}
-.point-row{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * 1.4);padding:var(--ctv-pt-gap) 0;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
-.point-idx{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-pt-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
-.point-text{font-size:var(--ctv-pt-size);font-weight:700;line-height:1.35;letter-spacing:.01em}
+.point-row{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * 1.5);padding:calc(var(--ctv-pt-gap) * 1.15) 0;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 14%,transparent)}
+.point-idx{flex:none;font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-idx) * 1.1);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
+.point-text{font-size:calc(var(--ctv-pt-size) * 1.18);font-weight:700;line-height:1.32;letter-spacing:.005em}
 
 /* ── 场景块（layout:"blocks"）：一页由若干块型拼成，块型自己决定长什么样 ──
    块栈纵向排、垂直居中；每块只声明语义（大数字 / 引文 / 清单 / 步骤 / 对照）。
@@ -738,8 +746,11 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .blk-quote-text{font-size:calc(var(--ctv-pt-size) * 1.12);font-weight:700;line-height:1.45}
 .blk-quote-by{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
 .blk-bullets{display:flex;flex-direction:column;gap:calc(var(--ctv-pt-gap) * .55)}
-.blk-bullet{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * .7)}
-.blk-bullet-dot{flex:none;width:calc(var(--ctv-pt-size) * .4);height:calc(var(--ctv-pt-size) * .4);border-radius:50%;background:var(--seg-accent)}
+.blk-bullet{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * .8)}
+/* 项目符号是一枚**短横（起首规线）**，不是圆点：与页面其余印刷语汇（推演图的
+   规线、栏头、要点页的细线）同一种记号，读作"这一条起见"而不是"列表项"。
+   圆点在 46px 的正文里是一颗 18px 的实心球，比字还抢眼，也是模板味的来源。 */
+.blk-bullet-dot{flex:none;position:relative;top:-.34em;width:calc(var(--ctv-pt-size) * .62);height:3px;border-radius:2px;background:var(--seg-accent)}
 .blk-bullet-text{font-size:var(--ctv-pt-size);font-weight:600;line-height:1.4}
 .blk-steps{display:flex;align-items:stretch;gap:calc(var(--ctv-pt-gap) * .7)}
 .blk-step{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:2px solid var(--seg-accent)}
@@ -796,10 +807,10 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .masthead{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:20px;flex:none;padding-bottom:12px;margin-bottom:20px;border-bottom:1px solid color-mix(in srgb,var(--ctv-text-color) 20%,transparent)}
 .masthead .mast-rule{position:absolute;left:0;bottom:-1px;width:46px;height:3px;border-radius:2px;background:var(--seg-accent)}
 .mast-name{font-family:var(--ctv-font-mono);font-size:max(28px,calc(var(--ctv-tagline-font) * .62));font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mast-page{flex:none;display:inline-flex;align-items:baseline;gap:6px;font-family:var(--ctv-font-mono);font-size:max(28px,calc(var(--ctv-tagline-font) * .62));letter-spacing:.06em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);font-variant-numeric:tabular-nums}
+.mast-page{flex:none;margin-left:auto;display:inline-flex;align-items:baseline;gap:6px;font-family:var(--ctv-font-mono);font-size:max(28px,calc(var(--ctv-tagline-font) * .62));letter-spacing:.06em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);font-variant-numeric:tabular-nums}
 .mast-cur{font-weight:700;color:var(--seg-accent-text)}
 .folio{position:absolute;right:0;top:43%;transform:translateY(-50%);z-index:-1;pointer-events:none;line-height:.8;opacity:.05}
-.statement-col .folio,.blocks-col .folio{display:none}
+.statement-col .folio,.blocks-col .folio,.points-col .folio{display:none}
 .folio-num{display:block;font-family:var(--ctv-font-display);font-size:calc(var(--ctv-tagline-font) * 8.4);font-weight:700;letter-spacing:-.045em;color:var(--ctv-text-color);white-space:nowrap}
 [data-aspect="landscape"] .folio-num{font-size:calc(var(--ctv-tagline-font) * 7)}
 

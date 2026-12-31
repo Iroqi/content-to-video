@@ -1091,7 +1091,8 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-kick-mb:{_kick["marginBottom"]}px;--ctv-kick-top:{_kick_top:.2f}px;
   --ctv-prog-height:{css_prog_height}px;--ctv-ch-tick-h:{_prog["chapterTickHeight"]}px;
   --ctv-sub-font:{css_sub_font};
-  --ctv-verse-h:{_verse_h}px;--ctv-verse-clip:{_vv["clipPad"]}px;
+  --ctv-verse-h:{_verse_h}px;--ctv-verse-window:{_vv["windowHeight"]}px;
+  --ctv-verse-clip:{_vv["clipPad"]}px;
   --ctv-verse-line:{_vv["linePad"]}px;--ctv-verse-lh:{_vv["lineHeight"]};
   --ctv-verse-pad-right:{_vv["shadePadRight"]};--ctv-verse-shade:{_vv["shade"]};
   --ctv-verse-rule:{_vv["activeRule"]}em;
@@ -1631,32 +1632,30 @@ def is_full_bleed_card(card):
 
 
 def _component_title_px(rc, seg, kind):
-    """组件版式（hero / statement / recap）的标题字号：按可用宽度与目标行数推导。
+    """组件版式（hero / statement / recap）的标题：字号与断行**同一处决定**。
 
-    模型只管写标题，不再自己估字号：字数多就按块宽等比降档，直到压进目标行数
-    或撞到模板里的可读下限（`layout.<画幅>.hero.*Min`）。竖屏/横屏目标行数
-    不同（竖屏 2 行、文字海报 3 行；横屏 2 行），两画幅共用同一条公式。
+    模型只管写标题，不再自己估字号：字数多就按可读的行宽等比降档，直到压进
+    目标行数或撞到模板里的可读下限（`layout.<画幅>.hero.*Min`）。竖屏/横屏目标
+    行数不同（竖屏 2 行、文字海报 3 行；横屏 2 行），两画幅共用同一条公式。
+
+    断行不再按字样均分：`_components.fit_title` 按印刷禁则与词界偏好求最优断点，
+    字号由**最长那一行的字宽**反推。两件事必须同一个函数出——断在哪决定了
+    最长行有多宽，最长行多宽决定了字号；分成两处就会"按 4 字算字号、按 5 字
+    折行"，右缘要么短一截要么冲出栏宽。返回值是 (字号字符串, 行列表)。
     """
     h = rc.hero
-    title = str(seg["title"]).strip()
-    n = max(1, len(title))
     avail = max(1.0, rc.width - 2 * float(rc.ag["insetX"]))
     if kind == "statement":
-        max_s = float(h["statementTitleMax"])
-        min_s = float(h["statementTitleMin"])
-        target = 3 if rc.aspect == "vertical" else 2
+        cap, floor = float(h["statementTitleMax"]), float(h["statementTitleMin"])
+        max_lines = 3 if rc.aspect == "vertical" else 2
     elif kind == "recap":
-        max_s = float(h["titleSize"]) * 0.72
-        min_s = float(h["titleMinSize"])
-        target = 2
+        cap, floor = float(h["titleSize"]) * 0.72, float(h["titleMinSize"])
+        max_lines = 2
     else:
-        max_s = float(h["titleSize"])
-        min_s = float(h["titleMinSize"])
-        target = 2
-    per_line = max(1, math.ceil(n / target))
-    size = avail / per_line
-    size = max(min_s, min(max_s, size))
-    return f"{int(size)}px"
+        cap, floor = float(h["titleSize"]), float(h["titleMinSize"])
+        max_lines = 2
+    lines, size = comp.fit_title(seg["title"], avail, cap, floor, max_lines)
+    return f"{size}px", lines
 
 
 def _prepare_card(rc, clip):
@@ -1737,17 +1736,21 @@ def _prepare_card(rc, clip):
     # 永不发射的 HTML 里——死代码不该长得像坏 CSS。
     if is_canvas:
         title_size = ""
+        title_lines = None
     elif is_hero:
-        title_size = _component_title_px(rc, seg, "recap" if sid == "closing" else "hero")
+        title_size, title_lines = _component_title_px(
+            rc, seg, "recap" if sid == "closing" else "hero")
     elif layout == "statement":
-        title_size = _component_title_px(rc, seg, "statement")
+        title_size, title_lines = _component_title_px(rc, seg, "statement")
     elif layout == "diagram":
         # 推演图标题为舞台让位：56/54px 下大多数 14 字内标题稳在一行，
         # 把纵向空间留给图形本体；章节角标与 kicker 同一行右上角对齐。
         base_px = int(float(str(_title_font_px(rc, seg, sid, False)).replace("px", "")))
         title_size = f"{min(base_px, 56 if rc.aspect == 'vertical' else 54)}px"
+        title_lines = None
     else:
         title_size = _title_font_px(rc, seg, sid, is_agenda)
+        title_lines = None
     # agenda 卡的副标题是 `.agenda-kicker`（`_agenda_col_html` 画在 `.agenda-head`
     # 里），**不是** `#tag-{sid}`——这一行算出来也不会进 DOM。留着它，
     # `card.tagline_html` 就对"这一段到底画没画副标题"给了第二个答案：副标题入场
@@ -1897,6 +1900,9 @@ def _prepare_card(rc, clip):
         hero_opening=hero_opening, is_recap=(sid == "closing" and is_hero),
         has_image=has_image, is_canvas=is_canvas, is_caption=has_caption,
         title_size=title_size,
+        # 巨型标题定好的分行（None = 这个版式不做硬折行，交给 CSS）。断点与字号
+        # 同一处算出来（_component_title_px），组件只负责印。
+        title_lines=title_lines,
         full_opening=full_opening,
         # agenda 卡装配时回写实际行数（_agenda_col_html）；非 agenda 页用不到，
         # 留 0 而不是 getattr 兜底——开屏编排只在 agenda 卡上生效，读到的
@@ -1981,12 +1987,13 @@ def _assemble_hero(rc, card, clips, manifest):
     if card.sid == "closing":
         col = comp.recap_html(card.seg, rows, tail_rows,
                               card.title_size, card.verse_html,
-                              chapter_no=cc[0], chapter_total=cc[1])
+                              chapter_no=cc[0], chapter_total=cc[1],
+                              title_lines=card.title_lines)
     else:
         col = comp.hero_cover_html(card.seg, rows,
                                    card.title_size, card.verse_html,
                                    chapter_no=cc[0], chapter_total=cc[1],
-                                   title_chars_per_line=rc.hero.get("titleCharsPerLine"))
+                                   title_lines=card.title_lines)
     return card.card_open + col + card.progress_html + '  </div>'
 
 
@@ -1994,7 +2001,8 @@ def _assemble_statement(rc, card, clips, manifest):
     cc = _chapter_nos(card)
     col = comp.statement_html(card.seg, card.title_size, card.kicker_row,
                               card.chapter_html, card.verse_html,
-                              chapter_no=cc[0], chapter_total=cc[1])
+                              chapter_no=cc[0], chapter_total=cc[1],
+                              title_lines=card.title_lines)
     return card.card_open + col + card.progress_html + '  </div>'
 
 

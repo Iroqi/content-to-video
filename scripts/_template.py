@@ -353,10 +353,8 @@ _TEMPLATE_JSON = r'''
         "chapterIdxSize": 40,
         "chapterCols": 2,
         "ruleHeight": 8,
-        "titleCharsPerLine": 6,
         "statementTitleMax": 152,
         "statementTitleMin": 64,
-        "statementWidthChars": 6,
         "pointsSize": 46,
         "pointsIdxSize": 58,
         "pointsGap": 22
@@ -466,10 +464,8 @@ _TEMPLATE_JSON = r'''
         "chapterIdxSize": 32,
         "chapterCols": 3,
         "ruleHeight": 6,
-        "titleCharsPerLine": 9,
         "statementTitleMax": 132,
         "statementTitleMin": 56,
-        "statementWidthChars": 8,
         "pointsSize": 40,
         "pointsIdxSize": 48,
         "pointsGap": 16

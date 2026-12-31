@@ -147,15 +147,25 @@ def _fmt_val(v):
     return f"{f:.2f}".rstrip("0").rstrip(".")
 
 
-def _nice_max(v):
-    if v <= 0:
-        return 1.0
-    base = 10.0 ** math.floor(math.log10(v))
-    frac = v / base
-    for m in (1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0):
-        if frac <= m + 1e-9:
-            return m * base
-    return 10.0 * base
+def _axis_ticks(vmax, target=4):
+    """坐标轴刻度：返回 (顶值, 步长, 刻度数)。
+
+    旧版把顶值四等分（48 → 0/12/24/36/48 之外的 50 → 0/12.5/25/37.5/50），
+    刻度的"整数感"是读图的地基：一半的刻度是小数，读者得在心里换算才能
+    比较两根柱子。这里先选一个 1/2/2.5/5×10^k 的整步长，再让顶值等于
+    步长 × 整数格——刻度永远是 0、20、40、60 这种能口算的数。
+    """
+    if vmax <= 0:
+        return 1.0, 0.25, 4
+    raw = vmax / float(target)
+    mag = 10.0 ** math.floor(math.log10(raw))
+    step = 10.0 * mag
+    for m in (1.0, 2.0, 2.5, 5.0, 10.0):
+        if m * mag >= raw - 1e-9:
+            step = m * mag
+            break
+    n = max(1, int(math.ceil(vmax / step - 1e-9)))
+    return step * n, step, n
 
 
 # ── 契约校验 ───────────────────────────────────────────────────────────────
@@ -556,19 +566,25 @@ def _initial_states(ids, cues):
 
 
 # ── SVG 基础构件 ───────────────────────────────────────────────────────────
-def _txt(x, y, text, fs, fill, anchor="middle", weight=600, extra=""):
+def _txt(x, y, text, fs, fill, anchor="middle", weight=600, extra="", cls=""):
+    """一段 SVG 文字。cls 走样式表里的字族类（`.dg-lbl` 衬线主标 / `.dg-mono` 等宽小字）——
+    不在这里写 font-family：家族名必须由 `:root` 令牌与 @font-face 兜住，
+    字面写进 SVG 属性就成了第二份字体栈。"""
+    c = f' class="{cls}"' if cls else ""
     return (f'<text x="{_num(x)}" y="{_num(y)}" font-size="{_fs(fs)}" '
-            f'font-weight="{weight}" fill="{fill}" text-anchor="{anchor}"{extra}>'
+            f'font-weight="{weight}" fill="{fill}" text-anchor="{anchor}"{c}{extra}>'
             f'{esc(text)}</text>')
 
 
 def _arrow_head(x, y, angle_rad, color, size=11):
+    """窄楔形箭头：长 1.55×、半宽 0.5×，比旧版（1.35×/0.72×）瘦一档——
+    印刷图的箭头是"指向"，不是"箭头图标"，面积大了就会抢走文字的重量。"""
     ux, uy = math.cos(angle_rad), math.sin(angle_rad)
     nx, ny = -uy, ux
-    b1 = (x - ux * size * 1.35 + nx * size * 0.72,
-          y - uy * size * 1.35 + ny * size * 0.72)
-    b2 = (x - ux * size * 1.35 - nx * size * 0.72,
-          y - uy * size * 1.35 - ny * size * 0.72)
+    b1 = (x - ux * size * 1.55 + nx * size * 0.50,
+          y - uy * size * 1.55 + ny * size * 0.50)
+    b2 = (x - ux * size * 1.55 - nx * size * 0.50,
+          y - uy * size * 1.55 - ny * size * 0.50)
     pts = " ".join(f"{_num(px)},{_num(py)}" for px, py in ((x, y), b1, b2))
     return f'<polygon points="{pts}" fill="{color}"/>'
 
@@ -608,28 +624,108 @@ class _SceneState:
 
 
 # ── flow ───────────────────────────────────────────────────────────────────
+# 版式语汇：印刷信息图。节点不再画"圆角卡片"，而是一块"栏头"——
+# 顶部一条 tone 细规（rule）+ 衬线主标 + 等宽副标，块内不加底色与描边；
+# 连线细到 2.4px、箭头收成窄楔形；边标签是压在线上的一段等宽小字（无胶囊框）。
+# 这样做不是换皮：卡片把版面切成一个个孤立的盒子，读者的眼睛被迫在框间跳；
+# 去掉框之后，规线负责"起头"、留白负责"分组"、连线负责"关系"，
+# 三层信息各归其位，版面才读得像一张图，而不是一张流程图软件的截图。
+_FLOW_RULE_H = 3.0        # 节点顶部 tone 规线粗细
+_FLOW_RULE_GAP = 15.0     # 规线底到主标字顶
+_FLOW_LBL_FS = 34.0       # 主标字号（衬线）
+_FLOW_SUB_FS = 27.0       # 副标字号（等宽）
+_FLOW_PAD_X = 16.0        # 文本左右各留的呼吸（决定节点盒宽）
+_FLOW_PAD_B = 10.0        # 末行字底到盒底的余量
+
+
+def _flow_node_box(nd, max_w):
+    """算一个 flow 节点的文本折行与盒尺寸（盒 = 规线 + 主标 + 副标，无边框）。"""
+    lbl_fs = _fs(_FLOW_LBL_FS)
+    sub_fs = _fs(_FLOW_SUB_FS)
+    lines = _wrap(nd["label"], max(2.0, (max_w - 2 * _FLOW_PAD_X) / lbl_fs), 2)
+    tw = max(_tw_units(ln) for ln in lines) * lbl_fs
+    sub = nd.get("sub")
+    sw = _tw_units(sub) * sub_fs if sub else 0.0
+    w = min(max_w, max(tw, sw) + 2 * _FLOW_PAD_X)
+    lh = lbl_fs * 1.24
+    h = (_FLOW_RULE_H + _FLOW_RULE_GAP + len(lines) * lh
+         + ((sub_fs * 1.34 + 6.0) if sub else 0.0) + _FLOW_PAD_B)
+    return lines, sub, w, h, lbl_fs, sub_fs
+
+
+def _flow_node_svg(nd, sid, x, y, w, h, lines, sub, lbl_fs, sub_fs, pal, st,
+                   align="start"):
+    """一个节点的 SVG：顶部 tone 规线 + 衬线主标 + 等宽副标（无底、无框）。
+
+    align：DAG 用 start（栏头左齐，像表头），环流用 middle（绕圆心对称）。
+    """
+    nid = nd["id"]
+    tc, t_ink = _tone_color(nd.get("tone"), pal)
+    halo_id = f"dg-{sid}-h-{nid}"
+    x0, y0 = x - w / 2, y - h / 2
+    rule = (f'<rect x="{_num(x0)}" y="{_num(y0)}" width="{_num(w)}" '
+            f'height="{_num(_FLOW_RULE_H)}" fill="{tc}"/>')
+    lh = lbl_fs * 1.24
+    first_y = y0 + _FLOW_RULE_H + _FLOW_RULE_GAP + lbl_fs * 0.86
+    tx = x0 if align == "start" else x
+    lbl_svg = "".join(
+        _txt(tx, first_y + li * lh, ln, lbl_fs, pal["ink"], align, 700, cls="dg-lbl")
+        for li, ln in enumerate(lines))
+    sub_svg = ""
+    if sub:
+        sy = first_y + (len(lines) - 1) * lh + sub_fs * 1.3 + 4
+        sub_svg = _txt(tx, sy, sub, sub_fs, t_ink if nd.get("tone") else pal["dim"],
+                       align, 500, cls="dg-mono")
+    halo = (f'<rect id="{halo_id}" x="{_num(x0 - 14)}" y="{_num(y0 - 12)}" '
+            f'width="{_num(w + 28)}" height="{_num(h + 26)}" rx="8" fill="{tc}" '
+            f'fill-opacity="0.12" opacity="{_num(st.halo_op(nid))}"/>')
+    inner = halo + rule + lbl_svg + sub_svg
+    gid = f"dg-{sid}-el-{nid}"
+    return f'<g id="{gid}" opacity="{_num(st.group_op(nid))}">{inner}</g>', gid, halo_id
+
+
 def _compile_flow(spec, sid, W, H, pal, st):
     nodes = spec["nodes"]
     nids = [n["id"] for n in nodes]
     edges = _flow_edges(spec)
     cycle = bool(spec.get("cycle"))
-    pos = {}
+    pos = {}        # nid -> (cx, cy, w, h)
+    boxes = {}      # nid -> (lines, sub, w, h, lbl_fs, sub_fs)
     paths = {}      # eid -> (d, ang, ex, ey, lx, ly, dashed, tone)
 
     if cycle:
         n = len(nodes)
         cx, cy = W * 0.5, H * 0.5
-        rx = W * 0.28 if W <= 1200 else W * 0.33
-        ry = H * 0.31
-        # Ramanujan 椭圆周长近似 → 按弧长预算每格宽度，环上卡片互不碰撞
-        circ = math.pi * (3 * (rx + ry) - math.sqrt((3 * rx + ry) * (rx + 3 * ry)))
-        nw = min(320, max(200, (circ / n) * 0.78))
-        nh = min(124, max(102, H * 0.15))
+        # 先算 hub：中心文字决定圆半径，圆半径再决定环的长短轴——否则中心圆
+        # 会压到左右两个节点上（旧版固定 rx/ry，四节点时正中一撞）。
+        center = (spec.get("center") or "").strip()
+        hub_r = 0.0
+        hub_lines, hub_fs = [], _fs(32)
+        if center:
+            hub_lines = _wrap(center, 4.4, 2)
+            hub_r = min(104.0, max(66.0, max(_tw_units(l) for l in hub_lines) * hub_fs * 0.52 + 26))
+        nw_cyc = min(210.0, W * 0.24)
+        for nd in nodes:
+            b = _flow_node_box(nd, nw_cyc)
+            boxes[nd["id"]] = (b[0], b[1], max(b[2], nw_cyc), b[3], b[4], b[5])
+        wmax = max(b[2] for b in boxes.values())
+        hmax = max(b[3] for b in boxes.values())
+        # 长轴给"半盒 + hub + 间距"三件套让位，并封在画幅内
+        rx = min(W * 0.5 - wmax / 2 - 12, max(W * 0.26, wmax / 2 + hub_r + 40))
+        ry = min(H * 0.5 - hmax / 2 - 12, max(H * 0.29, hmax / 2 + hub_r + 34))
         ths = {}
-        for i, nid in enumerate(nids):
+        for i, nd in enumerate(nodes):
+            nid = nd["id"]
             th = -math.pi / 2 + 2 * math.pi * i / n
             ths[nid] = th
+            _l, _s, nw, nh, _a, _b = boxes[nid]
             pos[nid] = (cx + rx * math.cos(th), cy + ry * math.sin(th), nw, nh)
+        # 连线端点收到"字框"而不是栏宽盒：环流上栏宽比字宽出一截，
+        # 用栏宽当锚点会让箭头停在离字很远的半空。
+        anchor_w = {}
+        for nd in nodes:
+            _l, _s2, _w, _h, lfs, _f = boxes[nd["id"]]
+            anchor_w[nd["id"]] = max(_tw_units(ln) for ln in _l) * lfs + 30
         for ei, e in enumerate(edges):
             eid = e.get("id") or f"e{ei}"
             th0, th1 = ths[e["from"]], ths[e["to"]]
@@ -637,25 +733,23 @@ def _compile_flow(spec, sid, W, H, pal, st):
             if dth > math.pi:
                 dth = dth - 2 * math.pi
             thm = th0 + dth * 0.5
-            # 控制点沿外法线外推，曲线绕在卡片外侧形成圆环弧
+            # 控制点沿外法线外推，曲线绕在节点外侧形成圆环弧
             bx, by = cx + rx * math.cos(thm), cy + ry * math.sin(thm)
-            ctrl = (cx + (bx - cx) * 1.34, cy + (by - cy) * 1.34)
-            x0, y0, w0, h0 = pos[e["from"]]
-            x2, y2, w2, h2 = pos[e["to"]]
-            p0 = _rect_border_point(x0, y0, w0, h0, ctrl[0], ctrl[1])
-            p3 = _rect_border_point(x2, y2, w2, h2, ctrl[0], ctrl[1])
+            ctrl = (cx + (bx - cx) * 1.30, cy + (by - cy) * 1.30)
+            x0, y0, _w0, h0 = pos[e["from"]]
+            x2, y2, _w2, h2 = pos[e["to"]]
+            p0 = _rect_border_point(x0, y0, anchor_w[e["from"]], h0, ctrl[0], ctrl[1])
+            p3 = _rect_border_point(x2, y2, anchor_w[e["to"]], h2, ctrl[0], ctrl[1])
             dx, dy = p3[0] - p0[0], p3[1] - p0[1]
             ang = math.atan2(dy, dx) if abs(dx) + abs(dy) > 1e-3 else thm + math.pi / 2
-            ex, ey = p3[0] - math.cos(ang) * 8, p3[1] - math.sin(ang) * 8
+            ex, ey = p3[0] - math.cos(ang) * 6, p3[1] - math.sin(ang) * 6
             d = (f"M {_num(p0[0])} {_num(p0[1])} Q {_num(ctrl[0])} {_num(ctrl[1])} "
                  f"{_num(ex)} {_num(ey)}")
-            # 标签落在二次 Bezier 中点略外侧
             mx = 0.25 * p0[0] + 0.5 * ctrl[0] + 0.25 * ex
             my = 0.25 * p0[1] + 0.5 * ctrl[1] + 0.25 * ey
-            lx, ly = cx + (mx - cx) * 1.13, cy + (my - cy) * 1.13
-            # 曲线终点切线：B'(1) = 2*(P3 - C)
+            lx, ly = cx + (mx - cx) * 1.14, cy + (my - cy) * 1.14
             end_ang = math.atan2(ey - ctrl[1], ex - ctrl[0])
-            paths[eid] = (d, end_ang, ex, ey, lx, ly, False, e.get("tone"))
+            paths[eid] = (d, end_ang, ex, ey, lx, ly, False, e.get("tone"), "middle")
     else:
         indeg = {nid: 0 for nid in nids}
         adj = {nid: [] for nid in nids}
@@ -682,42 +776,81 @@ def _compile_flow(spec, sid, W, H, pal, st):
             groups.setdefault(rank[nid], []).append(nid)
         ranks_sorted = sorted(groups)
         R = len(ranks_sorted)
-        pad = 34
+        pad = 30
+        by_id = {n["id"]: n for n in nodes}
+        # 每一层的节点同宽：一排"栏头"等宽等距，规线连起来就是一条栏线，
+        # 版面才像一张排过的表；宽度不一致时每根规线长短参差，读成散落的标签。
+        for r in ranks_sorted:
+            col = groups[r]
+            m = len(col)
+            if wide:
+                band = (W - 2 * pad) / max(1, R)
+                nw = min(300.0, band * 0.62)
+            else:
+                nw = min(420.0, (W - 2 * pad - (m - 1) * 40) / m)
+            for nid in col:
+                b = _flow_node_box(by_id[nid], nw)
+                boxes[nid] = (b[0], b[1], nw, b[3], b[4], b[5])
+
         if wide:
-            band = (W - 2 * pad) / max(1, R)
             avail_h = H - 2 * pad
             for ri, r in enumerate(ranks_sorted):
                 col = groups[r]
                 m = len(col)
-                nh = max(96, min(172, avail_h / m - 36))
-                nw = max(220, min(band * 0.76, 420))
+                band = (W - 2 * pad) / max(1, R)
                 for j, nid in enumerate(col):
-                    pos[nid] = (pad + (ri + 0.5) * band,
-                                H * 0.5 + (j - (m - 1) / 2.0) * (avail_h / m), nw, nh)
+                    _l, _s, nw, nh, _a, _b = boxes[nid]
+                    cy = H * 0.5 + (j - (m - 1) / 2.0) * (avail_h / m)
+                    pos[nid] = (pad + (ri + 0.5) * band, cy, nw, nh)
         else:
-            band = (H - 2 * pad) / max(1, R)
+            row_h = [max(boxes[nid][3] for nid in groups[r]) for r in ranks_sorted]
+            total_h = sum(row_h)
+            free = H - 2 * pad - total_h
+            gap = free / (R - 1) if R > 1 else 0.0
+            gap = max(58.0, min(gap, 104.0))
+            stack_h = total_h + gap * (R - 1)
+            y_cur = (H - stack_h) / 2.0
             for ri, r in enumerate(ranks_sorted):
-                row = groups[r]
-                m = len(row)
-                nw = min(650, (W - 2 * pad - (m - 1) * 36) / m)
-                nh = max(98, min(148, band * 0.64))
-                for j, nid in enumerate(row):
-                    pos[nid] = (W * 0.5 + (j - (m - 1) / 2.0) * (nw + 36),
-                                pad + (ri + 0.5) * band, nw, nh)
+                col = groups[r]
+                m = len(col)
+                cy = y_cur + row_h[ri] / 2.0
+                nw = boxes[col[0]][2]
+                row_w = m * nw + (m - 1) * 40
+                cursor = W * 0.5 - row_w / 2.0
+                for j, nid in enumerate(col):
+                    _l, _s, _a_w, nh, _a, _b = boxes[nid]
+                    pos[nid] = (cursor + nw / 2.0, cy, nw, nh)
+                    cursor += nw + 40
+                y_cur += row_h[ri] + gap
 
+        anchor_w = {}
+        for nd in nodes:
+            _l, _s2, _w, _h, lfs, _f = boxes[nd["id"]]
+            anchor_w[nd["id"]] = max(_tw_units(ln) for ln in _l) * lfs + 2 * _FLOW_PAD_X
         back_i = 0
         for ei, e in enumerate(edges):
             eid = e.get("id") or f"e{ei}"
             u, v = e["from"], e["to"]
             x1, y1, w1, h1 = pos[u]
             x2, y2, w2, h2 = pos[v]
-            if rank[v] <= rank[u]:
+            aw1, aw2 = anchor_w[u], anchor_w[v]
+            if rank[v] <= rank[u] and wide:
+                # 横屏（层级从左往右）的回边从整行下方绕回去：横排时"右侧外绕"
+                # 会横穿中间所有节点，读者会把它读成节点之间的连线。
+                back_i += 1
+                yb = min(H - 26, max(y1 + h1 / 2, y2 + h2 / 2) + 54 + back_i * 16)
+                p0 = (x1, y1 + h1 / 2)
+                p3 = (x2, y2 + h2 / 2)
+                d = (f"M {_num(p0[0])} {_num(p0[1])} C {_num(p0[0])} {_num(yb)}, "
+                     f"{_num(p3[0])} {_num(yb)}, {_num(p3[0])} {_num(p3[1])}")
+                lx, ly = (p0[0] + p3[0]) / 2, yb + 30
+                paths[eid] = (d, -math.pi / 2, p3[0], p3[1], lx, ly, True, e.get("tone"), "middle")
+            elif rank[v] <= rank[u]:
                 # feedback 回边：外侧贝塞尔绕行，虚线表达回流方向
-                out_x = min(W - 22, max(x1 + w1 / 2, x2 + w2 / 2) + 58 + back_i * 20)
+                out_x = min(W - 22, max(x1 + w1 / 2, x2 + w2 / 2) + 52 + back_i * 18)
                 back_i += 1
                 p0 = (x1 + w1 / 2, y1)
                 p3 = (x2 + w2 / 2, y2)
-                # 从右边缘出/入更干净：横向偏离时从右侧进出
                 if abs(p0[0] - p3[0]) < w1 * 0.4:
                     p0 = (x1 + w1 / 2, y1 - h1 * 0.2)
                     p3 = (x2 + w2 / 2, y2 - h2 * 0.2)
@@ -728,14 +861,15 @@ def _compile_flow(spec, sid, W, H, pal, st):
                     p3 = _rect_border_point(x2, y2, w2, h2, out_x, y2)
                     d = (f"M {_num(p0[0])} {_num(p0[1])} C {_num(out_x)} {_num(p0[1])}, "
                          f"{_num(out_x)} {_num(p3[1])}, {_num(p3[0])} {_num(p3[1])}")
-                lx, ly = min(W - 86, out_x), (p0[1] + p3[1]) / 2 - 16
-                paths[eid] = (d, math.pi, p3[0], p3[1], lx, ly, True, e.get("tone"))
+                lx, ly = out_x + 10, (p0[1] + p3[1]) / 2 - 14
+                paths[eid] = (d, math.pi, p3[0], p3[1], lx, ly, True, e.get("tone"), "start")
             else:
-                p0 = _rect_border_point(x1, y1, w1, h1, x2, y2)
-                p3 = _rect_border_point(x2, y2, w2, h2, x1, y1)
+                p0 = _rect_border_point(x1, y1, aw1, h1, x2, y2)
+                p3 = _rect_border_point(x2, y2, aw2, h2, x1, y1)
                 dx, dy = p3[0] - p0[0], p3[1] - p0[1]
                 dist = math.hypot(dx, dy) or 1.0
-                ex, ey = p3[0] - dx / dist * 8, p3[1] - dy / dist * 8
+                # 箭头尖端与目标节点保持 12px 空气，不贴着规线咬字
+                ex, ey = p3[0] - dx / dist * 12, p3[1] - dy / dist * 12
                 sx, sy = p0
                 if abs(ex - sx) >= abs(ey - sy) * 0.85:
                     c1 = (sx + (ex - sx) * 0.45, sy)
@@ -746,10 +880,15 @@ def _compile_flow(spec, sid, W, H, pal, st):
                 d = (f"M {_num(sx)} {_num(sy)} C {_num(c1[0])} {_num(c1[1])}, "
                      f"{_num(c2[0])} {_num(c2[1])}, {_num(ex)} {_num(ey)}")
                 end_ang = math.atan2(ey - c2[1], ex - c2[0])
-                lx, ly = (sx + ex) / 2, (sy + ey) / 2 - 22
-                paths[eid] = (d, end_ang, ex, ey, lx, ly, False, e.get("tone"))
+                # 边标签离开线身：竖线放右侧（左齐）、横线放上方（居中）——
+                # 标签不再压在线上，也就不需要一块"挖空"的底色补丁。
+                if abs(ey - sy) >= abs(ex - sx):
+                    lx, ly, lanchor = (sx + ex) / 2 + 14, (sy + ey) / 2 + 9, "start"
+                else:
+                    lx, ly, lanchor = (sx + ex) / 2, (sy + ey) / 2 - 14, "middle"
+                paths[eid] = (d, end_ang, ex, ey, lx, ly, False, e.get("tone"), lanchor)
 
-    # 边组（画在节点下层，线端被卡片遮住的部分自然消失）
+    # 边组（画在节点下层）
     edge_groups = []
     draw_paths = {}
     el_groups = {}
@@ -757,7 +896,7 @@ def _compile_flow(spec, sid, W, H, pal, st):
         eid = e.get("id") or f"e{ei}"
         if eid not in paths:
             continue
-        d, ang, ex, ey, lx, ly, dashed, tone = paths[eid]
+        d, ang, ex, ey, lx, ly, dashed, tone, lanchor = paths[eid]
         tc = _tone_color(tone, pal)[0] if tone else pal["tones"]["cool"]
         gid = f"dg-{sid}-el-{eid}"
         pid = f"dg-{sid}-p-{eid}"
@@ -766,17 +905,16 @@ def _compile_flow(spec, sid, W, H, pal, st):
         if not dashed and st.is_late(eid):
             extra = ' pathLength="1" stroke-dashoffset="1"'
             draw_paths[eid] = pid
-        # 非 dashed 且晚揭示：初始 stroke-dashoffset=1 收起，补间到 0
         path_svg = (f'<path id="{pid}" d="{d}" fill="none" stroke="{tc}" '
-                    f'stroke-width="3.5" stroke-linecap="round"{extra}/>')
-        head_svg = "" if dashed else _arrow_head(ex, ey, ang, tc, 12)
+                    f'stroke-width="2.4" stroke-linecap="round"{extra}/>')
+        head_svg = "" if dashed else _arrow_head(ex, ey, ang, tc, 11)
         lbl_svg = ""
         if e.get("label"):
             fs = _fs(28)
-            lw = _tw_units(e["label"]) * fs + 30
-            lbl_svg = (f'<rect x="{_num(lx - lw / 2)}" y="{_num(ly - 20)}" width="{_num(lw)}" '
-                       f'height="40" rx="8" fill="{pal["surf2"]}" stroke="{pal["line"]}" stroke-width="1.2"/>'
-                       + _txt(lx, ly + 9, e["label"], fs, pal["ink"], "middle", 600))
+            if lanchor == "start":
+                # 回边标签贴在绕行线外侧，靠右时把起点收回画幅内
+                lx = min(lx, W - 8 - _tw_units(e["label"]) * fs)
+            lbl_svg = _txt(lx, ly, e["label"], fs, pal["dim"], lanchor, 600, cls="dg-mono")
         edge_groups.append(f'<g id="{gid}" opacity="{op}">{path_svg}{head_svg}{lbl_svg}</g>')
         el_groups[eid] = gid
 
@@ -786,59 +924,45 @@ def _compile_flow(spec, sid, W, H, pal, st):
     for nd in nodes:
         nid = nd["id"]
         x, y, w, h = pos[nid]
-        tone = nd.get("tone")
-        tc, t_ink = _tone_color(tone, pal)
-        halo_id = f"dg-{sid}-h-{nid}"
-        gid = f"dg-{sid}-el-{nid}"
-        x0, y0 = x - w / 2, y - h / 2
-        label_lines = _wrap(nd["label"], (w - 48) / _fs(33), 2)
-        sub = nd.get("sub")
-        fs_lbl, fs_sub = _fs(33), _fs(27)
-        txt_y0 = y - (len(label_lines) - 1) * 19 - (10 if sub else -7)
-        lbl_svg = "".join(_txt(x, txt_y0 + li * (fs_lbl + 8), ln, fs_lbl, pal["ink"], "middle", 700)
-                          for li, ln in enumerate(label_lines))
-        sub_svg = ""
-        if sub:
-            sy = txt_y0 + (len(label_lines) - 1) * (fs_lbl + 8) + fs_sub + 15
-            sub_svg = _txt(x, sy, sub, fs_sub, t_ink if tone else pal["dim"], "middle", 500)
-        inner = (
-            f'<rect id="{halo_id}" x="{_num(x0 - 6)}" y="{_num(y0 - 6)}" width="{_num(w + 12)}" '
-            f'height="{_num(h + 12)}" rx="18" fill="{tc}" fill-opacity="0.12" stroke="{tc}" '
-            f'stroke-width="2.5" opacity="{_num(st.halo_op(nid))}"/>'
-            f'<rect x="{_num(x0)}" y="{_num(y0)}" width="{_num(w)}" height="{_num(h)}" rx="12" '
-            f'fill="{mix(pal["surf"], tc, 0.11)}" stroke="{tc}" stroke-opacity="0.30" stroke-width="1.5"/>'
-            + lbl_svg + sub_svg)
-        node_groups.append(f'<g id="{gid}" opacity="{_num(st.group_op(nid))}">{inner}</g>')
+        lines, sub, nw, nh, lbl_fs, sub_fs = boxes[nid]
+        svg, gid, halo_id = _flow_node_svg(nd, sid, x, y, w, h, lines, sub,
+                                           lbl_fs, sub_fs, pal, st,
+                                           "middle" if cycle else "start")
+        node_groups.append(svg)
         el_groups[nid] = gid
         halos[nid] = halo_id
 
     hub = ""
-    center = (spec.get("center") or "").strip()
     if cycle:
-        if center:
-            lines = _wrap(center, 4.4, 2)
-            fs = _fs(32)
-            r = min(108, max(70, max(_tw_units(l) for l in lines) * fs * 0.52 + 26))
-            hub = (f'<circle cx="{_num(W * 0.5)}" cy="{_num(H * 0.5)}" r="{_num(r)}" '
-                   f'fill="{pal["surf2"]}" stroke="{pal["accent"]}" stroke-width="2" stroke-opacity="0.5"/>'
-                   + "".join(_txt(W * 0.5, H * 0.5 + (li - (len(lines) - 1) / 2.0) * (fs + 6) + 11,
-                                  ln, fs, pal["ink"], "middle", 700) for li, ln in enumerate(lines)))
+        if hub_lines:
+            hub = (f'<circle cx="{_num(W * 0.5)}" cy="{_num(H * 0.5)}" r="{_num(hub_r)}" '
+                   f'fill="none" stroke="{pal["accent"]}" stroke-opacity="0.34" stroke-width="1.5"/>'
+                   + "".join(_txt(W * 0.5, H * 0.5 + (li - (len(hub_lines) - 1) / 2.0) * (hub_fs + 8) + 11,
+                                  ln, hub_fs, pal["ink"], "middle", 700, cls="dg-lbl")
+                             for li, ln in enumerate(hub_lines)))
         else:
-            hub = (f'<circle cx="{_num(W * 0.5)}" cy="{_num(H * 0.5)}" r="30" fill="none" '
-                   f'stroke="{pal["accent"]}" stroke-width="2" stroke-opacity="0.35"/>')
+            hub = (f'<circle cx="{_num(W * 0.5)}" cy="{_num(H * 0.5)}" r="26" fill="none" '
+                   f'stroke="{pal["accent"]}" stroke-width="1.5" stroke-opacity="0.3"/>')
 
     return "".join(edge_groups) + hub + "".join(node_groups), halos, draw_paths, {}
 
 
 # ── layers ─────────────────────────────────────────────────────────────────
 def _compile_layers(spec, sid, W, H, pal, st):
+    """分层剖面：一条条"地层"叠起来。
+
+    不用圆角卡片：每一层是整幅宽的一条带——顶部一根发丝线分界、最左一段
+    tone 竖条标色、等宽序号压在左侧、衬线主标与等宽说明居左、读数贴右。
+    越往下带内底色越深一档（`0.045 + 0.02·i`），纵深由底色累积出来而不是
+    靠描边，所以五层叠在一起仍然是一条连续的剖面。
+    """
     items = spec["layers"]
     n = len(items)
-    pad_y, gap = 22, 18
-    band_h = max(100, min(196, (H - 2 * pad_y - (n - 1) * gap) / n))
+    pad_y, gap = 26, 12
+    band_h = max(104.0, min(176.0, (H - 2 * pad_y - (n - 1) * gap) / n))
     total_h = n * band_h + (n - 1) * gap
     y_start = (H - total_h) / 2.0
-    x0 = 28 if W <= 1200 else 110
+    x0 = 26 if W <= 1200 else 100
     w = W - 2 * x0
     out, el_groups, halos = [], {}, {}
     for i, it in enumerate(items):
@@ -847,40 +971,56 @@ def _compile_layers(spec, sid, W, H, pal, st):
         y = y_start + i * (band_h + gap)
         halo_id = f"dg-{sid}-h-{lid}"
         gid = f"dg-{sid}-el-{lid}"
-        fill_c = mix(pal["surf"], tc, 0.11 + 0.035 * i)
-        lbl_fs = _fs(38 if band_h > 120 else 30)
-        sub_fs = _fs(28)
+        tint = 0.03 + 0.014 * i
+        lbl_fs = _fs(40 if band_h >= 132 else 32)
+        sub_fs = _fs(28 if band_h >= 132 else 26)
+        idx_fs = _fs(30)
+        parts = []
+        # 带底：极淡的 tone 混合 + 顶部分界发丝线
+        parts.append(
+            f'<rect id="{halo_id}" x="{_num(x0 - 12)}" y="{_num(y - 8)}" width="{_num(w + 24)}" '
+            f'height="{_num(band_h + 16)}" rx="6" fill="none" stroke="{tc}" '
+            f'stroke-opacity="0.55" stroke-width="1.5" '
+            f'opacity="{_num(st.halo_op(lid))}"/>')
+        parts.append(
+            f'<rect x="{_num(x0)}" y="{_num(y)}" width="{_num(w)}" height="{_num(band_h)}" '
+            f'fill="{mix(pal["bg"], tc, tint)}"/>')
+        parts.append(
+            f'<line x1="{_num(x0)}" y1="{_num(y)}" x2="{_num(x0 + w)}" y2="{_num(y)}" '
+            f'stroke="{pal["line"]}" stroke-width="1.2"/>')
+        # 左侧 tone 竖条（2.5px 窄条：色相标记，不是色块）
+        parts.append(
+            f'<rect x="{_num(x0)}" y="{_num(y + 10)}" width="4" height="{_num(band_h - 20)}" '
+            f'fill="{tc}"/>')
+        parts.append(_txt(x0 + 30, y + band_h * 0.5 + idx_fs * 0.36, f"{i + 1:02d}",
+                          idx_fs, t_ink, "start", 700, cls="dg-mono"))
+        lx = x0 + 96
         tag_svg, right_reserve = "", 0
         if it.get("tag"):
-            tag_fs = _fs(27)
-            tw = _tw_units(it["tag"]) * tag_fs + 34
-            txr = x0 + w - 24 - tw
-            ty = y + (band_h - 44) / 2
-            tag_svg = (f'<rect x="{_num(txr)}" y="{_num(ty)}" width="{_num(tw)}" height="44" rx="8" '
-                       f'fill="{tc}" fill-opacity="0.14" stroke="{tc}" stroke-opacity="0.45" stroke-width="1.5"/>'
-                       + _txt(txr + tw / 2, ty + 32, it["tag"], tag_fs, t_ink, "middle", 600))
-            right_reserve = tw + 30
-        lx = x0 + 112
-        avail_lbl = x0 + w - lx - max(right_reserve, 20) - 16
-        parts = [
-            f'<rect id="{halo_id}" x="{_num(x0 - 6)}" y="{_num(y - 6)}" width="{_num(w + 12)}" '
-            f'height="{_num(band_h + 12)}" rx="18" fill="none" stroke="{tc}" stroke-width="3" '
-            f'opacity="{_num(st.halo_op(lid))}"/>',
-            f'<rect x="{_num(x0)}" y="{_num(y)}" width="{_num(w)}" height="{_num(band_h)}" rx="12" '
-            f'fill="{fill_c}" stroke="{tc}" stroke-opacity="0.28" stroke-width="1.5"/>',
-            f'<rect x="{_num(x0)}" y="{_num(y)}" width="6" height="{_num(band_h)}" rx="3" fill="{tc}"/>',
-            _txt(x0 + 52, y + band_h * 0.5 + 12, f"{i + 1:02d}", _fs(34), t_ink, "middle", 700),
-        ]
-        if it.get("sub") and band_h >= 120:
-            parts.append(_txt(lx, y + band_h * 0.5 - 2, it["label"], lbl_fs, pal["ink"], "start", 700))
-            parts.append(_txt(lx, y + band_h * 0.5 + sub_fs + 12,
+            tag_fs = _fs(28)
+            tw = _tw_units(it["tag"]) * tag_fs
+            txr = x0 + w - 18 - tw
+            # 读数贴右、等宽、tone 色：没有胶囊底，靠字距与对齐立住
+            tag_svg = _txt(txr, y + band_h * 0.5 + tag_fs * 0.36, it["tag"], tag_fs,
+                           t_ink, "start", 700, cls="dg-mono")
+            right_reserve = tw + 26
+        avail_lbl = x0 + w - lx - max(right_reserve, 20) - 14
+        if it.get("sub"):
+            # 有说明就永远排上：矮带（横屏四层）只是把两级字号各降一档，
+            # 不能让说明整条消失——那是内容，不是装饰。
+            block_h = lbl_fs * 1.12 + sub_fs * 1.2
+            top = y + (band_h - block_h) / 2.0
+            parts.append(_txt(lx, top + lbl_fs * 0.92, it["label"], lbl_fs,
+                              pal["ink"], "start", 700, cls="dg-lbl"))
+            parts.append(_txt(lx, top + lbl_fs * 1.12 + sub_fs * 0.94,
                               _wrap(it["sub"], max(4.0, avail_lbl / sub_fs), 1)[0],
-                              sub_fs, pal["dim"], "start", 500))
+                              sub_fs, pal["dim"], "start", 500, cls="dg-mono"))
         else:
             lbl_lines = _wrap(it["label"], max(3.0, avail_lbl / lbl_fs), 2)
-            y_first = y + band_h * 0.5 + 11 - (len(lbl_lines) - 1) * (lbl_fs + 6) / 2
+            y_first = y + band_h * 0.5 + lbl_fs * 0.34 - (len(lbl_lines) - 1) * lbl_fs * 0.62
             for li, ln in enumerate(lbl_lines):
-                parts.append(_txt(lx, y_first + li * (lbl_fs + 6), ln, lbl_fs, pal["ink"], "start", 700))
+                parts.append(_txt(lx, y_first + li * lbl_fs * 1.24, ln, lbl_fs,
+                                  pal["ink"], "start", 700, cls="dg-lbl"))
         parts.append(tag_svg)
         out.append(f'<g id="{gid}" opacity="{_num(st.group_op(lid))}">{"".join(parts)}</g>')
         el_groups[lid] = gid
@@ -894,7 +1034,12 @@ def _compile_chart(spec, sid, W, H, pal, st):
     style = spec.get("style") or "bar"
     unit = (spec.get("unit") or "").strip()
     vmax = max(float(it["value"]) for it in items) or 1.0
-    top_max = float(spec["max"]) if spec.get("max") is not None else _nice_max(vmax)
+    if spec.get("max") is not None:
+        top_max, tick_step, n_ticks = float(spec["max"]), None, 4
+    else:
+        top_max, tick_step, n_ticks = _axis_ticks(vmax)
+    if tick_step is None:
+        tick_step = top_max / n_ticks
     hl = spec.get("highlight")
     if isinstance(hl, int) and not isinstance(hl, bool):
         hl_idx = hl
@@ -925,11 +1070,12 @@ def _compile_chart(spec, sid, W, H, pal, st):
         track_x1 = W - 168
         base_y = H - bottom
         grid = []
-        for k in range(5):
-            gx = track_x0 + (track_x1 - track_x0) * k / 4.0
+        for k in range(n_ticks + 1):
+            gx = track_x0 + (track_x1 - track_x0) * k / float(n_ticks)
             grid.append(f'<line x1="{_num(gx)}" y1="{_num(top)}" x2="{_num(gx)}" y2="{_num(base_y)}" '
-                        f'stroke="{pal["grid"]}" stroke-width="1.5"/>')
-            grid.append(_txt(gx, H - 14, _fmt_val(top_max * k / 4.0), _fs(26), pal["dim"], "middle", 500))
+                        f'stroke="{pal["grid"]}" stroke-width="1.2"/>')
+            grid.append(_txt(gx, H - 14, _fmt_val(tick_step * k), _fs(26), pal["dim"],
+                             "middle", 500, cls="dg-mono"))
         if unit:
             grid.append(_txt(track_x0, 26, unit, _fs(26), pal["dim"], "start", 600))
         for i, it in enumerate(items):
@@ -943,7 +1089,7 @@ def _compile_chart(spec, sid, W, H, pal, st):
             gid = f"dg-{sid}-el-{iid}"
             bar_id = f"dg-{sid}-bar-{iid}"
             label = _wrap(it["label"], (lbl_w - 14) / _fs(30), 1)[0]
-            body.append(_txt(lbl_w, cy + 11, label, _fs(30), pal["ink"], "end", 600))
+            body.append(_txt(lbl_w, cy + 11, label, _fs(30), pal["ink"], "end", 700, cls="dg-lbl"))
             inner = (
                 f'<rect id="{bar_id}" x="{_num(track_x0)}" y="{_num(cy - bh / 2)}" width="{_num(bw)}" '
                 f'height="{_num(bh)}" rx="4" fill="{tc}"/>'
@@ -961,11 +1107,12 @@ def _compile_chart(spec, sid, W, H, pal, st):
     plot_w = W - 2 * pad_x
     n = len(items)
     grid = []
-    for k in range(5):
-        gy = base_y - plot_h * k / 4.0
+    for k in range(n_ticks + 1):
+        gy = base_y - plot_h * k / float(n_ticks)
         grid.append(f'<line x1="{_num(pad_x - 16)}" y1="{_num(gy)}" x2="{_num(W - pad_x + 12)}" '
-                    f'y2="{_num(gy)}" stroke="{pal["grid"]}" stroke-width="1.5"/>')
-        grid.append(_txt(pad_x - 28, gy + 9, _fmt_val(top_max * k / 4.0), _fs(26), pal["dim"], "end", 500))
+                    f'y2="{_num(gy)}" stroke="{pal["grid"]}" stroke-width="1.2"/>')
+        grid.append(_txt(pad_x - 28, gy + 9, _fmt_val(tick_step * k), _fs(26), pal["dim"],
+                         "end", 500, cls="dg-mono"))
     if unit:
         grid.append(_txt(20, 36, unit, _fs(26), pal["dim"], "start", 600))
     base_line = (f'<line x1="{_num(pad_x - 16)}" y1="{_num(base_y)}" x2="{_num(W - pad_x + 16)}" '
@@ -983,8 +1130,8 @@ def _compile_chart(spec, sid, W, H, pal, st):
             bx, by = cx - bw / 2, base_y - bh
             disp = it.get("display") or _fmt_val(it["value"])
             lbl_lines = _wrap(it["label"], (slot - 12) / _fs(28), 2)
-            lbl_svg = "".join(_txt(cx, base_y + 42 + li * 34, ln, _fs(28), pal["ink"], "middle", 600)
-                              for li, ln in enumerate(lbl_lines))
+            lbl_svg = "".join(_txt(cx, base_y + 42 + li * 34, ln, _fs(28), pal["ink"], "middle", 700,
+                                  cls="dg-lbl") for li, ln in enumerate(lbl_lines))
             body.append(lbl_svg)
             gid = f"dg-{sid}-el-{iid}"
             bar_id = f"dg-{sid}-bar-{iid}"
@@ -1008,9 +1155,11 @@ def _compile_chart(spec, sid, W, H, pal, st):
         p0, p1, p2, p3 = pts[max(0, i - 1)], pts[i], pts[i + 1], pts[min(n - 1, i + 2)]
         c1x, c1y = p1[0] + (p2[0] - p0[0]) / 6.0, p1[1] + (p2[1] - p0[1]) / 6.0
         c2x, c2y = p2[0] - (p3[0] - p1[0]) / 6.0, p2[1] - (p3[1] - p1[1]) / 6.0
-        # 折线控制点纵向夹在绘图框内：避免 Catmull-Rom 在尖峰处 overshoot 穿出零轴
-        c1y = max(plot_top, min(base_y, c1y))
-        c2y = max(plot_top, min(base_y, c2y))
+        # 折线控制点纵向夹在两端点之间：Catmull-Rom 在尖峰处会 overshoot，
+        # 曲线冲到数据点上方去——读者会把"画出来的弧"读成"还有更高的值"。
+        lo_y, hi_y = min(p1[1], p2[1]), max(p1[1], p2[1])
+        c1y = max(lo_y, min(hi_y, c1y))
+        c2y = max(lo_y, min(hi_y, c2y))
         d += f" C {_num(c1x)} {_num(c1y)}, {_num(c2x)} {_num(c2y)}, {_num(p2[0])} {_num(p2[1])}"
     line_svg = (f'<path id="{line_path_id}" d="{d}" fill="none" stroke="{pal["accent"]}" '
                 f'stroke-width="5" stroke-linecap="round" pathLength="1" stroke-dasharray="1" '
@@ -1021,8 +1170,8 @@ def _compile_chart(spec, sid, W, H, pal, st):
         px, py = pts[i]
         disp = it.get("display") or _fmt_val(it["value"])
         lbl_lines = _wrap(it["label"], max(2.5, (plot_w / n) / _fs(28)), 2)
-        lbl_svg = "".join(_txt(px, base_y + 42 + li * 34, ln, _fs(28), pal["ink"], "middle", 600)
-                          for li, ln in enumerate(lbl_lines))
+        lbl_svg = "".join(_txt(px, base_y + 42 + li * 34, ln, _fs(28), pal["ink"], "middle", 700,
+                              cls="dg-lbl") for li, ln in enumerate(lbl_lines))
         body.append(lbl_svg)
         gid = f"dg-{sid}-el-{iid}"
         inner = (f'<circle cx="{_num(px)}" cy="{_num(py)}" r="18" fill="{tc}" fill-opacity="0.18"/>'
@@ -1055,7 +1204,7 @@ def _compile_formula(spec, sid, W, H, pal, st):
                          "note": (t.get("note") or "").strip() or None,
                          "tone": t.get("tone")})
     notes = [t for t in norm if t["note"] and not _is_operator(t["t"])]
-    eq_y = H * (0.215 if H > 700 else 0.25) if notes else H * 0.46
+    eq_y = H * (0.20 if H > 700 else 0.24) if notes else H * 0.46
     avail_w = W - 120
     fs = _fs(136 if W > 1200 else 120)
     while fs >= 44:
@@ -1084,8 +1233,9 @@ def _compile_formula(spec, sid, W, H, pal, st):
         if not t["_op"]:
             uw = min(w, _tw_units(t["t"]) * t["_fs"] + 12)
             under = (f'<rect x="{_num(cx - uw / 2)}" y="{_num(eq_y + t["_fs"] * 0.26)}" '
-                     f'width="{_num(uw)}" height="6" rx="3" fill="{tc}" fill-opacity="0.78"/>')
-        token_svgs.append((t["id"], _txt(cx, eq_y, t["t"], t["_fs"], col, "middle", 700) + under))
+                     f'width="{_num(uw)}" height="5" fill="{tc}" fill-opacity="0.85"/>')
+        token_svgs.append((t["id"], _txt(cx, eq_y, t["t"], t["_fs"], col, "middle", 700,
+                                         cls="dg-lbl") + under))
         ids.append(t["id"])
 
     if notes:
@@ -1105,15 +1255,15 @@ def _compile_formula(spec, sid, W, H, pal, st):
             cx0 = grid_x0 + c * (cw + cgap)
             cy0 = grid_y0 + r * (ch + cgap)
             tc, t_ink = _tone_color(t["tone"], pal)
-            nlines = _wrap(t["note"], max(3.0, (cw - 56) / note_fs), 2)
-            y_note = cy0 + ch * 0.63
+            nlines = _wrap(t["note"], max(3.0, (cw - 34) / note_fs), 2)
+            y_note = cy0 + 62 + note_fs + 10
+            # 释义不是"卡片"，是公式下方的一栏脚注：顶部一根 tone 规线起头，
+            # 符号用衬线大字、释义用等宽小字——与 flow 节点同一套语汇。
             card_parts[t["id"]] = (
-                f'<rect x="{_num(cx0)}" y="{_num(cy0)}" width="{_num(cw)}" height="{_num(ch)}" rx="14" '
-                f'fill="{pal["surf"]}" stroke="{tc}" stroke-opacity="0.34" stroke-width="1.5"/>'
-                f'<rect x="{_num(cx0)}" y="{_num(cy0 + 14)}" width="5" height="{_num(ch - 28)}" rx="2.5" '
-                f'fill="{tc}" fill-opacity="0.9"/>'
-                + _txt(cx0 + 32, cy0 + 66, t["t"], sym_fs, t_ink, "start", 700)
-                + "".join(_txt(cx0 + 32, y_note + li * (note_fs + 8), ln, note_fs, pal["ink"], "start", 500)
+                f'<rect x="{_num(cx0)}" y="{_num(cy0)}" width="{_num(cw)}" height="3" fill="{tc}"/>'
+                + _txt(cx0, cy0 + 58, t["t"], sym_fs, t_ink, "start", 700, cls="dg-lbl")
+                + "".join(_txt(cx0, y_note + li * (note_fs + 8), ln, note_fs, pal["ink"],
+                               "start", 500, cls="dg-mono")
                           for li, ln in enumerate(nlines)))
 
     group_html, el_groups = [], {}
@@ -1126,14 +1276,20 @@ def _compile_formula(spec, sid, W, H, pal, st):
 
 # ── matrix ─────────────────────────────────────────────────────────────────
 def _compile_matrix(spec, sid, W, H, pal, st):
+    """对照矩阵：一张没有竖线的表。
+
+    行与行之间只用发丝线分界；列表头是一条 tone 下划线（不是底色块），
+    表头字走衬线、行名与列名之间留出固定栏宽——读者沿栏往下扫，
+    每一列就是一条可以横向比较的"属性线"。
+    """
     cols, rows = spec["cols"], spec["rows"]
     ncols, nrows = len(cols), len(rows)
     x0 = 24
     total_w = W - 2 * x0
     label_w = min(200, total_w * 0.22)
     col_w = (total_w - label_w) / ncols
-    head_h = 88
-    head_gap = 10
+    head_h = 92
+    head_gap = 12
     row_h = max(96.0, min(164.0, (H - 48 - head_h - head_gap) / nrows))
     grid_h = head_h + head_gap + nrows * row_h
     y0 = max(16, (H - grid_h) / 2.0)
@@ -1141,11 +1297,9 @@ def _compile_matrix(spec, sid, W, H, pal, st):
     rule_y = y0 + head_h
 
     ids, el_groups, halos = [], {}, {}
-    body = [_txt(x0 + 4, head_base - 2, "维度", _fs(26), pal["dim"], "start", 600),
+    body = [_txt(x0 + 2, head_base - 2, "维度", _fs(26), pal["dim"], "start", 600, cls="dg-mono"),
             f'<line x1="{_num(x0)}" y1="{_num(rule_y)}" x2="{_num(W - x0)}" y2="{_num(rule_y)}" '
-            f'stroke="{pal["line"]}" stroke-width="1.5"/>',
-            f'<line x1="{_num(x0)}" y1="{_num(rule_y)}" x2="{_num(x0 + 64)}" y2="{_num(rule_y)}" '
-            f'stroke="{pal["accent"]}" stroke-width="4"/>']
+            f'stroke="{pal["line"]}" stroke-width="1.2"/>']
 
     for i, r in enumerate(rows):
         rid = _layer_id(r, i, "r")
@@ -1154,15 +1308,17 @@ def _compile_matrix(spec, sid, W, H, pal, st):
         gid = f"dg-{sid}-el-{rid}"
         parts = [
             f'<line x1="{_num(x0)}" y1="{_num(ry)}" x2="{_num(W - x0)}" y2="{_num(ry)}" '
-            f'stroke="{pal["line"]}" stroke-width="1.5"/>',
-            _txt(x0 + 4, ry + row_h * 0.5 + 10, r["label"], _fs(29), pal["dim"], "start", 700),
+            f'stroke="{pal["line"]}" stroke-width="1.2"/>',
+            _txt(x0 + 2, ry + row_h * 0.5 + 10, r["label"], _fs(30), pal["dim"],
+                 "start", 700, cls="dg-mono"),
         ]
         for j in range(ncols):
             cx = x0 + label_w + j * col_w
-            vlines = _wrap(r["values"][j], max(3.0, (col_w - 40) / _fs(31)), 2)
+            vlines = _wrap(r["values"][j], max(3.0, (col_w - 40) / _fs(32)), 2)
             y_first = ry + row_h * 0.5 + 11 - (len(vlines) - 1) * 20
             for li, ln in enumerate(vlines):
-                parts.append(_txt(cx + 20, y_first + li * 40, ln, _fs(31), pal["ink"], "start", 600))
+                parts.append(_txt(cx + 20, y_first + li * 40, ln, _fs(32), pal["ink"],
+                                  "start", 600))
         body.append(f'<g id="{gid}" opacity="{_num(st.group_op(rid))}">{"".join(parts)}</g>')
         el_groups[rid] = gid
 
@@ -1173,17 +1329,16 @@ def _compile_matrix(spec, sid, W, H, pal, st):
         gid = f"dg-{sid}-el-{cid}"
         halo_id = f"dg-{sid}-h-{cid}"
         inner = (
-            f'<rect x="{_num(cx + 2)}" y="{_num(y0)}" width="{_num(col_w - 4)}" height="{_num(head_h - 14)}" '
-            f'rx="12" fill="{pal["surf"]}" fill-opacity="0.55"/>'
-            f'<rect id="{halo_id}" x="{_num(cx + 2)}" y="{_num(y0 - 4)}" width="{_num(col_w - 4)}" '
-            f'height="{_num(head_h - 8)}" rx="14" fill="none" stroke="{pal["accent"]}" stroke-width="3" '
+            f'<rect x="{_num(cx + 2)}" y="{_num(rule_y - 4)}" width="{_num(col_w - 24)}" height="4" '
+            f'fill="{pal["accent"]}"/>'
+            f'<rect id="{halo_id}" x="{_num(cx + 2)}" y="{_num(y0 - 2)}" width="{_num(col_w - 24)}" '
+            f'height="{_num(head_h - 6)}" rx="6" fill="{pal["accent"]}" fill-opacity="0.09" '
             f'opacity="{_num(st.halo_op(cid))}"/>'
-            + _txt(cx + 20, head_base, c, _fs(34), pal["ink"], "start", 700))
+            + _txt(cx + 20, head_base, c, _fs(36), pal["ink"], "start", 700, cls="dg-lbl"))
         body.append(f'<g id="{gid}" opacity="{_num(st.group_op(cid))}">{inner}</g>')
         el_groups[cid] = gid
         halos[cid] = halo_id
 
-    # ids 顺序与 diagram_element_ids 对齐（列在前或行在前不影响寻址，统一用契约顺序）
     return "".join(body), halos, {}, {}
 
 

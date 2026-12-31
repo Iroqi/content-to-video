@@ -12,6 +12,7 @@
 """
 import contextlib
 import io
+import math
 import re
 import unittest
 
@@ -402,6 +403,57 @@ class DiagramRenderAndTimeline(unittest.TestCase):
         _, html = render_source(src)
         self.assertIn('id="dg-dgsegline-line"', html)
         self.assertIn('tl.to("#dg-dgsegline-line",{strokeDashoffset:0', html)
+
+    def test_axis_ticks_land_on_round_numbers(self):
+        # 旧版把顶值四等分：48 → 0/12/24/36/48 之外的 50 → 0/12.5/25/37.5/50，
+        # 一半刻度是小数，读者要在心里换算才能比两根柱子。判据是"刻度读数
+        # 乘以步长之后仍是整数且步长属于 1/2/2.5/5×10^k"。
+        for vmax in (48, 78, 31, 5, 0.4, 1200, 999):
+            top, step, n = dg._axis_ticks(vmax)
+            self.assertGreaterEqual(top, vmax - 1e-9)
+            self.assertTrue(2 <= n <= 6, f"{vmax} 分出 {n} 格")
+            mant = step / (10.0 ** math.floor(math.log10(step)))
+            self.assertIn(round(mant, 6), (1.0, 2.0, 2.5, 5.0), f"步长 {step} 不是整档")
+            self.assertAlmostEqual(top, step * n, places=6)
+        # 产物层：柱状图的刻度文本里不许再出现 37.5 / 12.5 这类半档读数
+        src = diagram_source(("col",))
+        _, html = render_source(src)
+        for bad in (">37.5<", ">12.5<", ">62.5<"):
+            self.assertNotIn(bad, html)
+
+    def test_cycle_hub_never_touches_node_blocks(self):
+        # 修复前：环流的长短轴写死（0.28W / 0.31H），中心圆的半径只由中心文字
+        # 决定——四节点时左右两个节点正好被中心圆压住。判据是几何的：
+        # 每个节点规线（height=3 的 rect）到圆心圆心的距离都大于圆半径。
+        spec = sample_diagram("cycle")
+        pal = dg.diagram_palette("#2dd4bf", ["#0b1018"], {"text_color": "#f1f5f2"})
+        cues = dg.normalize_cues(spec, 4, [])
+        st = dg._SceneState(list(dg.diagram_element_ids(spec)), cues, False, False)
+        svg = dg._compile_flow(spec, "dgsegx", 936, 888, pal, st)[0]
+        m = re.search(r'<circle cx="([0-9.]+)" cy="([0-9.]+)" r="([0-9.]+)"', svg)
+        self.assertIsNotNone(m, "中心圆核没生成")
+        cx, cy, r = (float(g) for g in m.groups())
+        rules = re.findall(r'<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="3"', svg)
+        self.assertEqual(len(rules), len(spec["nodes"]))
+        for rx0, ry0, rw in rules:
+            x0, y0, w = float(rx0), float(ry0), float(rw)
+            dx = max(x0 - cx, 0.0, cx - (x0 + w))
+            dy = max(y0 - cy, 0.0, cy - (y0 + 3.0))
+            self.assertGreater(math.hypot(dx, dy), r, "中心圆压到节点块上了")
+
+    def test_layers_keep_sub_text_in_short_landscape_band(self):
+        # 横屏四层时每条带只有 ~123px 高，旧分支"带高不足就不排说明"会把
+        # 副标整条吞掉——说明是内容不是装饰。判据：四层的 sub 全部出现在 SVG 文本里。
+        src = diagram_source(("layers",))
+        src["segments"][0]["diagram"]["layers"] = [
+            {"label": "对流层", "sub": "天气都发生在这里", "tag": "12km"},
+            {"label": "平流层", "sub": "臭氧层挡住紫外线", "tag": "50km"},
+            {"label": "中间层", "sub": "流星在这里烧尽", "tag": "85km"},
+            {"label": "热层", "sub": "极光与空间站", "tag": "600km"},
+        ]
+        _, html = render_source(src, aspect="landscape")
+        for sub in ("天气都发生在这里", "臭氧层挡住紫外线", "流星在这里烧尽", "极光与空间站"):
+            self.assertIn(sub, html)
 
     def test_palette_contrast_across_themes_and_tones(self):
         pal = dg.diagram_palette("#2dd4bf", ["#0b1018", "#0b1018"], {"text_color": "#f1f5f2"})

@@ -873,15 +873,37 @@ class ComponentLayouts(unittest.TestCase):
         # 短标题不硬折：一行放得下就不折
         self.assertEqual(COMP.fit_title("睡眠不是休息", avail, 152.0, floor, 3)[0],
                          ["睡眠不是休息"])
-        # 长到任何断法都低于可读下限时，**不许**落回 cap 硬折：旧写法把最好的
-        # 候选（逗号处 73px）按 min_size 硬丢，候选表空了就按 176px 硬折 10 字
-        # 一行 = 1760px 塞进 936 的栏，标题右半句冲出画面。下限是软的。
+        # 字多时行数可以比目标多一行，但**纵向占地不变**（行数 × 字号 ≤ 目标行数
+        # × 字号上限），字号也不许掉到可读下限以下：18 字的标题按目标 2 行只有
+        # 73px（低于 84），同样的占地换成 3 行有 117px。旧写法把行数钉死在 2，
+        # 就只能一路缩字号；再早的写法还会落回 cap 硬折 10 字一行（1760px 塞进
+        # 936 的栏，右半句冲出画面）。
         ll, lpx = COMP.fit_title("一张图看懂，为什么你的专注力只剩 40 秒",
                                  avail, 176.0, 84.0, 2)
-        self.assertEqual(ll, ["一张图看懂，", "为什么你的专注力只剩 40 秒"])
-        self.assertLess(lpx, 84)
+        self.assertEqual(len(ll), 3)
+        self.assertGreaterEqual(lpx, 84)
+        self.assertLessEqual(len(ll) * lpx, 2 * 176, "多折一行不能占出设计稿的高度")
         self.assertLessEqual(max(sum(COMP._glyph_w(c) for c in x) for x in ll) * lpx,
                              avail + 1)
+        # 长标题不许为了留在目标行数里把字号压到下限以下（旧口径：「为什么你每天
+        # 睡够八小时还是觉得累」在 statement 里排 1 行 58px，只有下限 64 的 90%，
+        # 而 2 行 117px 的占地根本没超预算）
+        sl, spx = COMP.fit_title("为什么你每天睡够八小时还是觉得累",
+                                 avail, 152.0, 64.0, 3)
+        self.assertEqual(sl, ["为什么你每天睡够", "八小时还是觉得累"])
+        self.assertGreaterEqual(spx, 64)
+        # 虚词不许被拦腰切断（逐字规则读不出「为什么」= 介词"为" + "什么"，
+        # 它只看见"断在介词后面是好断点"，于是切出「熬夜之后为 / 什么反而更清醒」）
+        for t in ("熬夜之后为什么反而更清醒", "咖啡因到底能撑多久",
+                  "为什么你每天睡够八小时还是觉得累",
+                  "我们以为的记忆，是大脑每晚重写的一版草稿"):
+            for cap, floor_, tgt in ((176.0, 84.0, 2), (152.0, 64.0, 3)):
+                ls, _px = COMP.fit_title(t, avail, cap, floor_, tgt)
+                for a, b in zip(ls, ls[1:]):
+                    cut = [w for w in COMP._WORDS
+                           if any(a.endswith(w[:k]) and b.startswith(w[k:])
+                                  for k in range(1, len(w)))]
+                    self.assertEqual(cut, [], (t, ls))
 
     def test_hero_title_reveals_by_line_with_a_fixed_beat(self):
         """开屏标题按**行**分组揭示：一行一条补间，行与行之间隔 lineStagger。

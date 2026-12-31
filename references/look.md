@@ -47,7 +47,7 @@ verse 句子流（竖屏钉底；横屏排在左文字栏末、随栏垂直居�
 | `blocks` | 内容段（可不配图，**必带 `blocks`**） | 标题 + 场景块栈：stat 大数字 / quote 引文 / bullets 清单 / steps 步骤 / compare 对照，1–4 块、按句落位 |
 
 - `points` / `blocks` 与版式**双向绑定**：两边任缺一边都在契约层报错。块型与上限见 `references/blocks.md`。
-- **巨型标题**断点与字号同在 `_components.fit_title` 算；**刊头**有 kicker 时不再重印栏目名。
+- **巨型标题**断点/行数/字号同在 `_components.fit_title` 算；**刊头**有 kicker 不再重印栏目名。
 - 结构性页换版式用 `opening_layout` / `closing_layout`：不写 = `"hero"`（新默认），`"agenda"` 退回老目录卡，`"canvas"` 走整页海报；字段与上限**以 `references/writing.md` 为准**。
 
 #### agenda 卡的行数：少于 3 行撑不住这一版式

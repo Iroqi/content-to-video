@@ -718,7 +718,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .hero-chapters{display:grid;grid-template-columns:repeat(var(--ctv-hero-ch-cols),minmax(0,1fr));gap:18px 36px;margin-top:38px}
 .hero-ch{display:flex;align-items:baseline;gap:12px;min-width:0;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--ctv-text-color) 18%,transparent)}
 .hero-ch-i{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-ch-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
-.hero-ch-t{font-size:var(--ctv-hero-ch-size);font-weight:600;line-height:1.3;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-ch-t{min-width:0;font-size:var(--ctv-hero-ch-size);font-weight:600;line-height:1.3;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-aspect] .hero-title,[data-aspect] .recap-title,[data-aspect] .statement-title,[data-aspect] .points-title{display:block;overflow:visible;-webkit-line-clamp:none;max-height:none}
 [data-aspect="landscape"] .hero-chapters{margin-top:30px}
 [data-aspect] .statement-col .seg-kicker,[data-aspect] .points-col .seg-kicker,[data-aspect] .blocks-col .seg-kicker{position:static;margin-bottom:18px}

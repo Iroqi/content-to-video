@@ -1634,8 +1634,9 @@ def is_full_bleed_card(card):
 def _component_title_px(rc, seg, kind):
     """组件版式（hero / statement / recap）的标题：字号与断行**同一处决定**。
 
-    模型只管写标题，不再自己估字号：字数多就按可读的行宽等比降档，直到压进
-    目标行数或撞到模板里的可读下限（`layout.<画幅>.hero.*Min`）。竖屏/横屏目标
+    模型只管写标题，不再自己估字号：字数多就在**设计稿这块高度**里换排法——
+    `target` 是模板按"目标行数 × 字号上限"排出来的版面，字多时允许多折一两行，
+    条件是行数 × 字号不超过这个预算（见 `_components.fit_title`）。竖屏/横屏目标
     行数不同（竖屏 2 行、文字海报 3 行；横屏 2 行），两画幅共用同一条公式。
 
     断行不再按字样均分：`_components.fit_title` 按印刷禁则与词界偏好求最优断点，
@@ -1647,14 +1648,14 @@ def _component_title_px(rc, seg, kind):
     avail = max(1.0, rc.width - 2 * float(rc.ag["insetX"]))
     if kind == "statement":
         cap, floor = float(h["statementTitleMax"]), float(h["statementTitleMin"])
-        max_lines = 3 if rc.aspect == "vertical" else 2
+        target = 3 if rc.aspect == "vertical" else 2
     elif kind == "recap":
         cap, floor = float(h["titleSize"]) * 0.72, float(h["titleMinSize"])
-        max_lines = 2
+        target = 2
     else:
         cap, floor = float(h["titleSize"]), float(h["titleMinSize"])
-        max_lines = 2
-    lines, size = comp.fit_title(seg["title"], avail, cap, floor, max_lines)
+        target = 2
+    lines, size = comp.fit_title(seg["title"], avail, cap, floor, target)
     return f"{size}px", lines
 
 

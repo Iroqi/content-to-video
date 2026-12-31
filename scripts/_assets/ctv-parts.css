@@ -3,13 +3,13 @@
  * 覆盖方式：直接改 :root 的 --ctv-* 变量，或写更高优先级的你自己的规则。
  */
 :root {
-  --ctv-bg: #0b1020;
-  --ctv-fg: #f1f5f9;
-  --ctv-muted: #94a3b8;
-  --ctv-accent: #38bdf8;
-  --ctv-accent-2: #a78bfa;
-  --ctv-panel: rgba(15, 23, 42, 0.72);
-  --ctv-border: rgba(148, 163, 184, 0.22);
+  --ctv-bg: #131110;
+  --ctv-fg: #f3ebdc;
+  --ctv-muted: #a89e8e;
+  --ctv-accent: #e0a458;
+  --ctv-accent-2: #8ba7b0;
+  --ctv-panel: rgba(26, 22, 18, 0.74);
+  --ctv-border: rgba(236, 214, 180, 0.18);
 }
 
 /* 氛围背景层：放在场景里作为绝对定位底，不挡鼠标事件 */
@@ -26,8 +26,8 @@
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    linear-gradient(to right, rgba(236, 214, 180, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(236, 214, 180, 0.06) 1px, transparent 1px);
   background-size: 64px 64px;
   mask-image: radial-gradient(75% 75% at 50% 50%, #000 40%, transparent 100%);
 }
@@ -43,7 +43,7 @@
 .ctv-panel {
   background: var(--ctv-panel);
   border: 1px solid var(--ctv-border);
-  border-radius: 24px;
+  border-radius: 16px;
   backdrop-filter: blur(14px);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
 }

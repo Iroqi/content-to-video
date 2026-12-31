@@ -125,6 +125,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    的 transform 生效（inline 元素不能 transform），white-space:pre 保住空格宽度
    与折行；静态开场标题是纯文本、不命中这里。 */
 .t-ch{display:inline-block;white-space:pre}
+.t-line{display:block;white-space:nowrap}
 /* 开屏编排标题的"揭示边"两层（见 html_renderer 的 _agenda_col_html）：
    `.t-mk` 是外层的裁剪窗，`.t-in` 是窗里的字。边由 GSAP 对 `.t-in` 补 y
    （`mask.rise` × 字高）产生，字本身**不参与透明度补间**——逐字淡入是"打字机
@@ -735,7 +736,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    尺寸全部由 --ctv-pt-size / --ctv-pt-gap（模板 layout.<画幅>.hero 的要点字号
    与行距）派生，两画幅同一套比例；颜色只走主题与段落强调色令牌。 */
 .blocks-title{display:block;font-family:var(--ctv-font-display);line-height:1.2;letter-spacing:-.015em}
-.blocks-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden;gap:calc(var(--ctv-pt-gap) * 1.1)}
+.blocks-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden;gap:calc(var(--ctv-pt-gap) * 1.45)}
 .block-item{min-width:0}
 .blk-stat{display:flex;flex-direction:column;gap:4px;padding-left:calc(var(--ctv-pt-gap) * 1.1);border-left:6px solid var(--seg-accent)}
 .blk-stat-value{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * 3.4);font-weight:700;line-height:.98;letter-spacing:-.04em;color:var(--seg-accent-text)}
@@ -771,8 +772,8 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .diagram-stage{position:relative;width:100%;flex:1 1 auto;min-height:0;margin-top:4px;display:flex;align-items:center;justify-content:center}
 .diagram-stage .dg-svg{display:block;width:100%;height:100%;max-width:100%;max-height:100%}
 .dg-notes{position:relative;width:100%;height:calc(var(--ctv-tagline-font) * 2.15);flex:none;margin-top:12px;overflow:hidden}
-.dg-note{position:absolute;left:0;right:0;top:0;height:100%;display:flex;align-items:center;justify-content:center;gap:14px;padding:0 20px;border-radius:999px;background:color-mix(in srgb,var(--seg-accent) 10%,var(--ctv-bg-color,#0a0e14));border:1px solid color-mix(in srgb,var(--seg-accent) 32%,transparent);font-size:max(28px,var(--ctv-tagline-font));font-weight:600;line-height:1.3;color:var(--seg-accent-text);white-space:nowrap}
-.dg-note-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--seg-accent)}
+.dg-note{position:absolute;left:24px;right:0;top:0;height:100%;display:flex;align-items:center;justify-content:flex-start;gap:14px;padding:0 0 0 22px;border-left:3px solid var(--seg-accent);background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) 9%,transparent),transparent 72%);font-size:max(28px,var(--ctv-tagline-font));font-weight:600;line-height:1.3;color:var(--seg-accent-text);white-space:nowrap}
+.dg-note-dot{flex:none;width:8px;height:8px;border-radius:1px;background:var(--seg-accent)}
 .dg-note-text{white-space:nowrap}
 /* 推演图页底的单句字幕层：复用整页画布 plate 字幕的列滚动与 plateSync，
    但放进 .diagram-col 的 flex 文档流底部（不用绝对定位），与舞台上下分区。 */
@@ -796,19 +797,20 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .mast-name{font-family:var(--ctv-font-mono);font-size:max(28px,calc(var(--ctv-tagline-font) * .62));font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mast-page{flex:none;display:inline-flex;align-items:baseline;gap:6px;font-family:var(--ctv-font-mono);font-size:max(28px,calc(var(--ctv-tagline-font) * .62));letter-spacing:.06em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);font-variant-numeric:tabular-nums}
 .mast-cur{font-weight:700;color:var(--seg-accent-text)}
-.folio{position:absolute;right:-.2em;top:44%;transform:translateY(-50%);z-index:-1;pointer-events:none;line-height:.8;opacity:.07}
-.folio-num{display:block;font-family:var(--ctv-font-display);font-size:calc(var(--ctv-tagline-font) * 9.5);font-weight:700;letter-spacing:-.05em;color:var(--ctv-text-color);white-space:nowrap}
-[data-aspect="landscape"] .folio-num{font-size:calc(var(--ctv-tagline-font) * 8)}
+.folio{position:absolute;right:0;top:43%;transform:translateY(-50%);z-index:-1;pointer-events:none;line-height:.8;opacity:.05}
+.statement-col .folio{display:none}
+.folio-num{display:block;font-family:var(--ctv-font-display);font-size:calc(var(--ctv-tagline-font) * 8.4);font-weight:700;letter-spacing:-.045em;color:var(--ctv-text-color);white-space:nowrap}
+[data-aspect="landscape"] .folio-num{font-size:calc(var(--ctv-tagline-font) * 7)}
 
 :root{
   --ctv-w:1920px;--ctv-h:1080px;
-  --ctv-bg-gradient:radial-gradient(150% 115% at 82% -18%,#2a211a 0%,#1a1512 34%,transparent 72%),radial-gradient(110% 80% at 8% 106%,#1b1613 0%,transparent 62%),linear-gradient(180deg,#191512 0%,#13100c 48%,#0b0907 100%);
-  --ctv-bg-color:#0b0907;
+  --ctv-bg-gradient:radial-gradient(150% 115% at 82% -18%,#241c16 0%,#171310 36%,transparent 72%),radial-gradient(110% 80% at 8% 106%,#171310 0%,transparent 62%),linear-gradient(180deg,#161210 0%,#100d0b 50%,#0a0807 100%);
+  --ctv-bg-color:#0a0807;
   --ctv-font-family:"Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK JP", sans-serif;
   --ctv-font-display:"Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "Noto Serif CJK JP", "Noto Sans CJK SC", serif;
   --ctv-font-mono:"JetBrains Mono", ui-monospace, "SF Mono", Consolas, "Courier New", monospace;
-  --ctv-grid-size:60px;--ctv-grid-color:rgba(236,214,180,0.045);
-  --ctv-text-color:#f4ecdf;
+  --ctv-grid-size:60px;--ctv-grid-color:rgba(236,214,180,0.04);
+  --ctv-text-color:#f3ebdc;
   --ctv-glow-title:18px;
   --ctv-glow-agenda-title:30px;--ctv-glow-image:64px;
   --ctv-glow-image-mix:34%;
@@ -840,20 +842,20 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
   --ctv-hero-ch-size:28px;--ctv-hero-ch-idx:32px;
   --ctv-hero-ch-cols:3;--ctv-hero-rule-h:6px;
   --ctv-hero-title-lh:1.08;
-  --ctv-pt-size:36px;--ctv-pt-idx:44px;
-  --ctv-pt-gap:12px;
+  --ctv-pt-size:40px;--ctv-pt-idx:48px;
+  --ctv-pt-gap:16px;
   --ctv-amb-rx:46%;--ctv-amb-ry:52%;
   --ctv-amb-cx:68%;--ctv-amb-cy:50%;
-  --ctv-amb-alpha:11%;--ctv-amb-edge:78%;
+  --ctv-amb-alpha:7%;--ctv-amb-edge:78%;
   --ctv-amb-agenda-cx:50%;--ctv-amb-agenda-cy:45%;
   --ctv-amb-warm-rx:62%;--ctv-amb-warm-ry:46%;
   --ctv-amb-warm-cx:14%;--ctv-amb-warm-cy:92%;
-  --ctv-amb-warm-alpha:8%;--ctv-amb-warm-edge:70%;
-  --ctv-bg-grain:5%;
+  --ctv-amb-warm-alpha:5%;--ctv-amb-warm-edge:70%;
+  --ctv-bg-grain:3.5%;
   --ctv-bg-grid-mask-start:22%;--ctv-bg-grid-mask-end:78%;
-  --ctv-bg-corner-alpha:12%;--ctv-bg-vignette:46%;
-  --ctv-sf-card-fill:2%;--ctv-sf-card-radius:20px;
-  --ctv-sf-media-pad:10px;--ctv-sf-media-radius:10px;
+  --ctv-bg-corner-alpha:8%;--ctv-bg-vignette:34%;
+  --ctv-sf-card-fill:2%;--ctv-sf-card-radius:16px;
+  --ctv-sf-media-pad:10px;--ctv-sf-media-radius:8px;
   --ctv-sf-media-shadow-blur:56px;--ctv-sf-media-shadow-y:18px;
   --ctv-sf-media-shadow-dark:46%;--ctv-sf-media-glow:8%;
   --ctv-sf-title-rule:0.34;
@@ -879,7 +881,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
   --ctv-fr-kick-rule-h:2px;
   --ctv-camb-rx:135%;--ctv-camb-ry:85%;
   --ctv-camb-cx:50%;--ctv-camb-cy:42%;
-  --ctv-camb-alpha:13%;--ctv-camb-edge:82%;
+  --ctv-camb-alpha:8%;--ctv-camb-edge:82%;
   --ctv-pl-cap-x:96px;--ctv-pl-cap-b:64px;
   --ctv-pl-cap-lines:2;--ctv-pl-cap-fs:36px;
   --ctv-pl-cap-lh:1.34;--ctv-pl-cap-weight:600;

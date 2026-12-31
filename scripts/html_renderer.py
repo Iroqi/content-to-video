@@ -1985,7 +1985,8 @@ def _assemble_hero(rc, card, clips, manifest):
     else:
         col = comp.hero_cover_html(card.seg, rows,
                                    card.title_size, card.verse_html,
-                                   chapter_no=cc[0], chapter_total=cc[1])
+                                   chapter_no=cc[0], chapter_total=cc[1],
+                                   title_chars_per_line=rc.hero.get("titleCharsPerLine"))
     return card.card_open + col + card.progress_html + '  </div>'
 
 

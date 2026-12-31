@@ -32,14 +32,14 @@ _THEMES = {
         # 色温统一偏暖（R>G>B），让整片读作"纸上的东西"而不是"屏幕里的东西"。
         # 所有色标都必须是 6 位小写十六进制：theme_bg_stops 靠它做文字对比度校验，
         # rgba() 写法会被扫描漏掉（那等于把文字对比度校验关掉）。
-        "bg_gradient": ("radial-gradient(150% 115% at 82% -18%,#2a211a 0%,#1a1512 34%,transparent 72%),"
-                        "radial-gradient(110% 80% at 8% 106%,#1b1613 0%,transparent 62%),"
-                        "linear-gradient(180deg,#191512 0%,#13100c 48%,#0b0907 100%)"),
+        "bg_gradient": ("radial-gradient(150% 115% at 82% -18%,#241c16 0%,#171310 36%,transparent 72%),"
+                        "radial-gradient(110% 80% at 8% 106%,#171310 0%,transparent 62%),"
+                        "linear-gradient(180deg,#161210 0%,#100d0b 50%,#0a0807 100%)"),
         # 网格色是中性暖灰（不承担"这段是什么颜色"，那是氛围光的活），极淡：
         # 编辑版式靠**留白与比例**分层，不靠网格显形。
-        "grid_color": "rgba(236,214,180,0.045)",
+        "grid_color": "rgba(236,214,180,0.04)",
         # 正文是暖白（#f4ecdf），像印在米色纸上的墨——比冷白柔一档，不刺眼。
-        "text_color": "#f4ecdf",
+        "text_color": "#f3ebdc",
     },
     "paper": {
         # 暖纸版面：像一本摊开的书。纸面从右上柔白落到边缘暖灰，墨黑正文。

@@ -332,7 +332,7 @@ _TEMPLATE_JSON = r'''
         "ry": 42,
         "cx": 50,
         "cy": 50,
-        "alpha": 12,
+        "alpha": 7,
         "edge": 78,
         "agendaCx": 50,
         "agendaCy": 50,
@@ -340,7 +340,7 @@ _TEMPLATE_JSON = r'''
         "warmRy": 38,
         "warmCx": 86,
         "warmCy": 92,
-        "warmAlpha": 9,
+        "warmAlpha": 5,
         "warmEdge": 72
       },
       "hero": {
@@ -357,9 +357,9 @@ _TEMPLATE_JSON = r'''
         "statementTitleMax": 152,
         "statementTitleMin": 64,
         "statementWidthChars": 6,
-        "pointsSize": 42,
-        "pointsIdxSize": 54,
-        "pointsGap": 18
+        "pointsSize": 46,
+        "pointsIdxSize": 58,
+        "pointsGap": 22
       },
       "agenda": {
         "insetX": 72,
@@ -445,7 +445,7 @@ _TEMPLATE_JSON = r'''
         "ry": 52,
         "cx": 68,
         "cy": 50,
-        "alpha": 11,
+        "alpha": 7,
         "edge": 78,
         "agendaCx": 50,
         "agendaCy": 45,
@@ -453,7 +453,7 @@ _TEMPLATE_JSON = r'''
         "warmRy": 46,
         "warmCx": 14,
         "warmCy": 92,
-        "warmAlpha": 8,
+        "warmAlpha": 5,
         "warmEdge": 70
       },
       "hero": {
@@ -470,9 +470,9 @@ _TEMPLATE_JSON = r'''
         "statementTitleMax": 132,
         "statementTitleMin": 56,
         "statementWidthChars": 8,
-        "pointsSize": 36,
-        "pointsIdxSize": 44,
-        "pointsGap": 12
+        "pointsSize": 40,
+        "pointsIdxSize": 48,
+        "pointsGap": 16
       },
       "agenda": {
         "insetX": 96,
@@ -503,17 +503,17 @@ _TEMPLATE_JSON = r'''
     "accentMix": 34
   },
   "bg": {
-    "grainOpacity": 5,
+    "grainOpacity": 3.5,
     "gridMaskStart": 22,
     "gridMaskEnd": 78,
-    "cornerGlowAlpha": 12,
-    "vignette": 46
+    "cornerGlowAlpha": 8,
+    "vignette": 34
   },
   "surface": {
     "cardFillMix": 2,
-    "cardRadius": 20,
+    "cardRadius": 16,
     "mediaPad": 10,
-    "mediaRadius": 10,
+    "mediaRadius": 8,
     "mediaShadowBlur": 56,
     "mediaShadowY": 18,
     "mediaShadowDark": 46,
@@ -573,7 +573,7 @@ _TEMPLATE_JSON = r'''
     "ry": 85,
     "cx": 50,
     "cy": 42,
-    "alpha": 13,
+    "alpha": 8,
     "edge": 82
   },
   "plate": {

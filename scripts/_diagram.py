@@ -413,11 +413,11 @@ def validate_diagram(spec, where):
 
 # ── 调色板与 cues 归一 ─────────────────────────────────────────────────────
 _TONE_HEX = {
-    "cool": "#4fc3f7",
-    "warm": "#ffb74d",
-    "good": "#52d49a",
-    "warn": "#ffd54f",
-    "bad": "#ff7885",
+    "cool": "#6aa9c0",
+    "warm": "#d9965a",
+    "good": "#6aa883",
+    "warn": "#d4b25e",
+    "bad": "#cf7068",
 }
 
 
@@ -768,14 +768,14 @@ def _compile_flow(spec, sid, W, H, pal, st):
             draw_paths[eid] = pid
         # 非 dashed 且晚揭示：初始 stroke-dashoffset=1 收起，补间到 0
         path_svg = (f'<path id="{pid}" d="{d}" fill="none" stroke="{tc}" '
-                    f'stroke-width="4" stroke-linecap="round"{extra}/>')
-        head_svg = "" if dashed else _arrow_head(ex, ey, ang, tc)
+                    f'stroke-width="3.5" stroke-linecap="round"{extra}/>')
+        head_svg = "" if dashed else _arrow_head(ex, ey, ang, tc, 12)
         lbl_svg = ""
         if e.get("label"):
             fs = _fs(28)
             lw = _tw_units(e["label"]) * fs + 30
             lbl_svg = (f'<rect x="{_num(lx - lw / 2)}" y="{_num(ly - 20)}" width="{_num(lw)}" '
-                       f'height="40" rx="20" fill="{pal["surf2"]}" stroke="{pal["line"]}" stroke-width="1.5"/>'
+                       f'height="40" rx="8" fill="{pal["surf2"]}" stroke="{pal["line"]}" stroke-width="1.2"/>'
                        + _txt(lx, ly + 9, e["label"], fs, pal["ink"], "middle", 600))
         edge_groups.append(f'<g id="{gid}" opacity="{op}">{path_svg}{head_svg}{lbl_svg}</g>')
         el_groups[eid] = gid
@@ -791,9 +791,9 @@ def _compile_flow(spec, sid, W, H, pal, st):
         halo_id = f"dg-{sid}-h-{nid}"
         gid = f"dg-{sid}-el-{nid}"
         x0, y0 = x - w / 2, y - h / 2
-        label_lines = _wrap(nd["label"], (w - 44) / _fs(32), 2)
+        label_lines = _wrap(nd["label"], (w - 48) / _fs(33), 2)
         sub = nd.get("sub")
-        fs_lbl, fs_sub = _fs(32), _fs(26)
+        fs_lbl, fs_sub = _fs(33), _fs(27)
         txt_y0 = y - (len(label_lines) - 1) * 19 - (10 if sub else -7)
         lbl_svg = "".join(_txt(x, txt_y0 + li * (fs_lbl + 8), ln, fs_lbl, pal["ink"], "middle", 700)
                           for li, ln in enumerate(label_lines))
@@ -802,11 +802,11 @@ def _compile_flow(spec, sid, W, H, pal, st):
             sy = txt_y0 + (len(label_lines) - 1) * (fs_lbl + 8) + fs_sub + 15
             sub_svg = _txt(x, sy, sub, fs_sub, t_ink if tone else pal["dim"], "middle", 500)
         inner = (
-            f'<rect id="{halo_id}" x="{_num(x0 - 7)}" y="{_num(y0 - 7)}" width="{_num(w + 14)}" '
-            f'height="{_num(h + 14)}" rx="28" fill="{tc}" fill-opacity="0.14" stroke="{tc}" '
+            f'<rect id="{halo_id}" x="{_num(x0 - 6)}" y="{_num(y0 - 6)}" width="{_num(w + 12)}" '
+            f'height="{_num(h + 12)}" rx="18" fill="{tc}" fill-opacity="0.12" stroke="{tc}" '
             f'stroke-width="2.5" opacity="{_num(st.halo_op(nid))}"/>'
-            f'<rect x="{_num(x0)}" y="{_num(y0)}" width="{_num(w)}" height="{_num(h)}" rx="22" '
-            f'fill="{mix(pal["surf"], tc, 0.10)}" stroke="{tc}" stroke-opacity="0.38" stroke-width="2"/>'
+            f'<rect x="{_num(x0)}" y="{_num(y0)}" width="{_num(w)}" height="{_num(h)}" rx="12" '
+            f'fill="{mix(pal["surf"], tc, 0.11)}" stroke="{tc}" stroke-opacity="0.30" stroke-width="1.5"/>'
             + lbl_svg + sub_svg)
         node_groups.append(f'<g id="{gid}" opacity="{_num(st.group_op(nid))}">{inner}</g>')
         el_groups[nid] = gid
@@ -834,11 +834,11 @@ def _compile_flow(spec, sid, W, H, pal, st):
 def _compile_layers(spec, sid, W, H, pal, st):
     items = spec["layers"]
     n = len(items)
-    pad_y, gap = 26, 22
-    band_h = max(100, min(200, (H - 2 * pad_y - (n - 1) * gap) / n))
+    pad_y, gap = 22, 18
+    band_h = max(100, min(196, (H - 2 * pad_y - (n - 1) * gap) / n))
     total_h = n * band_h + (n - 1) * gap
     y_start = (H - total_h) / 2.0
-    x0 = 40 if W <= 1200 else 120
+    x0 = 28 if W <= 1200 else 110
     w = W - 2 * x0
     out, el_groups, halos = [], {}, {}
     for i, it in enumerate(items):
@@ -847,8 +847,8 @@ def _compile_layers(spec, sid, W, H, pal, st):
         y = y_start + i * (band_h + gap)
         halo_id = f"dg-{sid}-h-{lid}"
         gid = f"dg-{sid}-el-{lid}"
-        fill_c = mix(pal["surf"], tc, 0.12 + 0.04 * i)
-        lbl_fs = _fs(36 if band_h > 120 else 30)
+        fill_c = mix(pal["surf"], tc, 0.11 + 0.035 * i)
+        lbl_fs = _fs(38 if band_h > 120 else 30)
         sub_fs = _fs(28)
         tag_svg, right_reserve = "", 0
         if it.get("tag"):
@@ -856,20 +856,20 @@ def _compile_layers(spec, sid, W, H, pal, st):
             tw = _tw_units(it["tag"]) * tag_fs + 34
             txr = x0 + w - 24 - tw
             ty = y + (band_h - 44) / 2
-            tag_svg = (f'<rect x="{_num(txr)}" y="{_num(ty)}" width="{_num(tw)}" height="44" rx="22" '
-                       f'fill="{tc}" fill-opacity="0.16" stroke="{tc}" stroke-opacity="0.55" stroke-width="1.5"/>'
+            tag_svg = (f'<rect x="{_num(txr)}" y="{_num(ty)}" width="{_num(tw)}" height="44" rx="8" '
+                       f'fill="{tc}" fill-opacity="0.14" stroke="{tc}" stroke-opacity="0.45" stroke-width="1.5"/>'
                        + _txt(txr + tw / 2, ty + 32, it["tag"], tag_fs, t_ink, "middle", 600))
             right_reserve = tw + 30
-        lx = x0 + 104
+        lx = x0 + 112
         avail_lbl = x0 + w - lx - max(right_reserve, 20) - 16
         parts = [
             f'<rect id="{halo_id}" x="{_num(x0 - 6)}" y="{_num(y - 6)}" width="{_num(w + 12)}" '
-            f'height="{_num(band_h + 12)}" rx="26" fill="none" stroke="{tc}" stroke-width="3.5" '
+            f'height="{_num(band_h + 12)}" rx="18" fill="none" stroke="{tc}" stroke-width="3" '
             f'opacity="{_num(st.halo_op(lid))}"/>',
-            f'<rect x="{_num(x0)}" y="{_num(y)}" width="{_num(w)}" height="{_num(band_h)}" rx="20" '
-            f'fill="{fill_c}" stroke="{tc}" stroke-opacity="0.36" stroke-width="2"/>',
-            f'<rect x="{_num(x0)}" y="{_num(y)}" width="10" height="{_num(band_h)}" rx="5" fill="{tc}"/>',
-            _txt(x0 + 48, y + band_h * 0.5 + 12, f"{i + 1:02d}", _fs(32), t_ink, "middle", 700),
+            f'<rect x="{_num(x0)}" y="{_num(y)}" width="{_num(w)}" height="{_num(band_h)}" rx="12" '
+            f'fill="{fill_c}" stroke="{tc}" stroke-opacity="0.28" stroke-width="1.5"/>',
+            f'<rect x="{_num(x0)}" y="{_num(y)}" width="6" height="{_num(band_h)}" rx="3" fill="{tc}"/>',
+            _txt(x0 + 52, y + band_h * 0.5 + 12, f"{i + 1:02d}", _fs(34), t_ink, "middle", 700),
         ]
         if it.get("sub") and band_h >= 120:
             parts.append(_txt(lx, y + band_h * 0.5 - 2, it["label"], lbl_fs, pal["ink"], "start", 700))
@@ -907,69 +907,69 @@ def _compile_chart(spec, sid, W, H, pal, st):
 
     def item_tc(it, i):
         tone = it.get("tone") or ("accent" if i == hl_idx else "cool")
-        return _tone_color(tone, pal)
+        tc, t_ink = _tone_color(tone, pal)
+        if i != hl_idx and not it.get("tone"):
+            # 非高亮项退成"同一支色兑进底色"的弱调：一组里只有主角发亮
+            return mix(tc, pal["bg"], 0.34), pal["ink"]
+        return tc, t_ink
 
     body, el_groups, halos, bars = [], {}, {}, {}
     line_path_id = None
 
     if style == "bar":
         n = len(items)
-        pad_y = 30
-        row_h = (H - 2 * pad_y) / n
-        lbl_w = min(250, W * 0.24)
-        track_x0 = lbl_w + 50
-        track_x1 = W - 196
+        top, bottom = 40, 52
+        row_h = (H - top - bottom) / n
+        lbl_w = min(236, W * 0.23)
+        track_x0 = lbl_w + 44
+        track_x1 = W - 168
+        base_y = H - bottom
         grid = []
         for k in range(5):
             gx = track_x0 + (track_x1 - track_x0) * k / 4.0
-            grid.append(f'<line x1="{_num(gx)}" y1="26" x2="{_num(gx)}" y2="{_num(H - 28)}" '
-                        f'stroke="{pal["grid"]}" stroke-width="2"/>')
-            grid.append(_txt(gx, H - 2, _fmt_val(top_max * k / 4.0), _fs(26), pal["dim"], "middle", 500))
+            grid.append(f'<line x1="{_num(gx)}" y1="{_num(top)}" x2="{_num(gx)}" y2="{_num(base_y)}" '
+                        f'stroke="{pal["grid"]}" stroke-width="1.5"/>')
+            grid.append(_txt(gx, H - 14, _fmt_val(top_max * k / 4.0), _fs(26), pal["dim"], "middle", 500))
         if unit:
-            grid.append(_txt(track_x0, 24, unit, _fs(26), pal["dim"], "start", 600))
+            grid.append(_txt(track_x0, 26, unit, _fs(26), pal["dim"], "start", 600))
         for i, it in enumerate(items):
             iid = _layer_id(it, i, "i")
             tc, t_ink = item_tc(it, i)
-            cy = pad_y + (i + 0.5) * row_h
-            bh = min(62, row_h * 0.50)
+            cy = top + (i + 0.5) * row_h
+            bh = min(46, row_h * 0.44)
             ratio = min(1.0, float(it["value"]) / top_max)
             bw = max(8.0, (track_x1 - track_x0) * ratio)
             disp = it.get("display") or _fmt_val(it["value"])
             gid = f"dg-{sid}-el-{iid}"
             bar_id = f"dg-{sid}-bar-{iid}"
-            # 轨道常驻，彩条 + 数值按 cue 生长/点亮（标签常驻可读）
-            track = (f'<rect x="{_num(track_x0)}" y="{_num(cy - bh / 2)}" width="{_num(track_x1 - track_x0)}" '
-                     f'height="{_num(bh)}" rx="12" fill="{pal["surf"]}"/>')
-            label = _wrap(it["label"], (lbl_w - 12) / _fs(29), 1)[0]
-            body.append(track)
-            body.append(_txt(lbl_w, cy + 10, label, _fs(29), pal["ink"], "end", 600))
+            label = _wrap(it["label"], (lbl_w - 14) / _fs(30), 1)[0]
+            body.append(_txt(lbl_w, cy + 11, label, _fs(30), pal["ink"], "end", 600))
             inner = (
                 f'<rect id="{bar_id}" x="{_num(track_x0)}" y="{_num(cy - bh / 2)}" width="{_num(bw)}" '
-                f'height="{_num(bh)}" rx="12" fill="{tc}"/>'
-                + _txt(track_x0 + bw + 20, cy + 11, disp, _fs(32), t_ink, "start", 700))
+                f'height="{_num(bh)}" rx="4" fill="{tc}"/>'
+                + _txt(track_x0 + bw + 18, cy + 11, disp, _fs(32), t_ink, "start", 700))
             body.append(f'<g id="{gid}" opacity="{_num(st.group_op(iid))}">{inner}</g>')
             el_groups[iid] = gid
             bars[iid] = ("bar", bar_id, _num(bw), _num(bh), _num(track_x0), _num(cy - bh / 2))
         return "".join(grid) + "".join(body), halos, {}, bars
 
     # col 与 line 共用绘图框
-    pad_x = 104
-    # 顶网格上方给柱顶数值留足一行字高（满量程柱顶标签也不压顶刻度线、不碰单位标签）
-    plot_top = 124
-    base_y = H - 108
+    pad_x = 88
+    plot_top = 104
+    base_y = H - 104
     plot_h = base_y - plot_top
     plot_w = W - 2 * pad_x
     n = len(items)
     grid = []
     for k in range(5):
         gy = base_y - plot_h * k / 4.0
-        grid.append(f'<line x1="{_num(pad_x - 18)}" y1="{_num(gy)}" x2="{_num(W - pad_x + 12)}" '
-                    f'y2="{_num(gy)}" stroke="{pal["grid"]}" stroke-width="2"/>')
-        grid.append(_txt(pad_x - 30, gy + 9, _fmt_val(top_max * k / 4.0), _fs(26), pal["dim"], "end", 500))
+        grid.append(f'<line x1="{_num(pad_x - 16)}" y1="{_num(gy)}" x2="{_num(W - pad_x + 12)}" '
+                    f'y2="{_num(gy)}" stroke="{pal["grid"]}" stroke-width="1.5"/>')
+        grid.append(_txt(pad_x - 28, gy + 9, _fmt_val(top_max * k / 4.0), _fs(26), pal["dim"], "end", 500))
     if unit:
-        grid.append(_txt(24, 38, unit, _fs(26), pal["dim"], "start", 600))
-    base_line = (f'<line x1="{_num(pad_x - 20)}" y1="{_num(base_y)}" x2="{_num(W - pad_x + 20)}" '
-                 f'y2="{_num(base_y)}" stroke="{pal["line"]}" stroke-width="3"/>')
+        grid.append(_txt(20, 36, unit, _fs(26), pal["dim"], "start", 600))
+    base_line = (f'<line x1="{_num(pad_x - 16)}" y1="{_num(base_y)}" x2="{_num(W - pad_x + 16)}" '
+                 f'y2="{_num(base_y)}" stroke="{pal["line"]}" stroke-width="2.5"/>')
     slot = plot_w / n
 
     if style == "col":
@@ -977,19 +977,19 @@ def _compile_chart(spec, sid, W, H, pal, st):
             iid = _layer_id(it, i, "i")
             tc, t_ink = item_tc(it, i)
             cx = pad_x + (i + 0.5) * slot
-            bw = min(slot * 0.56, 118)
+            bw = min(slot * 0.46, 104)
             ratio = min(1.0, float(it["value"]) / top_max)
             bh = max(6.0, plot_h * ratio)
             bx, by = cx - bw / 2, base_y - bh
             disp = it.get("display") or _fmt_val(it["value"])
             lbl_lines = _wrap(it["label"], (slot - 12) / _fs(28), 2)
-            lbl_svg = "".join(_txt(cx, base_y + 40 + li * 34, ln, _fs(28), pal["ink"], "middle", 600)
+            lbl_svg = "".join(_txt(cx, base_y + 42 + li * 34, ln, _fs(28), pal["ink"], "middle", 600)
                               for li, ln in enumerate(lbl_lines))
             body.append(lbl_svg)
             gid = f"dg-{sid}-el-{iid}"
             bar_id = f"dg-{sid}-bar-{iid}"
             inner = (f'<rect id="{bar_id}" x="{_num(bx)}" y="{_num(by)}" width="{_num(bw)}" '
-                     f'height="{_num(bh)}" rx="12" fill="{tc}"/>'
+                     f'height="{_num(bh)}" rx="5" fill="{tc}"/>'
                      + _txt(cx, by - 18, disp, _fs(32), t_ink, "middle", 700))
             body.append(f'<g id="{gid}" opacity="{_num(st.group_op(iid))}">{inner}</g>')
             el_groups[iid] = gid
@@ -1013,7 +1013,7 @@ def _compile_chart(spec, sid, W, H, pal, st):
         c2y = max(plot_top, min(base_y, c2y))
         d += f" C {_num(c1x)} {_num(c1y)}, {_num(c2x)} {_num(c2y)}, {_num(p2[0])} {_num(p2[1])}"
     line_svg = (f'<path id="{line_path_id}" d="{d}" fill="none" stroke="{pal["accent"]}" '
-                f'stroke-width="6" stroke-linecap="round" pathLength="1" stroke-dasharray="1" '
+                f'stroke-width="5" stroke-linecap="round" pathLength="1" stroke-dasharray="1" '
                 f'stroke-dashoffset="1"/>')
     for i, it in enumerate(items):
         iid = _layer_id(it, i, "i")
@@ -1021,12 +1021,12 @@ def _compile_chart(spec, sid, W, H, pal, st):
         px, py = pts[i]
         disp = it.get("display") or _fmt_val(it["value"])
         lbl_lines = _wrap(it["label"], max(2.5, (plot_w / n) / _fs(28)), 2)
-        lbl_svg = "".join(_txt(px, base_y + 40 + li * 34, ln, _fs(28), pal["ink"], "middle", 600)
+        lbl_svg = "".join(_txt(px, base_y + 42 + li * 34, ln, _fs(28), pal["ink"], "middle", 600)
                           for li, ln in enumerate(lbl_lines))
         body.append(lbl_svg)
         gid = f"dg-{sid}-el-{iid}"
-        inner = (f'<circle cx="{_num(px)}" cy="{_num(py)}" r="19" fill="{tc}" fill-opacity="0.22"/>'
-                 f'<circle cx="{_num(px)}" cy="{_num(py)}" r="10" fill="{tc}" stroke="{pal["surf"]}" stroke-width="3"/>'
+        inner = (f'<circle cx="{_num(px)}" cy="{_num(py)}" r="18" fill="{tc}" fill-opacity="0.18"/>'
+                 f'<circle cx="{_num(px)}" cy="{_num(py)}" r="9" fill="{tc}" stroke="{pal["bg"]}" stroke-width="3"/>'
                  + _txt(px, py - 28, disp, _fs(32), t_ink, "middle", 700))
         body.append(f'<g id="{gid}" opacity="{_num(st.group_op(iid))}">{inner}</g>')
         el_groups[iid] = gid
@@ -1055,20 +1055,20 @@ def _compile_formula(spec, sid, W, H, pal, st):
                          "note": (t.get("note") or "").strip() or None,
                          "tone": t.get("tone")})
     notes = [t for t in norm if t["note"] and not _is_operator(t["t"])]
-    eq_y = H * (0.25 if notes else 0.48)
+    eq_y = H * (0.215 if H > 700 else 0.25) if notes else H * 0.46
     avail_w = W - 120
-    fs = _fs(124 if W > 1200 else 108)
+    fs = _fs(136 if W > 1200 else 120)
     while fs >= 44:
         widths = []
         for t in norm:
             op = _is_operator(t["t"])
-            fs_t = _fs(fs * 0.80) if op else fs
+            fs_t = _fs(fs * 0.74) if op else fs
             t["_fs"], t["_op"] = fs_t, op
             widths.append(max(_tw_units(t["t"]) * fs_t * 1.08, fs_t * 0.8))
-        if sum(widths) + fs * 0.30 * (len(norm) - 1) <= avail_w:
+        if sum(widths) + fs * 0.26 * (len(norm) - 1) <= avail_w:
             break
         fs -= 4
-    gap = fs * 0.30
+    gap = fs * 0.26
     total_w = sum(widths) + gap * (len(norm) - 1)
     x_cur = (W - total_w) / 2.0
 
@@ -1083,33 +1083,37 @@ def _compile_formula(spec, sid, W, H, pal, st):
         under = ""
         if not t["_op"]:
             uw = min(w, _tw_units(t["t"]) * t["_fs"] + 12)
-            under = (f'<rect x="{_num(cx - uw / 2)}" y="{_num(eq_y + t["_fs"] * 0.30)}" '
-                     f'width="{_num(uw)}" height="7" rx="3.5" fill="{tc}" fill-opacity="0.85"/>')
+            under = (f'<rect x="{_num(cx - uw / 2)}" y="{_num(eq_y + t["_fs"] * 0.26)}" '
+                     f'width="{_num(uw)}" height="6" rx="3" fill="{tc}" fill-opacity="0.78"/>')
         token_svgs.append((t["id"], _txt(cx, eq_y, t["t"], t["_fs"], col, "middle", 700) + under))
         ids.append(t["id"])
 
     if notes:
         ncols = min(3, len(notes))
         nrows = math.ceil(len(notes) / ncols)
-        area_top = H * 0.41
-        area_h = H * 0.56
-        cgap = 26
-        cw = (W - 80 - (ncols - 1) * cgap) / ncols
-        ch = min(204, (area_h - (nrows - 1) * cgap) / nrows)
-        grid_x0 = (W - (ncols * cw + (ncols - 1) * cgap)) / 2.0
+        area_top = eq_y + max(88.0, H * 0.112)
+        area_h = H - area_top - 22
+        cgap = 22
+        cw = min(300.0, (W - 72 - (ncols - 1) * cgap) / ncols)
+        total_w_cards = ncols * cw + (ncols - 1) * cgap
+        grid_x0 = (W - total_w_cards) / 2.0
+        ch = min(218.0, (area_h - (nrows - 1) * cgap) / nrows)
+        grid_y0 = area_top + (area_h - (nrows * ch + (nrows - 1) * cgap)) / 2.0
+        note_fs, sym_fs = _fs(30), _fs(46)
         for k, t in enumerate(notes):
             r, c = divmod(k, ncols)
             cx0 = grid_x0 + c * (cw + cgap)
-            cy0 = area_top + (area_h - (nrows * ch + (nrows - 1) * cgap)) / 2 + r * (ch + cgap)
+            cy0 = grid_y0 + r * (ch + cgap)
             tc, t_ink = _tone_color(t["tone"], pal)
-            note_fs, sym_fs = _fs(30), _fs(40)
-            nlines = _wrap(t["note"], (cw - 44) / note_fs, 2)
-            y_note = cy0 + (124 if ch > 180 else 108) if len(nlines) == 1 else cy0 + 102
+            nlines = _wrap(t["note"], max(3.0, (cw - 56) / note_fs), 2)
+            y_note = cy0 + ch * 0.63
             card_parts[t["id"]] = (
-                f'<rect x="{_num(cx0)}" y="{_num(cy0)}" width="{_num(cw)}" height="{_num(ch)}" rx="20" '
-                f'fill="{pal["surf"]}" stroke="{tc}" stroke-opacity="0.52" stroke-width="2"/>'
-                + _txt(cx0 + 28, cy0 + 54, t["t"], sym_fs, t_ink, "start", 700)
-                + "".join(_txt(cx0 + 28, y_note + li * (note_fs + 8), ln, note_fs, pal["ink"], "start", 500)
+                f'<rect x="{_num(cx0)}" y="{_num(cy0)}" width="{_num(cw)}" height="{_num(ch)}" rx="14" '
+                f'fill="{pal["surf"]}" stroke="{tc}" stroke-opacity="0.34" stroke-width="1.5"/>'
+                f'<rect x="{_num(cx0)}" y="{_num(cy0 + 14)}" width="5" height="{_num(ch - 28)}" rx="2.5" '
+                f'fill="{tc}" fill-opacity="0.9"/>'
+                + _txt(cx0 + 32, cy0 + 66, t["t"], sym_fs, t_ink, "start", 700)
+                + "".join(_txt(cx0 + 32, y_note + li * (note_fs + 8), ln, note_fs, pal["ink"], "start", 500)
                           for li, ln in enumerate(nlines)))
 
     group_html, el_groups = [], {}
@@ -1124,36 +1128,41 @@ def _compile_formula(spec, sid, W, H, pal, st):
 def _compile_matrix(spec, sid, W, H, pal, st):
     cols, rows = spec["cols"], spec["rows"]
     ncols, nrows = len(cols), len(rows)
-    x0 = 36
+    x0 = 24
     total_w = W - 2 * x0
-    label_w = min(210, total_w * 0.22)
+    label_w = min(200, total_w * 0.22)
     col_w = (total_w - label_w) / ncols
-    head_h, row_gap = 88, 18
-    row_h = max(96, min(156, (H - 56 - head_h - row_gap - (nrows - 1) * row_gap) / nrows))
-    grid_h = head_h + row_gap + nrows * row_h + (nrows - 1) * row_gap
-    y0 = max(14, (H - grid_h) / 2.0)
+    head_h = 88
+    head_gap = 10
+    row_h = max(96.0, min(164.0, (H - 48 - head_h - head_gap) / nrows))
+    grid_h = head_h + head_gap + nrows * row_h
+    y0 = max(16, (H - grid_h) / 2.0)
+    head_base = y0 + head_h * 0.60
+    rule_y = y0 + head_h
 
     ids, el_groups, halos = [], {}, {}
-    body = [_txt(x0 + label_w / 2, y0 + head_h * 0.5 + 6, "维度", _fs(26), pal["dim"], "middle", 600)]
+    body = [_txt(x0 + 4, head_base - 2, "维度", _fs(26), pal["dim"], "start", 600),
+            f'<line x1="{_num(x0)}" y1="{_num(rule_y)}" x2="{_num(W - x0)}" y2="{_num(rule_y)}" '
+            f'stroke="{pal["line"]}" stroke-width="1.5"/>',
+            f'<line x1="{_num(x0)}" y1="{_num(rule_y)}" x2="{_num(x0 + 64)}" y2="{_num(rule_y)}" '
+            f'stroke="{pal["accent"]}" stroke-width="4"/>']
 
     for i, r in enumerate(rows):
         rid = _layer_id(r, i, "r")
         ids.append(rid)
-        ry = y0 + head_h + row_gap + i * (row_h + row_gap)
+        ry = rule_y + head_gap + i * row_h
         gid = f"dg-{sid}-el-{rid}"
         parts = [
-            f'<rect x="{_num(x0)}" y="{_num(ry)}" width="{_num(label_w - 8)}" height="{_num(row_h)}" '
-            f'rx="18" fill="{pal["surf2"]}" stroke="{pal["line"]}" stroke-width="1.5"/>',
-            _txt(x0 + (label_w - 8) / 2, ry + row_h / 2 + 11, r["label"], _fs(30), pal["ink"], "middle", 700),
+            f'<line x1="{_num(x0)}" y1="{_num(ry)}" x2="{_num(W - x0)}" y2="{_num(ry)}" '
+            f'stroke="{pal["line"]}" stroke-width="1.5"/>',
+            _txt(x0 + 4, ry + row_h * 0.5 + 10, r["label"], _fs(29), pal["dim"], "start", 700),
         ]
         for j in range(ncols):
             cx = x0 + label_w + j * col_w
-            vlines = _wrap(r["values"][j], max(3.0, (col_w - 36) / _fs(31)), 2)
-            parts.append(f'<rect x="{_num(cx + 8)}" y="{_num(ry)}" width="{_num(col_w - 16)}" '
-                         f'height="{_num(row_h)}" rx="18" fill="{pal["surf"]}" stroke="{pal["line"]}" stroke-width="1.5"/>')
-            y_first = ry + row_h / 2 + 11 - (len(vlines) - 1) * 20
+            vlines = _wrap(r["values"][j], max(3.0, (col_w - 40) / _fs(31)), 2)
+            y_first = ry + row_h * 0.5 + 11 - (len(vlines) - 1) * 20
             for li, ln in enumerate(vlines):
-                parts.append(_txt(cx + col_w / 2, y_first + li * 40, ln, _fs(31), pal["ink"], "middle", 600))
+                parts.append(_txt(cx + 20, y_first + li * 40, ln, _fs(31), pal["ink"], "start", 600))
         body.append(f'<g id="{gid}" opacity="{_num(st.group_op(rid))}">{"".join(parts)}</g>')
         el_groups[rid] = gid
 
@@ -1164,12 +1173,12 @@ def _compile_matrix(spec, sid, W, H, pal, st):
         gid = f"dg-{sid}-el-{cid}"
         halo_id = f"dg-{sid}-h-{cid}"
         inner = (
-            f'<rect x="{_num(cx + 6)}" y="{_num(y0)}" width="{_num(col_w - 12)}" height="{_num(head_h - 10)}" '
-            f'rx="18" fill="{pal["surf2"]}" stroke="{pal["accent"]}" stroke-opacity="0.5" stroke-width="2"/>'
+            f'<rect x="{_num(cx + 2)}" y="{_num(y0)}" width="{_num(col_w - 4)}" height="{_num(head_h - 14)}" '
+            f'rx="12" fill="{pal["surf"]}" fill-opacity="0.55"/>'
             f'<rect id="{halo_id}" x="{_num(cx + 2)}" y="{_num(y0 - 4)}" width="{_num(col_w - 4)}" '
-            f'height="{_num(head_h - 2)}" rx="22" fill="none" stroke="{pal["accent"]}" stroke-width="4" '
+            f'height="{_num(head_h - 8)}" rx="14" fill="none" stroke="{pal["accent"]}" stroke-width="3" '
             f'opacity="{_num(st.halo_op(cid))}"/>'
-            + _txt(cx + col_w / 2, y0 + head_h * 0.5 + 10, c, _fs(32), pal["ink"], "middle", 700))
+            + _txt(cx + 20, head_base, c, _fs(34), pal["ink"], "start", 700))
         body.append(f'<g id="{gid}" opacity="{_num(st.group_op(cid))}">{inner}</g>')
         el_groups[cid] = gid
         halos[cid] = halo_id

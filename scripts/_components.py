@@ -25,21 +25,67 @@ def esc(value):
     return _html.escape(str(value), quote=True)
 
 
-def split_title_html(title):
+def _title_lines(title, max_chars):
+    """把开屏标题切成行：先按预算定行数，再把字数均分，避免把词拆成锯齿。
+
+    逐字 span 是 inline-block，浏览器的 text-wrap:balance 对它们不生效——
+    7 字标题会被切成 3+4（"热量如 / 何变成电"），断点还落在词中间。这里按
+    模板的 titleCharsPerLine 先算行数（7 字、预算 6 → 2 行），再均分成
+    4+3（"热量如何 / 变成电"）：每行字数差不超过 1，读起来也更像刻意排的版。
+    行内若出现连续 ASCII 词/数字，尽量不把它拦腰截断（前后挪一位）。
+    """
+    text = str(title).strip()
+    n = len(text)
+    if not max_chars or n <= max_chars or n == 0:
+        return [text]
+    nlines = (n + max_chars - 1) // max_chars
+    base, rem = divmod(n, nlines)
+    sizes = [base + (1 if i < rem else 0) for i in range(nlines)]
+    lines, pos = [], 0
+    for i, size in enumerate(sizes):
+        end = pos + size if i < nlines - 1 else n
+        # 断点落在 ASCII 词内部时，向左右最近的空白挪一格（没有就不动）
+        if end < n and text[end - 1].isascii() and text[end - 1].isalnum() \
+                and text[end].isascii() and text[end].isalnum():
+            left = end
+            while left > pos and text[left - 1].isascii() and text[left - 1].isalnum():
+                left -= 1
+            right = end
+            while right < n and text[right].isascii() and text[right].isalnum():
+                right += 1
+            if left > pos and abs(left - end) <= abs(right - end):
+                end = left
+            elif right < n:
+                end = right
+        lines.append(text[pos:end])
+        pos = end
+    return lines or [text]
+
+
+def split_title_html(title, max_chars=None):
     """标题逐字拆成「裁窗 + 内层字」两层 span（.t-mk > .t-ch > .t-in）。
 
     与开屏 agenda 的揭示边同一套结构：字不透明、只被裁窗边推上来。
     空格也保留为 .t-sp，配合 white-space:pre 不能塌掉。
+    传 max_chars 时按均分折行，每个视觉行用一个 .t-line 块承载；
+    不传则整段一行（旧行为，库调用方不受影响）。
     """
-    out = []
-    for ch in str(title):
-        if ch.isspace():
-            out.append('<span class="t-mk"><span class="t-ch t-sp">'
-                       f'<span class="t-in">{esc(ch)}</span></span></span>')
-        else:
-            out.append('<span class="t-mk"><span class="t-ch">'
-                       f'<span class="t-in">{esc(ch)}</span></span></span>')
-    return "".join(out)
+    lines = _title_lines(title, max_chars) if max_chars else [str(title)]
+
+    def _chars(chunk):
+        out = []
+        for ch in chunk:
+            if ch.isspace():
+                out.append('<span class="t-mk"><span class="t-ch t-sp">'
+                           f'<span class="t-in">{esc(ch)}</span></span></span>')
+            else:
+                out.append('<span class="t-mk"><span class="t-ch">'
+                           f'<span class="t-in">{esc(ch)}</span></span></span>')
+        return "".join(out)
+
+    if len(lines) == 1:
+        return _chars(lines[0])
+    return "".join(f'<span class="t-line">{_chars(line)}</span>' for line in lines)
 
 
 def _kicker_line(tagline, cls):
@@ -94,7 +140,7 @@ def folio_html(chapter_no=None):
 
 
 def hero_cover_html(seg, rows, title_size, verse_html,
-                    chapter_no=None, chapter_total=None):
+                    chapter_no=None, chapter_total=None, title_chars_per_line=None):
     """开屏钩子页：巨型标题 + 章节横排。
 
     rows 来自渲染器的 `_agenda_rows("opening", …)`（(序号, 标题, 时长)）。
@@ -128,7 +174,7 @@ def hero_cover_html(seg, rows, title_size, verse_html,
            _kicker_line(tagline, "hero-kicker"),
            meta,
            sid, sid, title_size,
-           split_title_html(seg["title"]),
+           split_title_html(seg["title"], title_chars_per_line),
            chapters_html,
            verse_html)
     )

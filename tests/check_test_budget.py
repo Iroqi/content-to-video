@@ -206,7 +206,9 @@ TESTS = os.path.join(ROOT, "tests")
 # 产物级：无图档下组件页句子流窗口的令牌与规则必须钉回模板窗口高（修前 blocks
 # 文档示例整页一块都看不见）、标题断行落在标点上且行首不出闭标点且行宽×字号不
 # 越栏宽、有 kicker 的页刊头不再印第二遍栏目名（正文里同一句话只剩一处）。
-TOTAL_MAX_CASES = 2067
+# 2068：再并进一条（开屏标题改为按行分组揭示：两行两条补间、间隔等于 lineStagger、
+# 行内无 stagger 渗回，单行也带 .t-line 壳）——同在 ComponentLayouts，无新模块。
+TOTAL_MAX_CASES = 2068
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

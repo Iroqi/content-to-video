@@ -213,7 +213,9 @@ def split_title_html(title, lines=None):
         return "".join(out)
 
     if len(lines) == 1:
-        return _chars(lines[0])
+        # 单行也包一层 .t-line：揭示动效按「行」分组（一行一条补间），
+        # 选择器写成 .t-line:nth-child(k) 就不能有"单行没有这层壳"的例外。
+        return f'<span class="t-line">{_chars(lines[0])}</span>'
     return "".join(f'<span class="t-line">{_chars(line)}</span>' for line in lines)
 
 

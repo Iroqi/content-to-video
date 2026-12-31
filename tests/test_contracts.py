@@ -874,6 +874,44 @@ class ComponentLayouts(unittest.TestCase):
         self.assertEqual(COMP.fit_title("睡眠不是休息", avail, 152.0, floor, 3)[0],
                          ["睡眠不是休息"])
 
+    def test_hero_title_reveals_by_line_with_a_fixed_beat(self):
+        """开屏标题按**行**分组揭示：一行一条补间，行与行之间隔 lineStagger。
+
+        断行交给 fit_title 之后，标题可能是 1 行 5 字、也可能是 2 行 3+4。逐字错峰
+        的跨度 = 步长 ×（字数−1）会跟着字数走（同一模板在长标题上拖慢近一倍），
+        一行只剩两个字时更读不出"边"、像两个各自弹起的字。行级补间只认行数：
+        行内所有的字同起同落，行与行之间固定拍子，与每行几个字无关。
+        """
+        import re as _re
+        from html_renderer import generate_html
+        from _template import load_template
+
+        def _starts(title):
+            src = H.sample_source()
+            src.pop("opening_layout", None)   # 开屏走 hero 封面
+            src.pop("closing_layout", None)
+            src["opening_title"] = title
+            m = H.make_manifest(source=src, dur=3.0)
+            with contextlib.redirect_stderr(io.StringIO()):
+                html = generate_html(m, "audio/combined.wav",
+                                     images=H.sample_images(m),
+                                     aspect="portrait", theme="dark")
+            return html, [float(x) for x in _re.findall(
+                r'#opening \.hero-title \.t-line:nth-child\(\d+\) \.t-in",\{[^}]*\},([\d.]+)\)',
+                html)]
+
+        two_line_html, two = _starts("睡眠是记忆的外挂")      # 3 + 4 两行
+        self.assertEqual(len(two), 2, "两行标题应当正好两条行级补间")
+        beat = load_template()["animation"]["opening"]["hero"]["title"]["lineStagger"]
+        self.assertAlmostEqual(two[1] - two[0], beat, places=2)
+        # 行内不再逐字错峰（没有 stagger 参数渗回行级补间）
+        self.assertNotRegex(two_line_html,
+                            r'hero-title \.t-line:nth-child\(\d+\) \.t-in",\{[^}]*stagger')
+        one_html, one = _starts("记忆的三步")                 # 单行
+        self.assertEqual(len(one), 1, "单行标题只有一条补间")
+        # 单行也带 .t-line 壳：行级选择器不该有"单行没有这层"的例外
+        self.assertIn('<span class="t-line"><span class="t-mk">', one_html)
+
     def test_masthead_does_not_repeat_the_kicker(self):
         """刊头（栏目名）与题头小字（kicker）是同一层信息，只印一次。
 

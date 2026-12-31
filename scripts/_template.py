@@ -701,7 +701,7 @@ _TEMPLATE_JSON = r'''
     "opening": {
       "hero": {
         "kicker": {"delay": 0.12, "y": 14, "duration": 0.5, "ease": "power2.out"},
-        "title": {"delay": 0.22, "start": 0.34, "rise": 0.32, "duration": 0.72, "stagger": 0.032, "blur": 10, "blurDuration": 0.9, "ease": "expo.out"},
+        "title": {"delay": 0.22, "start": 0.34, "rise": 0.32, "duration": 0.72, "lineStagger": 0.10, "blur": 10, "blurDuration": 0.9, "ease": "expo.out"},
         "rule": {"delay": 0.58, "duration": 0.72, "ease": "expo.out"},
         "chapters": {"delay": 0.66, "y": 24, "duration": 0.45, "stagger": 0.07, "ease": "power3.out"},
         "recap": {"delay": 0.18, "y": 26, "duration": 0.5, "stagger": 0.08, "ease": "power3.out"}

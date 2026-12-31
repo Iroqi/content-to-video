@@ -3444,11 +3444,19 @@ def _hero_opening_lines(rc, card):
     if not hp:
         return []
     kk, tt, rr, cc = hp["kicker"], hp["title"], hp["rule"], hp["chapters"]
-    n_chars = max(1, len(re.sub(r"\s", "", str(card.seg.get("title") or ""))))
+    # 标题按**行**揭示，不按字：断行现在是 fit_title 算出来的（可能 1 行 5 字，也可能
+    # 2 行 3+4），逐字错峰的跨度就跟着字数走——同一份模板在长标题上把揭示拖长近一倍，
+    # 而且一行 2 字时"逐字"根本看不出是边、只剩两个各自弹起的字。按行分组之后，
+    # 揭示的时间只由行数决定，与每行有几个字无关：一行是一升、整行同时推上来站定。
+    # 不筛空行：nth-child 的序号必须与 DOM 里 .t-line 的次序一一对上。
+    title_lines = list(getattr(card, "title_lines", None) or []) \
+        or [str(card.seg.get("title") or "")]
+    n_lines = max(1, len(title_lines))
     n_rows = max(0, int(getattr(card, "agenda_row_count", 0) or 0))
+    beat = float(tt.get("lineStagger", 0.0))
     need = max(
         kk["delay"] + kk["duration"],
-        tt["delay"] + tt["duration"] + tt["stagger"] * max(0, n_chars - 1),
+        tt["delay"] + tt["duration"] + beat * max(0, n_lines - 1),
         rr["delay"] + rr["duration"],
         cc["delay"] + cc["duration"] + cc["stagger"] * max(0, n_rows - 1),
     )
@@ -3474,11 +3482,15 @@ def _hero_opening_lines(rc, card):
             f'{t + kk["delay"] * k:.2f})')
     rise_px = round(float(str(card.title_size).replace("px", "")) * float(tt["rise"]), 2)
     y0 = round(rise_px * (1.0 - fs), 2) if fs else rise_px
-    lines.append(
-        f'tl.from("#{sid} .hero-title .t-in",{{y:{y0},'
-        f'duration:{tt["duration"] * k:.2f},stagger:{tt["stagger"] * k:.3f},'
-        f'ease:"{tt["ease"]}"}},{t + tt["delay"] * k:.2f})'
-    )
+    # 一行一条补间：整行的字同起同落（行内不再错峰），行与行之间隔 lineStagger。
+    # 选择器走 .t-line:nth-child(k)（split_title_html 对单行也包壳，见那里的注释）。
+    for i in range(n_lines):
+        at = t + (tt["delay"] + beat * i) * k
+        lines.append(
+            f'tl.from("#{sid} .hero-title .t-line:nth-child({i + 1}) .t-in",'
+            f'{{y:{y0},duration:{tt["duration"] * k:.2f},'
+            f'ease:"{tt["ease"]}"}},{at:.2f})'
+        )
     b0 = round(float(tt["blur"]) * (1.0 - fs), 2) if fs else tt["blur"]
     lines.append(
         f'tl.from("#{sid} .hero-title",{{filter:"blur({b0}px)",'

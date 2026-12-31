@@ -433,13 +433,15 @@ class DiagramRenderAndTimeline(unittest.TestCase):
         m = re.search(r'<circle cx="([0-9.]+)" cy="([0-9.]+)" r="([0-9.]+)"', svg)
         self.assertIsNotNone(m, "中心圆核没生成")
         cx, cy, r = (float(g) for g in m.groups())
-        rules = re.findall(r'<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="3"', svg)
+        rules = re.findall(
+            r'<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)" '
+            r'rx="20" class="dg-node-card"', svg)
         self.assertEqual(len(rules), len(spec["nodes"]))
-        for rx0, ry0, rw in rules:
-            x0, y0, w = float(rx0), float(ry0), float(rw)
+        for rx0, ry0, rw, rh in rules:
+            x0, y0, w, h = float(rx0), float(ry0), float(rw), float(rh)
             dx = max(x0 - cx, 0.0, cx - (x0 + w))
-            dy = max(y0 - cy, 0.0, cy - (y0 + 3.0))
-            self.assertGreater(math.hypot(dx, dy), r, "中心圆压到节点块上了")
+            dy = max(y0 - cy, 0.0, cy - (y0 + h))
+            self.assertGreater(math.hypot(dx, dy), r, "中心圆压到节点卡片上了")
 
     def test_layers_keep_sub_text_in_short_landscape_band(self):
         # 横屏四层时每条带只有 ~123px 高，旧分支"带高不足就不排说明"会把

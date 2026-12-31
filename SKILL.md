@@ -16,10 +16,10 @@ description: 把文本、文档、网页或结构化资料做成带字幕、配�
 ```
 ```bash
 python scripts/run.py --source segments_source.json -o audio_output --until html
-# 没 key 自动 --no-tts 出预览（时长按字数估算、产物标 degraded）：打开 hf-project/index.html 看版式；配音后去掉 --until 才出片。
+# 装了 edge-tts 无 key 也直接用免费神经配音；没装 edge-tts 且无 MiMo key 才自动 --no-tts 预览。
 ```
 
-只有 `title` 与 `text` 是硬要求（`takeaway` 省了回退标题，`tagline` 省了槽位页兜底"补充阅读"，`kicker` 省了就没有标题上沿那行分类小字）。
+只有 `title` 与 `text` 是硬要求（`takeaway` 省了回退标题，`tagline` 省了不显示副标题，`kicker` 省了没有标题上沿分类小字）。
 **结构页按体裁加，不是默认件**：章节型（周报 / 宣传片 / 科普六步）才写 `opening`/`closing` 当钩子封面与带走清单（默认 hero 组件卡）；叙述展开型（故事 / 案例 / 影评）不写 `opening`，让首段第一句带钩子直接进场，见 `references/formats.md`「结构页按体裁路由」。这一步不用管 `layout`（默认槽位版式最稳，是省事的起点，不是限制）、配图（没图只是警告，槽位页照样出 HTML）、动画（版式自带；科普推演片建议第 1 步顺手写 `beats` 意图，见 `references/science.md`）。预览满意再补配图（`imagery.md`）、该演的段写 `beats`（`motion.md`）、节奏配色（`look.md`「动画：实现要点」）；**没有配音 key 时先看版式**。报错直接查下表，别通读文档。
 
 ## 这份文档怎么用
@@ -77,12 +77,12 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 | --- | --- | --- |
 | Python 3.9+（脚本只依赖标准库） | 全部脚本 | — |
 | Pillow（可选，建议装） | 配图尺寸与比例校验（`_media_size`） | 退回内置头解析，只认 PNG/JPEG/WebP/GIF，其余格式跳过"够不够大/被裁多少"两道告警 |
-| **`MIMO_API_KEY`（出片必需）** | TTS（仅支持 MiMo） | 定稿路径第 2 步失败（全部句子命中 `--resume` 缓存也要先有 key）；`--until html/check` 自动降级成无配音预览（`--no-tts`，产物标 degraded），`--dry-run` 不需要 |
+| 配音二选一：装 `edge-tts`（免费免 key）或设 **`MIMO_API_KEY`** | 配音（Edge 神经语音 / MiMo） | 默认有 MiMo key 用 MiMo，否则装了 `edge-tts` 自动用免费配音（真实配音+实测时间轴）；都没有时 `--until html/check` 自动 `--no-tts` 降级预览（产物标 degraded），正式出片 exit 1。可用 `--tts-provider` 或 `CTV_TTS_PROVIDER` 指定 |
 | FFmpeg（仅 `ffmpeg`，不需要 `ffprobe`） | 时长测量兜底、变速、混格式归一、配图完整性探测 | 第 2 步失败；配图探测降级为仅查存在性 |
 | **Node.js 22+**（CLI 的 `engines` 写死 `>=22`）+ `npx hyperframes` 及其 headless Chrome | 仅第 4 步渲染 | 版本不够在渲染前直接拦下；没装 Node 则出不了 MP4，前三步照常 |
 | **带 libx264 的 FFmpeg**（渲染侧需 **≥ 5.0**，与上面那个 ffmpeg 是同一个二进制） | 编码 mp4；音频封装（hyperframes 0.8.185 用 setts bsf 的 `duration` 选项，4.x 不支持） | 渲染跑到编码/混流那步才失败，日志是 `✗ MP4 H.264 encoder unavailable` 或 `Option 'duration' not found`；`doctor` 与 `tests/test_e2e_render.py` 会先替你问一句 |
 
-其它环境变量：`MIMO_TTS_MODEL`（默认 `mimo-v2.5-tts`）、`MIMO_BASE_URL`、`CTV_HYPERFRAMES_PACKAGE`（覆盖包名/版本，默认 `hyperframes@0.8.185`）。跨机逐帧一致用 `render --docker`，口径见 `references/rendering.md`「官方校验命令」。密钥优先级：命令行 > 环境变量 > `~/.config/ai-video/.env`，技能目录内 `.env` 不参与读取。
+其它环境变量：`MIMO_TTS_MODEL`（默认 `mimo-v2.5-tts`）、`MIMO_BASE_URL`、`CTV_EDGE_VOICE` / `CTV_EDGE_RATE` / `CTV_EDGE_PITCH`（Edge 音色/基速/音调）、`CTV_HYPERFRAMES_PACKAGE`（默认 `hyperframes@0.8.185`）。跨机逐帧一致用 `render --docker`，见 `references/rendering.md`「官方校验命令」。密钥优先级：命令行 > 环境变量 > `~/.config/ai-video/.env`。配音细节见 `references/tts_pipeline.md`「配音提供方：Edge 免费神经配音（免 key）与 MiMo」。
 
 GSAP 不随技能包分发：`gen_hyperframes.py` 依次从项目 `vendor/`、`~/.cache/content-to-video/vendor/`、CDN 取用（sha256 钉固），**新机器首次生成需联网**，之后离线；取不到 CDN 用 `--gsap-src` 指定本地文件。
 
@@ -126,12 +126,12 @@ python scripts/run.py --source SOURCE -o OUTPUT                # 定稿：TTS �
 
 - `--theme {dark,ember,paper}` 整期一个主题（默认 `dark`；`paper` 暖纸浅底、`ember` 暖夜深色，只换表面不碰版式几何，见 `look.md`「主题」）；`--aspect portrait|landscape` 两画幅。
 - `--workers` 同名不同义：`run.py` 的是**渲染抓帧**并行度，`pipeline.py` 的是 **TTS 并发**数。
-- `--until html` 是迭代档（出 HTML 即停、人工预览），`--until check` 停在官方门禁之后，`--until render`（默认）才出成片。前两档没 key 时**自动加 `--no-tts`**（报告记 skipped、产物标 degraded）；不给 `--until` 的定稿路径绝不降级——无声片不是成片。
+- `--until html` 是迭代档（出 HTML 即停、人工预览），`--until check` 停在官方门禁之后，`--until render`（默认）才出成片。前两档在既无 `MIMO_API_KEY` 又未装 `edge-tts` 时才**自动加 `--no-tts`**（产物标 degraded）；装了 `edge-tts` 无 key 也直接免费合成真实配音。正式出片绝不交付无声片。
 - **调试旗标一律不进交付，`--draft` 是它们的总开关**：一次放行占位 / ease / 缺 src 降级 / 渲染 best-effort（比例/对比度/字号本就只 warn，`repeat:-1` 仍折有限遍）。`--until html` 之外带它们跑渲染在入口 exit 2；安全类、根尺寸缺失与画布缺图等 error 在 draft 下仍拦。差异由 `production_report` 的 `draft` 标记与 skipped 清单点名。`check_svg.py` 同样吃 `--draft`。
 
 探索期改观感不必动版式常量：`--set 键=值` 临时改一个视觉参数（可重复，如 `--set animation.animate.duration=0.8`，键是 `scripts/_template.py` 的叶子路径）。它只在本次进程生效，定稿的取值写回 `_template.py`。
 
-缺图处理：段落在 images.json 里没有映射键时只在真要渲染时拦（exit 2），`--until html` 只警告；**满幅版式（`layout:"canvas"`）除外**，那几页缺图连预览 HTML 都出不来，一律 exit 2。想在图没画完之前先看编排用 `--until html --placeholder-missing`（占位 SVG 顶一张）。映射的 `src` 文件不存在则连 `--until html` 也拦，`--draft` 下降级放行（报告留痕）；`--until images` 只看覆盖率、不拦。**没有生图能力**（连 SVG 也画不出）时加 `--slot-no-image`：槽位段缺图不再留空图槽，改由句子流铺满内容区，照旧能出成片（日志 `[notice]` 点名哪几段降级，见 `imagery.md`「无图降级档」）。
+缺图处理：槽位段在 images.json 缺映射时**默认由 Auto-Viz 接管**（按句意在原图槽生成 stat 大数字 / compare 对照 / steps 步骤 / spotlight 观点视觉中心，随句点亮且有频谱动效），HTML 与渲染照常放行；加 `--require-images` 恢复缺图 `exit 2` 严格闸。**满幅版式（`layout:"canvas"`）除外**，缺图连预览 HTML 都出不来、一律 exit 2。想在缺图时改走纯字幕铺满而非 Auto-Viz，加 `--slot-no-image`（日志 `[notice]` 点名，见 `imagery.md`「无图降级档」）。`src` 文件不存在仍连 `--until html` 也拦（`--draft` 下降级放行）；`--until images` 只看覆盖率不拦。
 
 字段集封闭（三份 JSON 的未知键即报错）只留一个草稿位：`_` 开头的键不生效、不进任何产物，但放行并打 `[notice]`。渲染之后还有一道**成片时长闸**（exit 4）：量一次成片实际时长与 manifest 的 `total_duration` 对账（容差 `max(1s, 2%)`）；短于容差拦下交付，长于容差与量不到只 `[warn]`。
 

@@ -2049,8 +2049,8 @@ def _main(argv=None):
                               "截断）。", file=sys.stderr)
                     sys.exit(1)
         else:
-            print(f"[warn] --images 文件不存在: {args.images}，本次渲染将不带配图"
-                  f"（纯文字版兜底）。请确认路径是否正确（示例："
+            print(f"[warn] --images 文件不存在: {args.images}，槽位缺图段将由 Auto-Viz "
+                  f"自动生成视觉中心。请确认路径是否正确（示例："
                   f"--images hf-project/images.json）。", file=sys.stderr)
 
     # 配图覆盖率提示（只提示不阻断）：内容段落（seg…）没有配图映射
@@ -2069,9 +2069,9 @@ def _main(argv=None):
                   f"（句子流铺满内容区）：{', '.join(_slot_only)}", file=sys.stderr)
     if _uncovered:
         print(f"[warn] {len(_uncovered)} 个段落没有配图映射: "
-              f"{', '.join(_uncovered)}——若是没找到合适的图或漏配，请按第 3 步"
-              f"在两种形式（ImageGen / SVG）中选型补图（见 references/imagery.md）"
-              f"后重跑；仅当段落内容性质确实不需要图时才保留无图。", file=sys.stderr)
+              f"{', '.join(_uncovered)}——缺图槽位段默认由 Auto-Viz 自动生成视觉中心；"
+              f"若想用实拍/手绘图替换，请按第 3 步补图并更新 images.json"
+              f"（见 references/imagery.md）。", file=sys.stderr)
 
     # GSAP 取用：显式 --gsap-src 直接写进 HTML 引用（不校验），否则走
     # ensure_local_gsap 的钉固取用链（链路与"永不写远程 URL"见其 docstring）。

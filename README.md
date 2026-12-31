@@ -11,7 +11,7 @@
 | 步 | 输入 | 产出 | 谁在做 |
 | --- | --- | --- | --- |
 | 1 写稿 | 信源（链接 / 文件 / 正文） | `segments_source.json` | agent 整理 |
-| 2 配音 | 稿件 | `timing_manifest.json`（逐句时间轴）＋ WAV | MiMo TTS |
+| 2 配音 | 稿件 | `timing_manifest.json`（逐句时间轴）＋ WAV | MiMo TTS 或免费 Edge 神经配音 |
 | 3 配图 | 稿件 ＋ 时间轴 | `images.json` ＋ `images/*.svg\|png\|mp4` | ImageGen 或手绘 SVG |
 | 4 出片 | 以上全部 | `hf-project/index.html` → `out.mp4` ＋ 生产报告 | 本地脚本 ＋ Hyperframes |
 
@@ -22,19 +22,19 @@
 | 依赖 | 用途 | 缺了会怎样 |
 | --- | --- | --- |
 | Python 3.9+ | 全部脚本（**只依赖标准库**） | — |
-| **`MIMO_API_KEY`** | 配音（外部付费 TTS，整条链唯一的付费依赖） | 出片路径硬停在第 2 步；`--until html/check` 自动降级为无配音预览，见下节 |
+| **Edge TTS（免费免 key）或 `MIMO_API_KEY`** | 配音（二选一） | `pip install edge-tts` 后无 key 也能免费配音；设了 `MIMO_API_KEY` 则默认优先 MiMo。两者都没配时 `--until html/check` 才自动降级无配音预览 |
 | **ffmpeg**（**要带 libx264**；渲染侧还需 **≥ 5.0**） | 音频处理、时长测量、编码 mp4 | 第 2 步失败；缺编码器时渲染跑到最后一跳才报 `✗ MP4 H.264 encoder unavailable`；ffmpeg 4.x 会在音频封装阶段报 `Option 'duration' not found`（hyperframes 0.8.185 的 setts bsf 需要 5.0+） |
 | **Node.js 22+** ＋ headless Chrome | 仅第 4 步渲染（默认 `hyperframes@0.8.185`） | 出不了 MP4，前三步照常 |
 | Pillow（可选，建议装） | 判"配图够不够大、会被裁掉多少" | 退回内置头解析，只认 PNG/JPEG/WebP/GIF；AVIF/HEIC/TIFF 跳过这两道告警 |
 
 ```bash
-pip install -r requirements.txt          # 只有可选的 Pillow
+pip install -r requirements.txt          # 装 Pillow 与免费 edge-tts 神经配音
 export MIMO_API_KEY=...                  # 或 ~/.config/ai-video/.env，优先级：命令行 > 环境变量 > 该文件
 ```
 
-**`MIMO_API_KEY` 只卡出片，不卡预览。** 没有 key 时 `--until html/check` 自动走 `--no-tts`：时间轴按字数估算、产物标 `degraded`，用来反复看版式不花一分钱。只有要成片的那条路径才硬停——**无声片不是成片**。
+**配音不再绑死付费 key。** 装上 `edge-tts` 后即使没有 `MIMO_API_KEY`，预览和正式出片都会自动走免费微软神经配音（真实语音、实测逐句时间轴），也可显式加 `--tts-provider edge` 或 `--tts-provider mimo` 指定提供方。Edge 音色用 `CTV_EDGE_VOICE` 覆盖（预置音色冰糖/茉莉/苏打/白桦会自动映射到对应中文声线）。只有既无 key 又未装 `edge-tts` 时，`--until html/check` 才自动走 `--no-tts` 估算预览（产物标 `degraded`），正式出片绝不用无声片充数。缺图方面，槽位段默认由 **Auto-Viz** 自动生成数据/对照/步骤/观点视觉中心并放行出片，加 `--require-images` 恢复严格补图闸；满幅 `canvas` 页缺图始终硬拦。
 
-其它环境变量：`MIMO_TTS_MODEL`（默认 `mimo-v2.5-tts`）、`MIMO_BASE_URL`、`CTV_HYPERFRAMES_PACKAGE`（覆盖渲染 CLI 的包名/版本）。
+其它环境变量：`MIMO_TTS_MODEL`（默认 `mimo-v2.5-tts`）、`MIMO_BASE_URL`、`CTV_TTS_PROVIDER`、`CTV_EDGE_VOICE` / `CTV_EDGE_RATE`、`CTV_HYPERFRAMES_PACKAGE`（覆盖渲染 CLI 的包名/版本）。
 
 GSAP 不随技能包分发：生成时依次从项目 `vendor/`、`~/.cache/content-to-video/vendor/`、CDN 取用（sha256 钉固）。**新机器首次生成需联网**，之后离线；取不到 CDN 用 `--gsap-src` 指本地文件。
 
@@ -51,7 +51,7 @@ GSAP 不随技能包分发：生成时依次从项目 `vendor/`、`~/.cache/cont
 
 ```bash
 python scripts/run.py --source segments_source.json -o audio_output --until html
-# 没有 key 也能跑：自动降级成无配音预览。打开 hf-project/index.html 看版式。
+# 装了 edge-tts 无需 key 直接免费配音；未装时才自动降级成无配音预览。打开 hf-project/index.html 看版式。
 ```
 
 **结构页不是默认件**：`opening` / `closing` 是 agenda 目录/小结卡，适合章节型稿件；叙述展开型（故事、案例、影评）不写 `opening`，让第一段第一句直接进场——见 `references/formats.md`「结构页按体裁路由」。

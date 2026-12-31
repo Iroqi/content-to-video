@@ -288,35 +288,35 @@ _TEMPLATE_JSON = r'''
         "whoGap": 12
       },
       "title": {
-        "top": 80,
+        "top": 88,
         "fontSize": 64,
         "maxLines": 2,
         "kicker": {
           "fontSize": 28,
-          "tracking": 0.22,
-          "ruleWidth": 30,
-          "ruleGap": 12,
-          "marginBottom": 16
+          "tracking": 0.08,
+          "ruleWidth": 22,
+          "ruleGap": 10,
+          "marginBottom": 12
         }
       },
       "tagline": {
         "fontSize": 32,
         "marginTop": 8,
-        "lineHeight": 1.25,
+        "lineHeight": 1.35,
         "indent": 18,
-        "tickWidth": 8
+        "tickWidth": 6
       },
       "image": {
         "width": 980,
         "height": 735,
         "bottomGapToVerse": 50,
-        "borderRadius": 6,
+        "borderRadius": 24,
         "marginSide": 0,
-        "glow": 40,
-        "compareGap": 14
+        "glow": 24,
+        "compareGap": 16
       },
       "subtitle": {
-        "fontSize": 42,
+        "fontSize": 40,
         "relay": 0.32
       },
       "progressBar": {
@@ -400,25 +400,25 @@ _TEMPLATE_JSON = r'''
         "guardSize2": 54,
         "kicker": {
           "fontSize": 28,
-          "tracking": 0.16,
-          "ruleWidth": 22,
-          "ruleGap": 9,
+          "tracking": 0.06,
+          "ruleWidth": 20,
+          "ruleGap": 10,
           "marginBottom": 12
         }
       },
       "tagline": {
         "fontSize": 28,
         "marginTop": 16,
-        "lineHeight": 1.3,
+        "lineHeight": 1.4,
         "indent": 22,
-        "tickWidth": 8
+        "tickWidth": 6
       },
       "image": {
         "width": 1067,
         "height": 800,
-        "borderRadius": 12,
-        "glow": 40,
-        "compareGap": 14
+        "borderRadius": 24,
+        "glow": 24,
+        "compareGap": 16
       },
       "textCol": {
         "width": 613,
@@ -492,44 +492,38 @@ _TEMPLATE_JSON = r'''
     }
   },
   "glow": {
-    "title": 18,
-    "agendaTitle": 30,
-    "image": 64,
-    "imageAccentMix": 34,
-    "accentMix": 34
+    "title": 10,
+    "agendaTitle": 20,
+    "image": 32,
+    "imageAccentMix": 22,
+    "accentMix": 28
   },
   "bg": {
-    "grainOpacity": 3.5,
-    "gridMaskStart": 22,
-    "gridMaskEnd": 78,
-    "cornerGlowAlpha": 8,
-    "vignette": 34
+    "grainOpacity": 2.5,
+    "gridMaskStart": 24,
+    "gridMaskEnd": 80,
+    "cornerGlowAlpha": 7,
+    "vignette": 28
   },
   "surface": {
     "cardFillMix": 2,
     "cardRadius": 16,
-    "mediaPad": 10,
-    "mediaRadius": 8,
-    "mediaShadowBlur": 56,
-    "mediaShadowY": 18,
-    "mediaShadowDark": 46,
-    "mediaGlowAlpha": 8,
-    "titleAccentRule": 0.34
+    "mediaPad": 6,
+    "mediaRadius": 22,
+    "mediaShadowBlur": 40,
+    "mediaShadowY": 14,
+    "mediaShadowDark": 40,
+    "mediaGlowAlpha": 5
   },
   "frame": {
-    "title": {
-      "barHeight": 4,
-      "barMix": 78,
-      "underlineMix": 46
-    },
     "image": {
-      "ringMix": 34,
+      "ringMix": 20,
       "ringInset": 1,
-      "topSheen": 10,
-      "bottomShade": 42,
-      "shadowBlur": 56,
-      "shadowY": 26,
-      "shadowMix": 30
+      "topSheen": 8,
+      "bottomShade": 30,
+      "shadowBlur": 36,
+      "shadowY": 18,
+      "shadowMix": 18
     },
     "agenda": {
       "rowDividerMix": 10,
@@ -551,9 +545,9 @@ _TEMPLATE_JSON = r'''
   },
   "subtitle": {
     "focus": {
-      "future": 0.62,
-      "past": 0.45,
-      "ratio": 0.726,
+      "future": 0.4,
+      "past": 0.28,
+      "ratio": 0.7,
       "scale": 0.94,
       "blur": 0.02
     },
@@ -773,12 +767,12 @@ _TEMPLATE_JSON = r'''
   },
   "typography": {
     "fontFamily": "\"Noto Sans CJK SC\", \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK JP\", sans-serif",
-    "displayFamily": "\"Noto Serif CJK SC\", \"Noto Serif SC\", \"Source Han Serif SC\", \"Songti SC\", \"Noto Serif CJK JP\", \"Noto Sans CJK SC\", serif",
+    "displayFamily": "\"Noto Sans CJK SC\", \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK JP\", sans-serif",
     "monoStack": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Consolas, \"Courier New\", monospace",
-    "titleWeight": 700,
-    "taglineWeight": 600,
-    "titleLineHeight": 1.42,
-    "titleTracking": "-0.02em"
+    "titleWeight": 800,
+    "taglineWeight": 500,
+    "titleLineHeight": 1.4,
+    "titleTracking": "-0.025em"
   }
 }
 '''

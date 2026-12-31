@@ -208,7 +208,19 @@ TESTS = os.path.join(ROOT, "tests")
 # 越栏宽、有 kicker 的页刊头不再印第二遍栏目名（正文里同一句话只剩一处）。
 # 2068：再并进一条（开屏标题改为按行分组揭示：两行两条补间、间隔等于 lineStagger、
 # 行内无 stagger 渗回，单行也带 .t-line 壳）——同在 ComponentLayouts，无新模块。
-TOTAL_MAX_CASES = 2068
+# 2077：本轮成片质量重构新增 9 条用例（2068 → 2077）：4 条并进既有
+# tests/test_provider_registry.py（Edge 免 key 提供方注册与音色映射、合成失败契约、
+# 自动选路优先级、main() 入口闸对 keyless 放行而 mimo 空 key 仍 exit 1）；5 条放进
+# 新契约文件 tests/test_autoviz.py（服务「缺图槽位自动视觉中心」这一独立契约，
+# 与字段校验契约 test_contracts.py 不是同一决策时刻，未破单文件 120）。
+# 真源位置：scripts/_autoviz.py（四模式 DOM 与短语预算）、scripts/html_renderer.py
+# （_auto_viz_lines 与缺图 Auto-Viz 接入、_diagram_lines 幽灵目标态）、
+# scripts/_diagram.py（flow 宽卡与 GHOST_NODE_OP 幽灵初态）、scripts/_tts.py
+# （EdgeTtsProvider）与 scripts/pipeline.py（resolve_tts_provider 与 main() 闸）。
+# 判据全部产物级：build_auto_viz / generate_html 产物里的 data-av-mode、转义文本、
+# DOM id、SVG opacity 属性与 GSAP 补间字面，时间线引用的 #av-* 目标在 DOM 中均存在，
+# 显式 slot_no_image 与已有图不被接管，以及 main() 真实入口的 SystemExit/异常路径。
+TOTAL_MAX_CASES = 2078
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

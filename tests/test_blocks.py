@@ -188,7 +188,7 @@ class BlockRender(unittest.TestCase):
         # 第 1 块（index 1）映射到第 1 句区间：句子布局 3 句 / 2 块 →
         # si = (1*3)//2 = 1，起点 = 第 2 句 start_time + 0.08 错峰
         t1 = float(seg["sentences"][1]["start_time"]) + 0.08
-        self.assertIn(f'#seg1 .block-item:nth-child(2)",{{opacity:0,y:22,'
+        self.assertIn(f'#seg1 .block-item:nth-child(2)",{{opacity:0.42,y:20,'
                       f'duration:0.45,ease:"power3.out"}},{t1:.2f}', html)
 
 

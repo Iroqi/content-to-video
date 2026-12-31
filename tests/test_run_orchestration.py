@@ -311,10 +311,12 @@ class Gates(unittest.TestCase):
         self.addCleanup(self.h.cleanup)
 
     def test_missing_images_block_render_exit2(self):
+        # 严格模式 --require-images：缺图在生成 HTML 前 exit 2；
+        # 默认模式由 Auto-Viz 接管槽位缺图、放行出片（见下方不带 flag 的用例）。
         with self.assertRaises(SystemExit) as cm:
-            self.h.invoke([])
+            self.h.invoke(["--require-images"])
         self.assertEqual(cm.exception.code, 2)
-        self.assertIsNone(self.h.gen_argv, "缺图必须拦在生成 HTML 之前")
+        self.assertIsNone(self.h.gen_argv, "严格缺图闸必须拦在生成 HTML 之前")
 
     def test_until_images_exits_zero_before_gate(self):
         out, _ = self.h.invoke(["--until", "images"])
@@ -920,10 +922,14 @@ class SlotNoImageReachesTheOrchestrator(unittest.TestCase):
                         f"放行没在报告里留痕：{rep['skipped']}")
 
     def test_without_the_flag_slot_missing_still_blocks(self):
+        # 默认（不带 --slot-no-image）：Auto-Viz 接管缺图槽位、不再硬拦；
+        # 报告仍如实记录缺图数并写明 Auto-Viz 接管留痕。
         with mock.patch.object(R, "node_version_gate", lambda: ("ok", "")):
-            with self.assertRaises(SystemExit) as cm:
-                self.h.invoke([])
-        self.assertEqual(cm.exception.code, 2)
+            self.h.invoke([])
+        rep = self.h.report()
+        self.assertEqual(rep["images"]["missing"], 1)
+        self.assertTrue(any("Auto-Viz" in s for s in rep["skipped"]),
+                        f"Auto-Viz 接管要在报告里留痕：{rep['skipped']}")
 
 
 class CheckFramesFlag(unittest.TestCase):

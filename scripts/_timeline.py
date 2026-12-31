@@ -41,7 +41,7 @@ def speed_marker_value(speed):
 
 # ── 跨脚本默认值──────────────────────────────────────────────────
 # "默认 TTS 倍速"的入口一律从这里取，改时只改这一处。
-DEFAULT_SPEED = 1.5
+DEFAULT_SPEED = 1.2
 # 默认输出帧率：run.py 的 --fps、gen_hyperframes 的 --fps 与 html_renderer
 # generate_html(fps=) 都从这里取。此前这三处各写一份字面量 24，改一处会让
 # HTML 的 data-fps、渲染命令的 --fps 与库调用方的默认互相漂移，而三者都不报错。

@@ -184,10 +184,14 @@ class HasTtsKey(unittest.TestCase):
             self.assertTrue(P.has_tts_key())
 
     def test_empty_key_is_absent(self):
+        # 无 MiMo key 且 edge-tts 也未安装时才算"配不了音"；若 edge-tts 可用，
+        # 它本身就是免 key 的配音通道，has_tts_key 必须答 True。
         with mock.patch.object(P, "load_env", lambda: {}), \
-                mock.patch.object(P, "make_client",
-                                  lambda provider, key, base: object()):
+                mock.patch.object(P, "edge_tts_available", lambda: False):
             self.assertFalse(P.has_tts_key())
+        with mock.patch.object(P, "load_env", lambda: {}), \
+                mock.patch.object(P, "edge_tts_available", lambda: True):
+            self.assertTrue(P.has_tts_key())
 
     def test_unknown_provider_is_not_a_key(self):
         """provider 名写错时 make_client 抛 ValueError——这里要答"没有 key"，

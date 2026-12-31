@@ -469,8 +469,8 @@ const focusTable = () => {
   const rRaw = parseFloat(cs.getPropertyValue("--ctv-focus-ratio"));
   const sRaw = parseFloat(cs.getPropertyValue("--ctv-focus-scale"));
   const bRaw = parseFloat(cs.getPropertyValue("--ctv-focus-blur"));
-  const fut = isFinite(fRaw) && fRaw > 0 && fRaw <= 1 ? fRaw : 0.62;
-  const past = isFinite(pRaw) && pRaw > 0 && pRaw <= fut ? pRaw : 0.45;
+  const fut = isFinite(fRaw) && fRaw > 0 && fRaw <= 1 ? fRaw : 0.4;
+  const past = isFinite(pRaw) && pRaw > 0 && pRaw <= fut ? pRaw : 0.28;
   const r = isFinite(rRaw) && rRaw > 0 && rRaw < 1 ? rRaw : past / fut;
   const s = isFinite(sRaw) && sRaw > 0 && sRaw <= 1 ? sRaw : 0.94;
   // 景深是**加法**不是乘法：每远一档多 blur 个 em（高斯半径按离焦距离线性增长，

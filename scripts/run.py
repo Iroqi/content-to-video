@@ -406,6 +406,7 @@ _HIDDEN_OPTIONS = frozenset({
     "--allow-degraded", "--allow-best-effort", "--placeholder-missing",
     "--on-fail", "--allow-ease", "--allow-infinite-loop",
     "--voice-style", "--gap", "--check-frames", "--slot-no-image",
+    "--tts-provider", "--require-images",
     "--render-resume", "--html-project",
     "--bgm", "--bgm-volume", "--bgm-fade", "--no-loudnorm", "--loudnorm-target",
 })
@@ -446,11 +447,10 @@ def _build_parser(show_all=False):
         usage="run.py --source <segments_source.json> [选项]",
         description="信源转视频一键编排（薄组合层）。默认只列常用参数，"
                     "调参与逃生口用 --help-all。",
-        epilog="TTS 凭据不从本 CLI 传入，由 pipeline 从环境/用户级 .env 读取："
-               "MIMO_API_KEY（必需）、MIMO_BASE_URL、MIMO_TTS_MODEL。"
-               "完整取值与优先级见 pipeline.py --help 与 references/tts_pipeline.md。\n"
-               "全部调参与逃生口参数（渲染调参 / 音频后处理 / 低配兜底 / --allow-*）"
-               "见：run.py --help-all")
+        epilog="配音二选一：设 MIMO_API_KEY（MiMo 音色），或 pip install edge-tts"
+               "（免费微软神经配音，无需 key，自动接管）。\n"
+               "调参/逃生口参数见 run.py --help-all；"
+               "TTS 细节见 references/tts_pipeline.md。")
     parser.add_argument("--source", default=None, help="segments_source.json 路径")
     parser.add_argument("--html-project", default=None, metavar="DIR",
                         help="已有 Hyperframes 项目（自带 index.html）：跳过写稿/TTS/生成，"
@@ -545,6 +545,13 @@ def _build_parser(show_all=False):
                         help=f"语速倍率（默认 {DEFAULT_SPEED:g}，透传给 pipeline）")
     parser.add_argument("--voice-id", default=list_voice_ids()[0], choices=list_voice_ids(),
                         help="音色 ID（默认使用预置音色列表第一项，透传给 pipeline）")
+    parser.add_argument("--tts-provider", default=None, choices=list(pipeline.PROVIDER_NAMES),
+                        help=f"TTS 提供方（{', '.join(pipeline.PROVIDER_NAMES)}；不填时："
+                             "有 MIMO_API_KEY 用 mimo，否则装了 edge-tts 自动用免费神经配音 edge）")
+    parser.add_argument("--require-images", action="store_true",
+                        help="严格配图模式：槽位段缺图时在出片前退出（退出码 2）。"
+                             "默认关闭——缺图槽位段会自动生成数据/对照/要点视觉中心（Auto-Viz），"
+                             "不再留空槽；满幅 canvas 段无论开关都缺图硬拦")
     # 下面四个只在显式给出时才透传：不给就由 pipeline 用自己的默认值，run.py
     # 不复制第二份默认值（两处各写一份必然漂移）。--voice-style 参与句子音频
     # 指纹，改动会让受影响句子在 --resume 下重新合成。
@@ -819,6 +826,8 @@ def main():
     # --speed / --voice-id 有 argparse 默认值也要永远透传：否则 resume 指纹
     # 依赖两边默认值恰好相同。
     tts_args += ["--speed", str(args.speed), "--voice-id", args.voice_id]
+    if args.tts_provider is not None:
+        tts_args += ["--tts-provider", args.tts_provider]
     # 空串是**显式声明**，不是"没给"：它表示"这一段不要任何风格指令"，而 pipeline
     # 里段/轮级的 voice_style 判据就是按这个口径写的（用 `is not None` 而非 `or`）。
     # 这里若按真值判，空串就被吃成"退回 pipeline 默认播报文案"——作者写下的"不要
@@ -851,8 +860,9 @@ def main():
     # 而这里问的是"有没有钱配音"。
     if args.until in ("html", "check") and not args.dry_run \
             and not pipeline.has_tts_key():
-        print("\n[run] 未检测到 MIMO_API_KEY：TTS 跳过，按估算时长出预览"
-              "（产物标记 degraded，不可直接渲染；补上 key 后重跑会自动重合成）",
+        print("\n[run] 未检测到可用配音（无 MIMO_API_KEY 且未装 edge-tts）：TTS 跳过，"
+              "按估算时长出预览（产物标记 degraded，不可直接渲染；补上 key 或 "
+              "pip install edge-tts 后重跑会自动合成真人声）",
               flush=True)
         tts_args.append("--no-tts")
         _REPORT.setdefault("skipped", []).append("TTS（无 API key，预览档按估算时长）")
@@ -954,13 +964,18 @@ def main():
                       + " 缺图不阻断——槽位段改由句子流铺满内容区（画面会素一些，"
                         "报告里点名这几段）。", file=sys.stderr)
             missing_keys = _canvas_missing
-        if missing_keys:
-            print("[run] 以下段落还没有定稿配图："
-                  + ", ".join(missing_keys) + "。\n"
-                  "请按第 3 步补图：ImageGen 生图、手绘 SVG 矢量示意图"
-                  "，把文件放进 "
-                  f"{images_dir}。\n"
-                  f"然后在 {images_json} 写好各段映射后重跑本命令。",
+        _slot_keys = [s for s in missing_keys if s not in _canvas_missing]
+        if _slot_keys and not args.require_images:
+            print("[run] 以下槽位段还没有定稿配图："
+                  + ", ".join(_slot_keys) + "——由 Auto-Viz 自动生成数据/对照/"
+                  "要点/金句视觉中心，继续生成 HTML 与成片（要强制补图可加 "
+                  "--require-images；仍可往 " + images_json + " 补图替换）。",
+                  file=sys.stderr)
+            _REPORT["skipped"].append("缺图槽位段由 Auto-Viz 视觉中心接管")
+        elif _slot_keys:
+            print("[run] 以下段落还没有定稿配图（--require-images 要求全部补图）："
+                  + ", ".join(_slot_keys) + f"。\n请把图放进 {images_dir} 并在 "
+                  f"{images_json} 写好映射后重跑。",
                   file=sys.stderr)
         if _canvas_missing and (args.placeholder_missing or args.draft):
             print("[run] 其中 " + ", ".join(_canvas_missing)
@@ -979,13 +994,18 @@ def main():
             _write_report(_report_path())
             _print_report_summary()
             sys.exit(2)
-        if missing_keys and args.until == "render" and not args.draft:
+        # Auto-Viz 默认接管缺图槽位段：只有显式 --require-images 或满幅 canvas
+        # 缺图才在定稿渲染前拦下。缺图事实仍在 report.images 里照实记录。
+        blocking = [s for s in missing_keys
+                    if args.require_images or s in _canvas_missing]
+        if blocking and args.until == "render" and not args.draft:
+            if not args.require_images:
+                print("[run] 其中满幅画布段缺图（" + ", ".join(_canvas_missing)
+                      + "）仍必须补图；槽位段已交由 Auto-Viz 自动生成视觉中心。",
+                      file=sys.stderr)
             _write_report(_report_path())
             _print_report_summary()
             sys.exit(2)
-        if missing_keys:
-            print("[run] 继续生成 HTML 供预览（渲染前必须补齐上面这些段）。",
-                  file=sys.stderr)
 
     # TTS 的 silence fallback 不是“渲染成功”就能掩盖的降级状态。默认阻断交付；
     # 显式 --allow-degraded 才允许继续，且 production_report 会保留可机器读取的

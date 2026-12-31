@@ -18,10 +18,14 @@
 `synthesize` 一个方法（不是抽象基类）：测试里的 Fake 客户端、以及将来
 接 edge-tts / 本地模型这类"根本没有 base_url"的实现，都不必继承任何东西。
 """
+import asyncio
 import base64
 import binascii
+import importlib.util
 import json
+import os
 import re
+import subprocess
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
@@ -285,11 +289,122 @@ class MimoTtsProvider(MimoTtsClient, BaseTtsProvider):
     needs_api_key = True
 
 
+# ── Edge 免费神经音色（无 key、零额度成本）─────────────────────────────────
+# 8 枚 MiMo 预置音色映射到听感最接近的微软神经音色，既有稿件与 --voice-id 契约
+# 一个字都不用改。edge_tts 是可选依赖（懒加载）：没装时给一条人话安装命令，
+# 不让 ModuleNotFoundError 裸 traceback 穿透管线。
+DEFAULT_EDGE_VOICE = "zh-CN-YunxiNeural"
+EDGE_MODEL_NAME = "edge-neural"
+EDGE_VOICE_MAP = {
+    "冰糖": "zh-CN-XiaoyiNeural",
+    "茉莉": "zh-CN-XiaoxiaoNeural",
+    "苏打": "zh-CN-YunxiNeural",
+    "白桦": "zh-CN-YunjianNeural",
+    "Mia": "en-US-JennyNeural",
+    "Chloe": "en-US-AriaNeural",
+    "Milo": "en-US-GuyNeural",
+    "Dean": "en-US-ChristopherNeural",
+}
+_EDGE_VOICE_RE = re.compile(r"^[a-z]{2}-[A-Za-z0-9-]+Neural$")
+
+
+def edge_tts_available():
+    """edge-tts 包是否已安装（不发起任何网络请求）。"""
+    return importlib.util.find_spec("edge_tts") is not None
+
+
+def resolve_edge_voice(voice_id=None, model=None):
+    """决定一句 edge 配音实际使用的微软音色名（纯函数）。"""
+    env_voice = os.environ.get("CTV_EDGE_VOICE", "").strip()
+    if env_voice and _EDGE_VOICE_RE.match(env_voice):
+        return env_voice
+    m = (model or "").strip()
+    if _EDGE_VOICE_RE.match(m):
+        return m
+    if voice_id and _EDGE_VOICE_RE.match(voice_id):
+        return voice_id
+    return EDGE_VOICE_MAP.get(voice_id or "") or DEFAULT_EDGE_VOICE
+
+
+async def _collect_edge_mp3(text, voice, rate, pitch, timeout):
+    """流式收集一句 edge-tts 音频字节；超时抛 TimeoutError（可重试类）。"""
+    import edge_tts
+    comm = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
+    chunks = bytearray()
+
+    async def _consume():
+        async for item in comm.stream():
+            if isinstance(item, dict) and item.get("type") == "audio":
+                data = item.get("data")
+                if data:
+                    chunks.extend(data)
+
+    await asyncio.wait_for(_consume(), timeout=timeout)
+    return bytes(chunks)
+
+
+class EdgeTtsProvider(BaseTtsProvider):
+    """微软 edge-tts 神经配音：不需要 API key，协议上仍返回 WAV 字节。
+
+    合成与变速严格分工：edge 本身按自然原速（rate 默认 +0%）出声，语速倍率
+    完全交给管线既有的 ffmpeg atempo（保证 `.spd` 缓存口径与时长测量一致），
+    不在提供方里再做一层隐性变速。MP3 流转 WAV 也走 ffmpeg 管道，不落临时文件。
+    """
+
+    label = "edge"
+    needs_api_key = False
+
+    def __init__(self):
+        # 在构造时记录实际可用性，让 --dry-run / 探针阶段就能读到 label 与
+        # needs_api_key；真正缺包在 synthesize 时按确定性失败报错并给安装命令。
+        self.available = edge_tts_available()
+
+    def synthesize(self, text, voice_id, voice_style, model, timeout):
+        if not edge_tts_available():
+            raise BadAudioResponseError(
+                "edge 提供方需要 edge-tts：请先执行 pip install edge-tts "
+                "（或安装 requirements.txt），也可改用 --tts-provider mimo")
+        voice = resolve_edge_voice(voice_id, model)
+        rate = os.environ.get("CTV_EDGE_RATE", "+0%").strip() or "+0%"
+        pitch = os.environ.get("CTV_EDGE_PITCH", "+0Hz").strip() or "+0Hz"
+        if not re.match(r"^[+-]\d+%$", rate) or not re.match(r"^[+-]\d+Hz$", pitch):
+            raise BadAudioResponseError(
+                f"edge rate/pitch 格式不合法：rate={rate!r} pitch={pitch!r}"
+                "（应为 +0% / -10Hz 形式）")
+        timeout_s = max(5.0, float(timeout or 30.0))
+        try:
+            mp3 = asyncio.run(_collect_edge_mp3(text, voice, rate, pitch, timeout_s))
+        except TimeoutError:
+            raise
+        except Exception as e:
+            # 网络/端点异常（连接重置、服务超时等）：交给管线统一重试裁决
+            # （is_non_retryable 不带 status_code → 可重试）。
+            raise RuntimeError(f"edge-tts 合成失败（{type(e).__name__}: {e}）") from e
+        if not mp3:
+            raise BadAudioResponseError(f"edge-tts 返回了空音频（音色 {voice}）")
+        from _audio import get_ffmpeg
+        try:
+            proc = subprocess.run(
+                [get_ffmpeg(), "-hide_banner", "-loglevel", "error",
+                 "-i", "pipe:0", "-f", "wav", "-ac", "1", "-ar", "24000",
+                 "-c:a", "pcm_s16le", "pipe:1"],
+                input=mp3, capture_output=True, timeout=min(60.0, timeout_s))
+        except (OSError, subprocess.SubprocessError) as e:
+            raise BadAudioResponseError(f"edge 音频转 WAV 失败（ffmpeg 不可用：{e}）") from e
+        wav = proc.stdout or b""
+        if proc.returncode != 0 or not wav.startswith(b"RIFF") or len(wav) < 1000:
+            detail = (proc.stderr or b"").decode("utf-8", "replace")[:200]
+            raise BadAudioResponseError(
+                f"edge 音频转 WAV 失败（ffmpeg rc={proc.returncode}）：{detail}")
+        return wav
+
+
 #: 名字 → (构造类, 该提供方是否认 base_url 这个参数)。
 #: 第三项不是装饰：本地提供方没有 base_url，硬塞一个进去只会在日志里
 #: 打出一个"看着像在用某个端点"的假地址。
 PROVIDERS = {
     "mimo": (MimoTtsProvider, True),
+    "edge": (EdgeTtsProvider, False),
 }
 
 #: `--tts-provider` 的取值顺序（= --help 里的展示顺序）。

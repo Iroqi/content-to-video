@@ -27,57 +27,53 @@ import re
 # 区分，新加的下划线键容易被误当成配色。
 _THEMES = {
     "dark": {
-        # 编辑主义暖夜：像一本深夜印的杂志——不是冷蓝科技屏，而是暖纸被灯打亮。
-        # 三层背景：右上角一束暖灯（`spot_light`），中段一条暗暖带，四角沉到墨黑。
-        # 色温统一偏暖（R>G>B），让整片读作"纸上的东西"而不是"屏幕里的东西"。
-        # 所有色标都必须是 6 位小写十六进制：theme_bg_stops 靠它做文字对比度校验，
-        # rgba() 写法会被扫描漏掉（那等于把文字对比度校验关掉）。
-        "bg_gradient": ("radial-gradient(150% 115% at 82% -18%,#241c16 0%,#171310 36%,transparent 72%),"
-                        "radial-gradient(110% 80% at 8% 106%,#171310 0%,transparent 62%),"
-                        "linear-gradient(180deg,#161210 0%,#100d0b 50%,#0a0807 100%)"),
-        # 网格色是中性暖灰（不承担"这段是什么颜色"，那是氛围光的活），极淡：
-        # 编辑版式靠**留白与比例**分层，不靠网格显形。
-        "grid_color": "rgba(236,214,180,0.04)",
-        # 正文是暖白（#f4ecdf），像印在米色纸上的墨——比冷白柔一档，不刺眼。
-        "text_color": "#f3ebdc",
+        # 现代深空墨蓝（Obsidian Navy）：冷蓝黑渐变给霓虹/琥珀 accent 留足彩度对比，
+        # 不再用暖泥褐底色（旧底色叠 accent 后容易显脏、显旧报纸感）。
+        # 所有色标都必须是 6 位小写十六进制：theme_bg_stops 靠它做文字对比度校验。
+        "bg_gradient": ("radial-gradient(150% 115% at 82% -18%,#1a2b4d 0%,#101b33 36%,transparent 72%),"
+                        "radial-gradient(110% 80% at 8% 106%,#132544 0%,transparent 62%),"
+                        "linear-gradient(180deg,#0e172b 0%,#0a1120 50%,#060a14 100%)"),
+        "grid_color": "rgba(156,190,255,0.045)",
+        "text_color": "#f3f7ff",
+        "ambienceAlpha": 13,
+        "ambienceWarmAlpha": 8,
     },
     "paper": {
-        # 暖纸版面：像一本摊开的书。纸面从右上柔白落到边缘暖灰，墨黑正文。
+        # 清透瓷白：微冷中性白底 + 深墨蓝正文，投影/明亮场景比暖黄纸更干净。
         "bg_gradient": (
-            "radial-gradient(150% 115% at 82% -18%,#fffdf8 0%,#fbf6ea 36%,transparent 72%),"
-            "radial-gradient(110% 80% at 8% 106%,#f7f0df 0%,transparent 62%),"
-            "linear-gradient(180deg,#fdfaf2 0%,#f8f2e4 48%,#efe6d3 100%)"),
-        "grid_color": "rgba(70,54,32,0.05)",
-        "text_color": "#1a140c",
-        "vignette": 6,
-        "grainOpacity": 3,
+            "radial-gradient(150% 115% at 82% -18%,#ffffff 0%,#f7faff 36%,transparent 72%),"
+            "radial-gradient(110% 80% at 8% 106%,#eef4ff 0%,transparent 62%),"
+            "linear-gradient(180deg,#fafcff 0%,#f2f6fd 48%,#e7eef9 100%)"),
+        "grid_color": "rgba(20,36,70,0.045)",
+        "text_color": "#101a2e",
+        "vignette": 5,
+        "grainOpacity": 2.5,
         "cornerGlowAlpha": 6,
-        # 纸面上 accent 光晕会读成"脏"：浅色主题把氛围光压到几乎不可见。
-        "ambienceAlpha": 4,
-        "ambienceWarmAlpha": 3,
+        "ambienceAlpha": 5,
+        "ambienceWarmAlpha": 4,
     },
     "ember": {
-        # 朱砂暖夜：更浓的红铜调，适合人物与叙事——像戏台的灯落在纸上。
+        # 戏剧绯夜：深梅红黑底，适合人物、冲突与强情绪叙事。
         "bg_gradient": (
-            "radial-gradient(150% 115% at 82% -18%,#3a2019 0%,#241713 34%,transparent 72%),"
-            "radial-gradient(110% 80% at 8% 106%,#1e1411 0%,transparent 62%),"
-            "linear-gradient(180deg,#1c1210 0%,#130c0a 48%,#080505 100%)"),
-        "grid_color": "rgba(240,205,170,0.045)",
-        "text_color": "#f7efe3",
-        "vignette": 50,
-        "grainOpacity": 6,
+            "radial-gradient(150% 115% at 82% -18%,#3d1b32 0%,#251223 34%,transparent 72%),"
+            "radial-gradient(110% 80% at 8% 106%,#241224 0%,transparent 62%),"
+            "linear-gradient(180deg,#1d101d 0%,#140b15 48%,#09050b 100%)"),
+        "grid_color": "rgba(255,200,220,0.045)",
+        "text_color": "#fff3f7",
+        "vignette": 44,
+        "grainOpacity": 5,
         "cornerGlowAlpha": 12,
     },
 }
 DEFAULT_THEME = "dark"
-_DEFAULT_ACCENT = "#e0a458"
+_DEFAULT_ACCENT = "#f5b942"
 # 下标即"弧上的位置"（0 = 开场冷调，3 = 中段最暖，7 = 收束最冷）——顺序是有
 # 语义的，`tests/check_numbers.py` 不锁它，但 `_ARC_CYCLE` 依赖它。改顺序等于
 # 改全片色温走向，改之前先看一遍 test_arc_accent 里的期望序列。
 # 编辑主义色板：低饱和、暖调为骨、冷调只做开场与收束——像印刷杂志的油墨色。
 _ACCENT_PALETTE = [
-    "#8ba7b0", "#9ec08a", "#7fb3a8", "#e8a45c",
-    "#f0d38a", "#db9aa8", "#b592d6", "#d97a63",
+    "#60a5fa", "#34d399", "#2dd4bf", "#fb923c",
+    "#fcd34d", "#f472b6", "#a78bfa", "#f87171",
 ]
 # 一条完整弧 = 开场一支 → 中段偏暖 → 收束回到冷调。8 支色板上走 6 步，
 # 跳过的是 1（#9ec08a 与 2 的青色太近，进入弧里读成"同一段"）与 6（紫，

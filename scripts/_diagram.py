@@ -45,6 +45,7 @@ TONES = ("accent", "cool", "warm", "good", "warn", "bad", "muted")
 
 MIN_FONT_PX = 28          # 与官方 hyperframes craft 28px 字下限对齐（_fs 统一兜底）
 DIM_OPACITY = 0.62        # 显式 focus 聚光时未聚焦元素保留的不透明度（仍保证可读）
+GHOST_NODE_OP = 0.40      # flow 节点卡未轮到时保留的结构轮廓不透明度（随句点亮到 1.0）
 _ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,23}$")
 _OPS = frozenset("=+-−×÷*/≈→←<>≤≥")
 
@@ -602,15 +603,18 @@ def _rect_border_point(cx, cy, w, h, tx, ty):
 class _SceneState:
     """初始可见/聚焦集合与后续 timeline 共用的查表（写进 SVG 初始属性）。"""
 
-    def __init__(self, ids, cues, has_focus, dim_others=False):
+    def __init__(self, ids, cues, has_focus, dim_others=False, ghost_ids=None):
         self.ids = list(ids)
         self.visible0, self.focused0 = _initial_states(self.ids, cues)
         self.has_focus = has_focus
         self.dim_others = dim_others
+        self.ghost_ids = set(ghost_ids or ())
 
     def group_op(self, eid):
         if eid not in self.visible0:
-            return 0.0
+            # flow 节点卡未轮到时保留幽灵轮廓：链路结构从首帧完整可读，
+            # 旁白念到该节点再提亮到 1.0，避免中前段版面留下大块隐形洞。
+            return GHOST_NODE_OP if eid in self.ghost_ids else 0.0
         if (self.dim_others and self.has_focus and self.focused0
                 and eid not in self.focused0):
             return DIM_OPACITY
@@ -624,22 +628,22 @@ class _SceneState:
 
 
 # ── flow ───────────────────────────────────────────────────────────────────
-# 版式语汇：印刷信息图。节点不再画"圆角卡片"，而是一块"栏头"——
-# 顶部一条 tone 细规（rule）+ 衬线主标 + 等宽副标，块内不加底色与描边；
-# 连线细到 2.4px、箭头收成窄楔形；边标签是压在线上的一段等宽小字（无胶囊框）。
-# 这样做不是换皮：卡片把版面切成一个个孤立的盒子，读者的眼睛被迫在框间跳；
-# 去掉框之后，规线负责"起头"、留白负责"分组"、连线负责"关系"，
-# 三层信息各归其位，版面才读得像一张图，而不是一张流程图软件的截图。
-_FLOW_RULE_H = 3.0        # 节点顶部 tone 规线粗细
-_FLOW_RULE_GAP = 15.0     # 规线底到主标字顶
-_FLOW_LBL_FS = 34.0       # 主标字号（衬线）
-_FLOW_SUB_FS = 27.0       # 副标字号（等宽）
-_FLOW_PAD_X = 16.0        # 文本左右各留的呼吸（决定节点盒宽）
-_FLOW_PAD_B = 10.0        # 末行字底到盒底的余量
+# 现代功能节点卡：统一的圆角卡片（实体底色 + 细描边 + 顶部内缩 accent 短杠），
+# 主标居中黑体、副标 tone 色；连线**连到卡片边界**而不是文字宽度的估算值——
+# 旧"去卡片化"只剩一根规线加漂浮文字，箭头停在文字边缘外，读成半成品线框。
+# 卡片底色直接取 pal["surf"]/["surf2"]（diagram_palette 已保证 ink 对比度 ≥4.8）。
+_FLOW_RULE_H = 4.0        # 卡片内顶部 accent 短杠厚度
+_FLOW_RULE_GAP = 14.0     # 短杠底到主标字顶
+_FLOW_LBL_FS = 34.0       # 主标字号
+_FLOW_SUB_FS = 28.0       # 副标字号
+_FLOW_PAD_X = 26.0        # 文本左右内边距（决定节点盒宽）
+_FLOW_PAD_B = 22.0        # 末行字底到卡片底边的余量
+_FLOW_PAD_T = 20.0        # 卡片顶边到短杠的余量
+_FLOW_RADIUS = 20         # 卡片圆角（测试按 class="dg-node-card" 与 rx 定位）
 
 
 def _flow_node_box(nd, max_w):
-    """算一个 flow 节点的文本折行与盒尺寸（盒 = 规线 + 主标 + 副标，无边框）。"""
+    """算一个 flow 节点卡的文本折行与盒尺寸（完整卡片外盒，含圆角内边距）。"""
     lbl_fs = _fs(_FLOW_LBL_FS)
     sub_fs = _fs(_FLOW_SUB_FS)
     lines = _wrap(nd["label"], max(2.0, (max_w - 2 * _FLOW_PAD_X) / lbl_fs), 2)
@@ -648,26 +652,27 @@ def _flow_node_box(nd, max_w):
     sw = _tw_units(sub) * sub_fs if sub else 0.0
     w = min(max_w, max(tw, sw) + 2 * _FLOW_PAD_X)
     lh = lbl_fs * 1.24
-    h = (_FLOW_RULE_H + _FLOW_RULE_GAP + len(lines) * lh
+    h = (_FLOW_PAD_T + _FLOW_RULE_H + _FLOW_RULE_GAP + len(lines) * lh
          + ((sub_fs * 1.34 + 6.0) if sub else 0.0) + _FLOW_PAD_B)
     return lines, sub, w, h, lbl_fs, sub_fs
 
 
 def _flow_node_svg(nd, sid, x, y, w, h, lines, sub, lbl_fs, sub_fs, pal, st,
-                   align="start"):
-    """一个节点的 SVG：顶部 tone 规线 + 衬线主标 + 等宽副标（无底、无框）。
-
-    align：DAG 用 start（栏头左齐，像表头），环流用 middle（绕圆心对称）。
-    """
+                   align="middle"):
+    """一个节点卡的 SVG：圆角底卡 + 顶部 accent 短杠 + 居中主标 + 副标。"""
     nid = nd["id"]
     tc, t_ink = _tone_color(nd.get("tone"), pal)
     halo_id = f"dg-{sid}-h-{nid}"
     x0, y0 = x - w / 2, y - h / 2
-    rule = (f'<rect x="{_num(x0)}" y="{_num(y0)}" width="{_num(w)}" '
-            f'height="{_num(_FLOW_RULE_H)}" fill="{tc}"/>')
+    card = (f'<rect x="{_num(x0)}" y="{_num(y0)}" width="{_num(w)}" '
+            f'height="{_num(h)}" rx="{_FLOW_RADIUS}" class="dg-node-card" '
+            f'fill="{pal["surf"]}" stroke="{tc}" stroke-opacity="0.42" stroke-width="1.8"/>')
+    rule = (f'<rect x="{_num(x0 + 22)}" y="{_num(y0 + _FLOW_PAD_T - 6)}" '
+            f'width="{_num(max(24.0, w - 44))}" height="{_num(_FLOW_RULE_H)}" '
+            f'rx="2" fill="{tc}"/>')
     lh = lbl_fs * 1.24
-    first_y = y0 + _FLOW_RULE_H + _FLOW_RULE_GAP + lbl_fs * 0.86
-    tx = x0 if align == "start" else x
+    first_y = y0 + _FLOW_PAD_T + _FLOW_RULE_H + _FLOW_RULE_GAP + lbl_fs * 0.86
+    tx = x if align == "middle" else x0
     lbl_svg = "".join(
         _txt(tx, first_y + li * lh, ln, lbl_fs, pal["ink"], align, 700, cls="dg-lbl")
         for li, ln in enumerate(lines))
@@ -675,11 +680,12 @@ def _flow_node_svg(nd, sid, x, y, w, h, lines, sub, lbl_fs, sub_fs, pal, st,
     if sub:
         sy = first_y + (len(lines) - 1) * lh + sub_fs * 1.3 + 4
         sub_svg = _txt(tx, sy, sub, sub_fs, t_ink if nd.get("tone") else pal["dim"],
-                       align, 500, cls="dg-mono")
-    halo = (f'<rect id="{halo_id}" x="{_num(x0 - 14)}" y="{_num(y0 - 12)}" '
-            f'width="{_num(w + 28)}" height="{_num(h + 26)}" rx="8" fill="{tc}" '
-            f'fill-opacity="0.12" opacity="{_num(st.halo_op(nid))}"/>')
-    inner = halo + rule + lbl_svg + sub_svg
+                       align, 600, cls="dg-mono")
+    halo = (f'<rect id="{halo_id}" x="{_num(x0 - 10)}" y="{_num(y0 - 10)}" '
+            f'width="{_num(w + 20)}" height="{_num(h + 20)}" rx="{_FLOW_RADIUS + 6}" '
+            f'fill="{tc}" fill-opacity="0.12" stroke="{tc}" stroke-opacity="0.65" '
+            f'stroke-width="2" opacity="{_num(st.halo_op(nid))}"/>')
+    inner = halo + card + rule + lbl_svg + sub_svg
     gid = f"dg-{sid}-el-{nid}"
     return f'<g id="{gid}" opacity="{_num(st.group_op(nid))}">{inner}</g>', gid, halo_id
 
@@ -720,12 +726,11 @@ def _compile_flow(spec, sid, W, H, pal, st):
             ths[nid] = th
             _l, _s, nw, nh, _a, _b = boxes[nid]
             pos[nid] = (cx + rx * math.cos(th), cy + ry * math.sin(th), nw, nh)
-        # 连线端点收到"字框"而不是栏宽盒：环流上栏宽比字宽出一截，
-        # 用栏宽当锚点会让箭头停在离字很远的半空。
+        # 连线端点收到节点卡外边界：有实体卡片后，箭头落在卡片边缘上才是
+        # 完整链路；停在文字边缘会在卡片内部留下一段悬空线。
         anchor_w = {}
         for nd in nodes:
-            _l, _s2, _w, _h, lfs, _f = boxes[nd["id"]]
-            anchor_w[nd["id"]] = max(_tw_units(ln) for ln in _l) * lfs + 30
+            anchor_w[nd["id"]] = boxes[nd["id"]][2]
         for ei, e in enumerate(edges):
             eid = e.get("id") or f"e{ei}"
             th0, th1 = ths[e["from"]], ths[e["to"]]
@@ -786,6 +791,9 @@ def _compile_flow(spec, sid, W, H, pal, st):
             if wide:
                 band = (W - 2 * pad) / max(1, R)
                 nw = min(300.0, band * 0.62)
+            elif m == 1:
+                # 竖屏单层单节点：卡宽放到画幅 ~73%，不再挤成 45% 宽的细柱
+                nw = min(680.0, W - 2 * pad - 96)
             else:
                 nw = min(420.0, (W - 2 * pad - (m - 1) * 40) / m)
             for nid in col:
@@ -825,8 +833,7 @@ def _compile_flow(spec, sid, W, H, pal, st):
 
         anchor_w = {}
         for nd in nodes:
-            _l, _s2, _w, _h, lfs, _f = boxes[nd["id"]]
-            anchor_w[nd["id"]] = max(_tw_units(ln) for ln in _l) * lfs + 2 * _FLOW_PAD_X
+            anchor_w[nd["id"]] = boxes[nd["id"]][2]
         back_i = 0
         for ei, e in enumerate(edges):
             eid = e.get("id") or f"e{ei}"
@@ -906,8 +913,8 @@ def _compile_flow(spec, sid, W, H, pal, st):
             extra = ' pathLength="1" stroke-dashoffset="1"'
             draw_paths[eid] = pid
         path_svg = (f'<path id="{pid}" d="{d}" fill="none" stroke="{tc}" '
-                    f'stroke-width="2.4" stroke-linecap="round"{extra}/>')
-        head_svg = "" if dashed else _arrow_head(ex, ey, ang, tc, 11)
+                    f'stroke-width="3" stroke-linecap="round"{extra}/>')
+        head_svg = "" if dashed else _arrow_head(ex, ey, ang, tc, 13)
         lbl_svg = ""
         if e.get("label"):
             fs = _fs(28)
@@ -926,8 +933,7 @@ def _compile_flow(spec, sid, W, H, pal, st):
         x, y, w, h = pos[nid]
         lines, sub, nw, nh, lbl_fs, sub_fs = boxes[nid]
         svg, gid, halo_id = _flow_node_svg(nd, sid, x, y, w, h, lines, sub,
-                                           lbl_fs, sub_fs, pal, st,
-                                           "middle" if cycle else "start")
+                                           lbl_fs, sub_fs, pal, st, "middle")
         node_groups.append(svg)
         el_groups[nid] = gid
         halos[nid] = halo_id
@@ -1375,7 +1381,8 @@ def diagram_col_html(seg, title_size, kicker_row, chapter_html, verse_html, ac, 
     # 自动编排只做「逐拍累加揭示 + 当前节点聚光环」，不把已经讲过的节点压灰；
     # 只有作者显式写 cues 时才启用 dim_others 聚光模式。
     dim_others = bool(spec.get("cues"))
-    st = _SceneState(ids, cues, has_focus, dim_others)
+    ghost_ids = {n["id"] for n in spec["nodes"]} if kind == "flow" else set()
+    st = _SceneState(ids, cues, has_focus, dim_others, ghost_ids=ghost_ids)
     body_svg, halos, draw_paths, bars = _COMPILERS[kind](spec, sid, W, H, pal, st)
 
     svg_html = (
@@ -1415,6 +1422,7 @@ def diagram_col_html(seg, title_size, kicker_row, chapter_html, verse_html, ac, 
         "halos": halos, "draw_paths": draw_paths, "bars": bars,
         "has_focus": has_focus, "dim_others": dim_others, "note_cues": note_cues,
         "op0": {eid: st.group_op(eid) for eid in ids},
+        "ghost": sorted(ghost_ids),
         "hop0": {eid: st.halo_op(eid) for eid in halos},
         "vis0": sorted(st.visible0),
     }

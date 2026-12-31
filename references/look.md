@@ -8,11 +8,11 @@
 
 | 主题 | 观感 | 底色 | 什么时候用 |
 | --- | --- | --- | --- |
-| `dark` | 暖墨深底 | 暖夜渐变 | 默认；知识/观点 |
-| `paper` | 暖纸浅底、墨黑字 | `#fffdf8 → #efe6d3` | 散文/书评/观点类，像一本杂志 |
-| `ember` | 朱砂暖夜 | 暖褐近黑 | 访谈/故事，比 dark 烈 |
+| `dark` | 深空墨蓝、无衬线黑体 | 深墨蓝渐变 | 默认；知识/科技/观点 |
+| `paper` | 清透瓷白、深墨字 | `#ffffff → #e7eef9` | 散文/书评/观点 |
+| `ember` | 戏剧绯夜、梅红点缀 | 梅红黑渐变 | 访谈/故事，比 dark 烈 |
 
-主题只换表面（底色渐变 / 网格 / 正文色 / 暗角与颗粒浓度），**版式几何不动**：注册表是 `scripts/_theme.py` 的 `_THEMES`，`--theme` 与它同源（写错直接报错）。
+主题只换底色渐变/网格/正文色/光晕浓度，**版式几何不动**；真源 `scripts/_theme.py` 的 `_THEMES`（写错即报错）。
 
 ## 画面结构
 
@@ -42,7 +42,7 @@ verse 句子流（竖屏钉底；横屏排在左文字栏末、随栏垂直居�
 | 版式 | 哪一页 | 画面 |
 | --- | --- | --- |
 | `hero` | **结构性页默认**（opening / closing） | 开场**钩子封面**：巨型标题 + 章节横排 + 强调线，标题从半程起点推到落位（首帧就有半张脸）。收尾**带走清单**：大序号 + 结论 + `→` CTA 行 |
-| `statement` | 内容段（可不配图） | 一页站一句话：巨型标题 + 强调线 + 等宽 tagline |
+| `statement` | 内容段（可不配图） | 一页站一句话：巨型标题 + 强调线 + 无衬线副标 |
 | `points` | 内容段（可不配图，**必带 `points`**） | 大标题 + 编号短结论列表（2–6 条、每条 ≤18 字） |
 | `blocks` | 内容段（可不配图，**必带 `blocks`**） | 标题 + 场景块栈：stat 大数字 / quote 引文 / bullets 清单 / steps 步骤 / compare 对照，1–4 块、按句落位 |
 
@@ -66,7 +66,7 @@ hero 开屏（新默认）的编排真源 `animation.opening.hero`：标题从�
 
 ### 氛围与底色
 
-- 每段 accent 派生氛围光、槽位外发光、tagline 刻度条与进度条辉光（经 `color-mix`）——**选 accent 时注意它染整帧**；`bare-media` 的 SVG 槽位不吃外发光与描边。**背景网格中性无相**，浓度按**成片**定在页底 1.20:1（别信浏览器预览）。外观比例收在 `_template.py` 的 `glow`、`frame`、`bg`、`surface` 四块，渲染器单源注入 `--ctv-glow-*` / `--ctv-fr-*` / `--ctv-bg-*` / `--ctv-sf-*`，CSS 不写字面比例——测试双向核对每枚令牌都有注入且都被消费。**卡片内多一道光照层**：`.seg-card::after` 叠主光（`ambience.*`）、第二道暖光、右下角 accent 回光（`bg.cornerGlowAlpha`）与暗角（`bg.vignette`）；根层另有颗粒伪元素 `body::after`（SVG feTurbulence）与 `.micro`（15px 点阵）——颗粒必须是伪元素（真实元素会被审计探针改成可命中、挡掉文字）。**媒体取景框**：`.seg-image` 自身是带 `padding:--ctv-sf-media-pad` 的板（圆角、深投影、accent 柔光），图片/视频/SVG 各自裁内圆角。**卡片内框**：`.seg-card>.grid` 内收 `--ctv-sf-card-radius` 的圆角内晕——卡片本身不切角。**句子流暗垫（仅竖屏）**：`.verse::before` 渐隐到底色，垫层要 `.verse` 是层叠上下文（`isolation`）。
+- 每段 accent 派生氛围光、槽位外发光、tagline 刻度条与进度条辉光（经 `color-mix`）——**选 accent 时注意它染整帧**；`bare-media` 的 SVG 槽位不吃外发光与描边。**背景网格中性无相**，浓度按**成片**定在页底 1.20:1（别信浏览器预览）。外观比例收在 `_template.py` 的 `glow`、`frame`、`bg`、`surface` 四块，渲染器单源注入 `--ctv-glow-*` / `--ctv-fr-*` / `--ctv-bg-*` / `--ctv-sf-*`，CSS 不写字面比例——测试双向核对每枚令牌都有注入且都被消费。**卡片光照**：`.seg-card::after` 叠 `ambience.*` 主光、暖光、`bg.cornerGlowAlpha` 回光与 `bg.vignette` 暗角；颗粒在 `body::after` 伪元素（SVG feTurbulence，真实元素会被审计探针改可命中而挡字）与 `.micro`（15px 点阵）。**媒体取景框**：`.seg-image` 是带 `padding:--ctv-sf-media-pad` 的圆角投影板，媒体裁内圆角；卡片内框走 `--ctv-sf-card-radius` 内晕、本身不切角。**句子流暗垫（仅竖屏）**：`.verse::before` 渐隐到底色（需 `.verse` 层叠上下文）。
 
 ### 章节读数：`03/04` 与页底刻度排
 
@@ -84,13 +84,13 @@ hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；state
 
 ## 配图
 
-规格见 `references/imagery.md`；素材一律 `cover` 铺满，语义只能靠人眼看。
+规格见 `references/imagery.md`；素材一律 `cover` 铺满，语义靠人眼看。缺图槽位段默认由 **Auto-Viz** 按旁白生成 stat / compare / steps / spotlight 视觉中心并随句点亮（规则见 `imagery.md`「无图降级档」）。
 
 ## 动画：实现要点
 
 参数全在 `_template.py` 的 `animation`。**该不该动**看 `references/motion.md`「四职务」。
 
-- **段落转场**：默认方向擦除（wipe），新卡 `clip-path` 从全遮蔽补到全覆盖（`animation.segmentWipe`），`style` 选档（`line` 默认 / `vertical` / `diagonal` / `circle` 71% / `cycle` 几何轮换），写错即报，旧卡不淡出。`cycle` 按换页序轮换三档几何；显式档仍统一。**几何档是双向的**：`segmentWipe.alt` 打开时（默认）相邻两次换页方向相反——第 2、4 次自页顶遮下来，同时**旧页朝同一方向退场**（`_wipe_alternate_lines`），两条补间同起点、同时长、同曲线，旧页停在 `hold`（0.92）处，页界那帧只留一条缝。观众读到的是"两页相对运动"而非"新页盖上来"。`line` 档不参与双向（旧页退场是 peel，同一件事的手写版，两套同屏是两种节奏打架）。时长被句间静音钳制：`gap = 下一段 start − 本段 end`（默认 0.4s），`wipe = min(基准时长, gap)`，入场提前铺到 `win_start = s − wipe`；**卡的 `data-duration` 必须覆盖整个入场窗口**（`generate_html` 的 clips 预处理一次算齐），外层可见窗口是**半开区间**。卡必须不透明（自带 `.bg`/`.grid`），透明卡做 wipe 会双影叠字。**满幅页（canvas）与首屏不参与擦除入场**：`wipe` 归零走瞬间切——首屏是分享封面，第 0 帧就得有字（否则官方 `first_frame_empty` 报 error）；画布页切过去那瞬是空的，让导演第一拍尽早落子（全空起步生成期 warn）。接续页同样 `wipe=0`、不生成配图入场。
+- **段落转场**：默认方向擦除（wipe），新卡 `clip-path` 从全遮蔽补到全覆盖（`animation.segmentWipe`），`style` 选档（`line` 默认 / `vertical` / `diagonal` / `circle` 71% / `cycle` 几何轮换），写错即报，旧卡不淡出。`cycle` 按换页序轮换三档几何；显式档仍统一。**几何档是双向的**：`segmentWipe.alt` 打开时（默认）相邻两次换页方向相反——第 2、4 次自页顶遮下来，同时**旧页朝同一方向退场**（`_wipe_alternate_lines`），两条补间同起点、同时长、同曲线，旧页停在 `hold`（0.92）处，页界那帧只留一条缝。观众读到的是"两页相对运动"而非"新页盖上来"。`line` 档不参与双向（旧页退场是 peel，同一件事的手写版，两套同屏是两种节奏打架）。`gap = 下一段 start − 本段 end`（默认 0.4s），`wipe = min(基准时长, gap)`，入场铺到 `win_start = s − wipe`；**卡的 `data-duration` 必须覆盖整个入场窗口**（`generate_html` 的 clips 预处理一次算齐），外层可见窗口是**半开区间**。卡必须不透明（自带 `.bg`/`.grid`），透明卡做 wipe 会双影叠字。**满幅页与首屏不参与擦除**：`wipe=0` 硬切（首屏第 0 帧必须有字，否则 `first_frame_empty` 报 error；画布页让第一拍尽早落子，全空起步打 warn）。接续页同样 `wipe=0`、无配图入场。
 - **标题入场**：一条揭示边。字不透明、不缩放、只做位移；`.title-reveal` 的 `clip-path` 同步从 `inset(100% 0 0 0)` 开到 `inset(0%)`，两层同起点同时长同缓动（`html_renderer._reveal_tween_lines`）。四档轮换的只有行程与曲线（`titleEntrance.rhythm`：44px `power4.out` / 56px `power3.out` / 34px `power3.out` / 62px `expo.out`，按卡片序取模）；**没有缩放档**。tagline 跟标题同档进来，自带裁窗。`.agenda-kicker` 开屏由开屏编排逐字演，结尾页跟标题同拍、从字距展开态收拢；两页都带行尾字距垫保证行宽不变。内容段的 `kicker` 小字行（≤18 字）站在标题上沿，与标题同起点、半程收（`titleEntrance.eyebrow`）。
 - **配图入场（不做持续推近）**：两层——框先落位（容器层只有 `y`，**没有 `opacity` 门控**）、图本体收拢（`scale`/`x`/`y` 从 `settle` 收到 `{1,0,0}`）；**满幅页两层都不生成**。画面"在场"由页面自己的 `clip-path` 揭盖承担，页界不留"新页已露、主体还没到"的空槽（见 `motion.md`「场景相连」）。容器层那条 `y` 另配一条**同起点、同时长、异缓动**的 `x`（`imageEntrance.arc`）——两轴同缓动时恒为直线（见 `motion.md`「位移走弧线」）。收拢 `duration` 不开放。**收拢之后不做持续推近**：落位后的静止窗口与 2% 慢推见 `hold.md`「三、窗口几何」。要动就给该段写 `animate` 在图里演。收拢的 `panX/panY` 写"用掉多少盈余"的比例（`[0,1]`）——**scale < 1 或位移超出 `(s−1)×边长/2` 就是露底**。三类载体不收拢：`<video>`、写了 `animate` 的内联 SVG、满幅版式与接续页。
 - **字幕层换句**：一列滚过一条固定的边，一句一个槽高。位移只写在列容器 `#pl-{sid}` 上，**行自己一条补间都没有**；`tl.to` 一条管一句的"到来"，锚在新句开口（`start_time + onset`），时长取 `layout.<画幅>.subtitle.relay`、缓动取 `subtitle.scroll.ease`——与句子流换句同一套口径。**首句不滚**：满幅页进场是硬切，第一帧字幕必须在位。
@@ -124,9 +124,9 @@ hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；state
 
 | 维 | 默认 | 为什么是这个数 |
 |---|---|---|
-| 亮度·未念 | `d=1→0.62` | 衰减曲线锚点。CSS 写作 `var(--ctv-line-op, var(--ctv-focus-future))`，兜底值只由 `:root` 注入 |
-| 亮度·已念 | `d=-1→0.45` | 必须是 future × ratio（同一条曲线多走一档） |
-| 衰减比 | `ratio 0.726` | 每远一档乘一次；0.62×0.726≈0.45 |
+| 亮度·未念 | `d=1→0.4` | 衰减曲线锚点。CSS 写作 `var(--ctv-line-op, var(--ctv-focus-future))`，运行时兜底值与模板同源 |
+| 亮度·已念 | `d=-1→0.28` | 必须是 future × ratio（同一条曲线多走一档） |
+| 衰减比 | `ratio 0.7` | 每远一档乘一次；0.4×0.7=0.28，未念句退暗让当前句跳出来 |
 | 尺寸 | `subtitle.focus.scale` 默认 `0.94`，**封两档** | `0.94³=0.8306`，再远就跌破 26px 可读下限 |
 | 景深 | `subtitle.focus.blur` 默认 `0.02`（em/档），封顶 `FOCUS_BLUR_MAX_EM`（`0.05em`） | 半径逼近笔画宽度（≈0.07em）时相邻笔画并成一片 |
 

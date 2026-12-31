@@ -49,7 +49,8 @@ from build_from_structured import build_parts  # noqa: E402
 from _tts import (DEFAULT_MODEL, DEFAULT_BASE_URL,  # noqa: E402
                  DEFAULT_PROVIDER, PROVIDER_NAMES, make_client,
                  is_non_retryable, provider_label, provider_needs_api_key,
-                 provider_takes_base_url_for_instance)
+                 provider_takes_base_url_for_instance, edge_tts_available,
+                 EDGE_MODEL_NAME)
 
 #: 测试/嵌入方的注入点：非 None 时替代 PROVIDERS 里的构造器，签名
 #: `(api_key, base_url) -> client`。模块级名字而不是参数，是为了让
@@ -159,15 +160,35 @@ def load_env():
     return merged
 
 
+def resolve_tts_provider(explicit=None, env=None):
+    """选定 TTS 提供方：显式参数 / CTV_TTS_PROVIDER > 有 MiMo key 用 mimo >
+    装了 edge-tts 时自动回退 edge（零 key 神经配音）> 默认 mimo。
+
+    把"没配 MIMO_API_KEY 就整条链只剩静音预览"改成"有免费神经音色就先出声"，
+    是默认成片质量的底座：预览与初版成片都能直接听到真实人声节奏。
+    显式指定 mimo 时不偷换提供方——用户明确要 MiMo 音色就该拿到明确报错。
+    """
+    if explicit:
+        return explicit
+    env = load_env() if env is None else env
+    if env.get("CTV_TTS_PROVIDER"):
+        return env["CTV_TTS_PROVIDER"]
+    if env.get("MIMO_API_KEY"):
+        return "mimo"
+    if edge_tts_available():
+        return "edge"
+    return DEFAULT_PROVIDER
+
+
 def has_tts_key():
-    """当前环境有没有配音所需的 key（与 main() 的闸门读同一处合并结果）。
+    """当前环境能不能直接配音（有 MiMo key，或有无需 key 的可用提供方）。
 
     run.py 的预览档用它决定"要不要自动走 --no-tts"；两处各写一套"从哪读
     key"（一个读 load_env()，另一个只读 os.environ）会让"配了用户级 .env
     却被判成没 key"这种哑巴故障重新出现。
     """
     env = load_env()
-    provider = env.get("CTV_TTS_PROVIDER") or DEFAULT_PROVIDER
+    provider = resolve_tts_provider(env=env)
     try:
         client = make_client(provider, env.get("MIMO_API_KEY"),
                              env.get("MIMO_BASE_URL") or DEFAULT_BASE_URL)
@@ -1028,13 +1049,9 @@ def _group_segments(seg_config, manifest_sentences, degraded):
             # 列表"），gen_hyperframes 随之退出、整条视频出不来。剔除并点名。
             dropped.append(_seg_id)
             continue
-        # tagline 兜底只给槽位内容段（文案须内容中立）；opening/closing 是结构段、
-        # 组件版式（statement/points/blocks/diagram）没有显式写就不挂"补充阅读"
-        # 占位小字——占位文案在干净组件页上看起来像没写完的模板。
-        _tagline = seg["tagline"]
-        if (not _tagline and is_content_sid(_seg_id)
-                and (seg.get("layout") or "") in ("", "compare")):
-            _tagline = "补充阅读"
+        # 副标题不再兜底"补充阅读"：每页都印同一句占位小字是典型的模板味，
+        # 作者没写副标题就不生成这一行（组件页与槽位页同一口径）。
+        _tagline = seg.get("tagline") or ""
         # id/title/tagline/accent 由 _segments_from_blocks 保证存在：直接下标
         # 取值，缺键就是上游写坏了，不该被默认值掩盖。
         seg_out = {
@@ -1197,9 +1214,17 @@ def main(argv=None):
     # 提供方先定：它决定"要不要 key"、"base_url 有没有意义"。默认 mimo 时
     # 密钥环境变量名仍是 MIMO_API_KEY；换一家需要别的变量名时，在 _tts.py
     # 的 PROVIDERS 里接（本文件不认第二套变量名，避免"看起来配了其实没读到"）。
-    provider = args.tts_provider or env.get("CTV_TTS_PROVIDER") or DEFAULT_PROVIDER
-    model = args.model or env.get("MIMO_TTS_MODEL") or DEFAULT_MODEL
-    base_url = args.base_url or env.get("MIMO_BASE_URL") or DEFAULT_BASE_URL
+    provider = resolve_tts_provider(args.tts_provider, env)
+    model = args.model or env.get("MIMO_TTS_MODEL") or (
+        EDGE_MODEL_NAME if provider == "edge" else DEFAULT_MODEL)
+    base_url = args.base_url or env.get("MIMO_BASE_URL") or (
+        "edge://neural-tts" if provider == "edge" else DEFAULT_BASE_URL)
+    if provider == "edge" and base_url.startswith("edge://"):
+        # edge 音色环境变量覆盖也进缓存命名空间：换音色必须触发重合成，
+        # 不能因 --resume 静默复用上一副嗓子。
+        _ev = env.get("CTV_EDGE_VOICE", "").strip()
+        if _ev:
+            base_url = base_url.rstrip("/") + "/" + _ev
     # 先造一次只为"问元信息"（要不要 key / 认不认 base_url）：key 与端点
     # 都按最终值传，别传 None——MimoTtsClient 的 __init__ 就对 base_url
     # 做 rstrip，传 None 只会在解析阶段换成一条指向 __init__ 的报错。
@@ -1219,15 +1244,16 @@ def main(argv=None):
     except ValueError as e:
         parser.error(str(e))
 
-    if not args.dry_run and not api_key_for_provider(args, env, probe):
-        print(f"[error] No API key for provider '{provider_label(probe)}'. "
-              f"Use --api-key or set MIMO_API_KEY in .env。\n"
-              f"       只想先出 HTML 预览（不出片、不花额度）加 --no-tts；"
-              f"run.py 在 --until html/check 档下会自动用它。", file=sys.stderr)
-        sys.exit(1)
     # 只解析一次：下面构造真 client 与写缓存指纹（_sentence_hash 覆盖
     # base_url）都必须用同一个值，两处各算一遍迟早漂开。
     api_key = api_key_for_provider(args, env, probe)
+    # 免 key 提供方（如 edge）拿到空串是正常状态，只有"它要 key 但没给"才拦。
+    if not args.dry_run and provider_needs_api_key(probe) and not api_key:
+        print(f"[error] No API key for provider '{provider_label(probe)}'. "
+              f"Use --api-key or set MIMO_API_KEY in .env。\n"
+              f"       免费神经配音可装 pip install edge-tts 后用 --tts-provider edge；"
+              f"只想先出 HTML 预览（不出片、不花额度）加 --no-tts。", file=sys.stderr)
+        sys.exit(1)
 
     # ── Read script（--source 结构化输入，逐段独立分句）───────────────
     try:

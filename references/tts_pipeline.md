@@ -6,8 +6,17 @@
 
 参数、默认值与语义的**唯一真源是 `python scripts/pipeline.py --help`**（每条 help 都带语义）。写稿/调参时记住三个默认值与四个 help 会说的连带：
 
-- 三个默认值：全局语速默认 `1.5`（`--speed`）；开场/结尾用 `1.2`（段级 `speed` 覆盖）；句间静音默认 `0.4`（`--gap`）。
+- 三个默认值：全局语速默认 `1.2`（`--speed`）；开场/结尾用 `1.2`（段级 `speed` 覆盖）；句间静音默认 `0.4`（`--gap`）。
 - 四个连带：`--gap` 同时决定转场宽度（见 `references/look.md`「动画：实现要点」）；`--speed` 变速后字幕按实测时长对齐；`--resume` 日常调试建议始终加（缓存失效条件在 help 里）；`--on-fail silence` 的句子带 `synth_failed`，正式渲染须 `--allow-degraded`（见下节）。
+
+## 配音提供方：Edge 免费神经配音（免 key）与 MiMo
+
+TTS 不再绑死付费 key。提供方按 `--tts-provider`（`mimo` / `edge`）> 环境变量 `CTV_TTS_PROVIDER` > 有 `MIMO_API_KEY` 用 `mimo` > 已安装 `edge-tts` 用 `edge` 的顺序自动选择：
+
+- **Edge 免费神经配音（默认兜底）**：`pip install edge-tts` 后无需任何 key 即可合成微软神经语音，预览与成片都直接出真实配音与逐句实测时间轴（`run.py` 不再强制降级成无配音预览）。`run.py --tts-provider edge` 或 `pipeline.py --tts-provider edge` 可显式指定。
+- **音色映射**：未传 `--voice-id` 时默认 `zh-CN-YunxiNeural`；传预置音色名会自动映射到接近声线——`冰糖`/`茉莉` → `zh-CN-XiaoyiNeural`/`zh-CN-XiaoxiaoNeural`（女声），`苏打`/`白桦` → `zh-CN-YunxiNeural`/`zh-CN-YunjianNeural`（男声）；也可直接传 Edge 原生音色名（如 `zh-CN-XiaoxiaoNeural`），或用 `CTV_EDGE_VOICE` 强制覆盖。
+- **语速与音调**：中文语速由管线统一变速（全局默认 `1.2`，edge 提供方内部 `CTV_EDGE_RATE` 默认 `+0%`，用 `+10%` / `-8%` 微调基速，`CTV_EDGE_PITCH` 默认 `+0Hz` 如 `+2Hz`）。`CTV_EDGE_VOICE` 与 edge 参数会写进端点命名空间隔离缓存，换音色 `--resume` 不会误用旧缓存。
+- **MiMo**：`pip` 不需要额外包；设 `MIMO_API_KEY` 后优先走 MiMo，音色与 API 参数照旧。只有既无 key 又未装 `edge-tts` 时，`--until html/check` 才自动退到 `--no-tts`（产物标 `degraded`）。
 
 ## 母带后处理：响度归一与 BGM
 
@@ -85,7 +94,7 @@ manifest 由 pipeline 自动产出，手写少见；确需手写/裁剪时按此
 - 其余字段见下面几段；`onset`/`voiced` 单独写在「发声区间」一节。
 - `closing_cta`（可选，单行字符串）：结尾 agenda 卡的 `→` 尾行，pipeline 从稿件顶层 `cta` 原样透传；无 agenda 版式结尾页可承载时打 `[warn] manifest 有 closing_cta，但本次没有 agenda 版式的结尾页可承载它`。
 - 每段必须自带**非空** `sentences`（分组渲染的数据源）；段内版面字段只有 `id`/`title`/`tagline`/`accent`，其余（`layout`/`speed`/`voice_id`/`voice_style`/`takeaway`/`turns`）是元数据、随段携带但不参与排版。`layout` 只在显式时才出现：opening/closing 由 pipeline 必盖（默认 `"agenda"`，稿件写 `opening_layout`/`closing_layout:"canvas"` 时改盖 `"canvas"`）。
-- 可选：`speed`（段级语速倍率，覆盖全局，例如开场/结尾用 `1.2`、正文段用 `1.5`，仅影响 atempo 变速，不影响字幕时间轴精度）；`voice_id`/`voice_style`（段级音色覆盖；opening/closing 不支持）；`turns`（对话段自动产出，`{start, end, speaker, label, voice_id?, voice_style?}`）。
+- 可选：`speed`（段级语速倍率，覆盖全局，例如开场/结尾用 `1.2`、正文段默认 `1.2`，仅影响 atempo 变速，不影响字幕时间轴精度）；`voice_id`/`voice_style`（段级音色覆盖；opening/closing 不支持）；`turns`（对话段自动产出，`{start, end, speaker, label, voice_id?, voice_style?}`）。
 - `segments` 必须按时间轴顺序排列、恰好覆盖顶层每个 sentence index；缺句/重复/乱序直接拒。相邻两句区间不得重叠（正常至少隔 `--gap`，重叠说明时间轴被手改坏）；段内句子与顶层同 index 句子逐字段一致。
 
 ## 发声区间（onset / voiced）

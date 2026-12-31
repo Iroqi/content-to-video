@@ -11,7 +11,9 @@
    它，而不是 patch 某个具体类名。
 """
 import os
+import subprocess
 import unittest
+from unittest import mock
 
 import _helpers as H  # noqa: F401  仅副作用：把 scripts/ 放进 sys.path
 import _tts as T
@@ -121,6 +123,77 @@ class PipelineSeam(unittest.TestCase):
         self.assertEqual(P.api_key_for_provider(args, {"MIMO_API_KEY": "env-k"}, mimo),
                          "env-k")
         self.assertEqual(P.api_key_for_provider(args, {}, mimo), "")
+
+    def test_edge_registered_keyless_and_voice_map(self):
+        c = T.make_client("edge")
+        self.assertEqual(T.provider_label(c), "edge")
+        self.assertFalse(T.provider_needs_api_key(c))
+        self.assertFalse(T.provider_takes_base_url("edge"))
+        self.assertEqual(T.resolve_edge_voice("苏打"), "zh-CN-YunxiNeural")
+        self.assertEqual(T.resolve_edge_voice("茉莉"), "zh-CN-XiaoxiaoNeural")
+        self.assertEqual(T.resolve_edge_voice("en-US-GuyNeural"), "en-US-GuyNeural")
+        self.assertEqual(T.resolve_edge_voice("不存在"), T.DEFAULT_EDGE_VOICE)
+        with mock.patch.dict(os.environ, {"CTV_EDGE_VOICE": "zh-CN-XiaoyiNeural"}):
+            self.assertEqual(T.resolve_edge_voice("白桦"), "zh-CN-XiaoyiNeural")
+
+    def test_edge_synthesize_and_failure_contracts(self):
+        c = T.make_client("edge")
+        with mock.patch.object(T, "edge_tts_available", return_value=False):
+            with self.assertRaises(T.BadAudioResponseError) as cm:
+                c.synthesize("你好", "苏打", None, T.EDGE_MODEL_NAME, 30)
+            self.assertIn("pip install edge-tts", str(cm.exception))
+        wav = b"RIFF" + b"\x00" * 4096
+        with mock.patch.object(T, "edge_tts_available", return_value=True), \
+                mock.patch.object(T, "_collect_edge_mp3",
+                                  new=mock.AsyncMock(return_value=b"fake-mp3")), \
+                mock.patch("subprocess.run") as run:
+            run.return_value = subprocess.CompletedProcess(
+                args=[], returncode=0, stdout=wav, stderr=b"")
+            got = c.synthesize("你好世界", "苏打", None, T.EDGE_MODEL_NAME, 30)
+            self.assertTrue(got.startswith(b"RIFF"))
+            run.return_value = subprocess.CompletedProcess(
+                args=[], returncode=1, stdout=b"", stderr=b"bad mp3")
+            with self.assertRaises(T.BadAudioResponseError):
+                c.synthesize("你好世界", "苏打", None, T.EDGE_MODEL_NAME, 30)
+
+    def test_auto_provider_selection_priority(self):
+        self.assertEqual(P.resolve_tts_provider("mimo", {}), "mimo")
+        self.assertEqual(P.resolve_tts_provider(env={"CTV_TTS_PROVIDER": "edge"}), "edge")
+        with mock.patch.object(P, "edge_tts_available", return_value=True):
+            self.assertEqual(P.resolve_tts_provider(env={"MIMO_API_KEY": "k"}), "mimo")
+            self.assertEqual(P.resolve_tts_provider(env={}), "edge")
+        with mock.patch.object(P, "edge_tts_available", return_value=False):
+            self.assertEqual(P.resolve_tts_provider(env={}), T.DEFAULT_PROVIDER)
+
+    def test_main_entry_gate_lets_keyless_provider_pass(self):
+        """真实跑 main() 时，免 key 提供方的空串 key 不许被入口闸误拦。
+
+        判据是产物级退出路径：keyless 提供方一路走到读取结构化稿件（抛出
+        哨兵 RuntimeError 表示已越过鉴权闸）；而需要 key 的 mimo 在空 key 下
+        仍以 SystemExit(1) 停在原处并打印 No API key。
+        """
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            argv = ["--source", os.path.join(td, "src.json"), "-o", os.path.join(td, "out"),
+                    "--tts-provider", "edge"]
+            with mock.patch.object(P, "load_env", return_value={}), \
+                    mock.patch.object(P, "make_client", return_value=T.make_client("edge")), \
+                    mock.patch.object(P, "load_segments_source",
+                                      side_effect=RuntimeError("PAST_KEY_GATE")), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaisesRegex(RuntimeError, "PAST_KEY_GATE"):
+                    P.main(argv)
+            # 对照组：mimo 要 key 却没给，仍必须在入口闸拦下
+            argv_mimo = ["--source", os.path.join(td, "src.json"), "-o", os.path.join(td, "out2"),
+                         "--tts-provider", "mimo"]
+            with mock.patch.object(P, "load_env", return_value={}), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as cm:
+                    P.main(argv_mimo)
+                self.assertEqual(cm.exception.code, 1)
+            self.assertIn("No API key", err.getvalue())
 
 
 if __name__ == "__main__":

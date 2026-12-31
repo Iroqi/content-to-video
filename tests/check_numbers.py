@@ -133,21 +133,21 @@ FACTS = [
     # ── 字幕焦点衰减：作者改曲线就是改这三份抄写（模板/运行时兜底/文档） ──
     (
         "focus-future",
-        ("json", "scripts/_template.py", "subtitle.focus.future"), 0.62,
-        [("references/look.md", r"d=1→0\.62")],
-        "未念档的亮度；衰减曲线的锚点，composition.css 的兜底字面量与它必须一致",
+        ("json", "scripts/_template.py", "subtitle.focus.future"), 0.4,
+        [("references/look.md", r"d=1→0\.4")],
+        "未念档的亮度；衰减曲线的锚点，runtime.js 的兜底字面量与它必须一致",
     ),
     (
         "focus-past",
-        ("json", "scripts/_template.py", "subtitle.focus.past"), 0.45,
-        [("references/look.md", r"d=-1→0\.45")],
+        ("json", "scripts/_template.py", "subtitle.focus.past"), 0.28,
+        [("references/look.md", r"d=-1→0\.28")],
         "已念档的亮度；必须是 future×ratio（同一条曲线多走一档）",
     ),
     (
         "focus-ratio",
-        ("json", "scripts/_template.py", "subtitle.focus.ratio"), 0.726,
-        [("references/look.md", r"ratio 0\.726")],
-        "每远一档的衰减比；0.62×0.726≈0.45 是「曲线本来就在那里」的证据",
+        ("json", "scripts/_template.py", "subtitle.focus.ratio"), 0.7,
+        [("references/look.md", r"ratio 0\.7")],
+        "每远一档的衰减比；0.4×0.7=0.28 保证两侧拼接在同一曲线上",
     ),
     (
         "focus-scale",
@@ -174,8 +174,8 @@ FACTS = [
     # ── 配音与时间：作者写稿时按这些数填 speed/gap、预期转场宽度 ──
     (
         "default-speed",
-        ("const", "scripts/_timeline.py", "DEFAULT_SPEED"), 1.5,
-        [("references/tts_pipeline.md", r"默认\s*`?1\.5")],
+        ("const", "scripts/_timeline.py", "DEFAULT_SPEED"), 1.2,
+        [("references/tts_pipeline.md", r"默认\s*`?1\.2")],
         "全局语速默认；写稿时不看代码就按这个填 speed",
     ),
     (

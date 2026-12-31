@@ -3,3 +3,5 @@
 # 跳过"像素够不够 / 会被裁多少"两道告警。
 # 只用在本机验证文档时：pip install -r requirements.txt
 pillow>=9.0
+# 免费神经配音提供方（--tts-provider edge / 无 MiMo key 自动回退）；不装仍可用 MiMo 或 --no-tts。
+edge-tts>=7.0

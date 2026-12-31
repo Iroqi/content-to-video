@@ -54,6 +54,7 @@ from _stage_carry import (carry_pages, inline_svg_author_view, judging_row,
                           rewrite_inline_svg_animate_targets)
 import _components as comp  # 组件化版式（hero / statement / points）
 import _blocks as blk  # 场景块（layout:"blocks"：一页拼几块可换的积木）
+import _autoviz as av  # Auto-Viz：缺图槽位的自动视觉中心（stat/compare/steps/spotlight）
 import _diagram as dg  # 推演图编译器（layout:"diagram"：语义结构 → 矢量舞台与逐拍编排）
 
 
@@ -846,7 +847,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     # 那条画幅的 CSS 不读 `--ctv-kick-top`，写进去是为了变量表两画幅同形。
     _kick_top = 0.0
     if aspect == "vertical":
-        _kick_top = _tl["top"] - (_kick["fontSize"] + _kick["marginBottom"])
+        _kick_top = _tl["top"] - (_kick["fontSize"] * 1.5 + _kick["marginBottom"])
         if _kick_top < 0:
             raise ValueError(
                 f"[template] 竖屏 kicker 放不下：title.top({_tl['top']}) 不够装"
@@ -1125,11 +1126,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-sf-media-pad:{_sf["mediaPad"]}px;--ctv-sf-media-radius:{_sf["mediaRadius"]}px;
   --ctv-sf-media-shadow-blur:{_sf["mediaShadowBlur"]}px;--ctv-sf-media-shadow-y:{_sf["mediaShadowY"]}px;
   --ctv-sf-media-shadow-dark:{_sf["mediaShadowDark"]}%;--ctv-sf-media-glow:{_sf["mediaGlowAlpha"]}%;
-  --ctv-sf-title-rule:{_sf["titleAccentRule"]};
   --ctv-glow-accent-mix:{_glow["accentMix"]}%;
-  --ctv-fr-title-bar-h:{_fr["title"]["barHeight"]}px;
-  --ctv-fr-title-bar-mix:{_fr["title"]["barMix"]}%;
-  --ctv-fr-title-underline-mix:{_fr["title"]["underlineMix"]}%;
   --ctv-fr-img-ring-mix:{_fr["image"]["ringMix"]}%;
   --ctv-fr-img-ring-inset:{_fr["image"]["ringInset"]}px;
   --ctv-fr-img-top-sheen:{_fr["image"]["topSheen"]}%;
@@ -1789,6 +1786,12 @@ def _prepare_card(rc, clip):
     no_image_slot = (bool(getattr(rc, "no_image", False))
                      and not has_image
                      and not (is_agenda or is_canvas or is_component))
+    # Auto-Viz 默认接管缺图槽位：不再留一块 735px 的死黑图槽，而是在图槽原
+    # 几何盒里生成随旁白演进的数据/对照/要点/观点视觉中心。显式 --slot-no-image
+    # （no_image_slot）仍保留作者点名的"句子流铺满"极简档。
+    auto_viz = None
+    if layout == "slot" and not has_image and not no_image_slot:
+        image_html, auto_viz = av.build_auto_viz(seg, sid, rc.aspect)
     verse_html = (_plate_caption_html(seg, sid, ac_text_attr) if has_caption
                   else "" if is_canvas
                   else _verse_html(seg, sid, ac_text_attr))
@@ -1849,6 +1852,7 @@ def _prepare_card(rc, clip):
         f'  <div id="{sid}" class="clip seg-card'
         + (f' {CARD_CLASS_BY_LAYOUT[layout]}' if layout in CARD_CLASS_BY_LAYOUT else "")
         + (" text-only" if no_image_slot else "")
+        + (" auto-viz-card" if auto_viz else "")
         + f'" data-start="{win_start:.2f}" data-duration="{vis_d:.2f}" '
         + f'data-accent="{ac_attr}" data-track-index="1" '
         + ('data-kicker="1" ' if kicker_row else '')
@@ -1900,6 +1904,7 @@ def _prepare_card(rc, clip):
         ac_text_attr=ac_text_attr, layout=layout, is_agenda=is_agenda,
         hero_opening=hero_opening, is_recap=(sid == "closing" and is_hero),
         has_image=has_image, is_canvas=is_canvas, is_caption=has_caption,
+        auto_viz=auto_viz,
         title_size=title_size,
         # 巨型标题定好的分行（None = 这个版式不做硬折行，交给 CSS）。断点与字号
         # 同一处算出来（_component_title_px），组件只负责印。
@@ -3567,8 +3572,79 @@ def _points_lines(rc, card):
         si = min(ns - 1, (i * ns) // n)
         at = max(card.s, float(sents[si]["start_time"]) + i * 0.08)
         lines.append(
-            f'tl.from("#{sid} .point-row:nth-child({i + 1})",{{opacity:0,y:26,'
+            f'tl.from("#{sid} .point-row:nth-child({i + 1})",{{opacity:0.38,y:20,'
             f'duration:0.45,ease:"power3.out"}},{at:.2f})')
+    return lines
+
+
+def _auto_viz_lines(rc, card):
+    """Auto-Viz 时间线：与旁白句序同步点亮卡片，并维持页内持续的视觉演进。
+
+    可 seek 确定性：所有初态由 fromTo/set 显式给出，不依赖补间先后顺序的隐式
+    状态；每条补间都是有限时长，不写 repeat:-1。底部频谱条在整段 [s, s+d] 内做
+    多相位高低交替，保证任意 1s 间隔都有足够像素变化（观感门禁 dead_seconds）。
+    """
+    meta = getattr(card, "auto_viz", None) or {}
+    sid = card.sid
+    root = f"#av-{sid}"
+    sents = card.seg.get("sentences") or []
+    ns = len(sents)
+    s0 = card.s
+    dur = max(0.6, float(card.d))
+    k = _entrance_k(rc, card)
+    lines = [
+        f'tl.from("{root}",{{y:24,duration:{0.55 * k:.2f},ease:"power3.out"}},{s0:.2f})',
+    ]
+    n_items = int(meta.get("items") or 0)
+    for i in range(n_items):
+        iid = f"#av-{sid}-it-{i}"
+        if ns:
+            si = min(ns - 1, (i * ns) // max(1, n_items))
+            at = max(s0, float(sents[si]["start_time"]))
+            sd = max(0.8, float(sents[si].get("duration") or 2.0))
+        else:
+            at, sd = s0, dur
+        lines.append(
+            f'tl.fromTo("{iid}",{{opacity:0.45,y:14}},'
+            f'{{opacity:1,y:0,duration:0.45,ease:"power2.out",immediateRender:true}},'
+            f'{at:.2f})')
+        lines.append(
+            f'tl.to("{iid}",{{borderColor:"{card.ac}",duration:0.35,ease:"power2.out"}},'
+            f'{at:.2f})')
+        if meta.get("mode") in ("stat", "compare"):
+            # 条目内进度条（stat chip / compare 卡）；spotlight 的进度条在 .av-core 里
+            item_bar = f"{iid} .av-bar-fill"
+            lines.append(
+                f'tl.fromTo("{item_bar}",{{scaleX:0.08}},'
+                f'{{scaleX:1,duration:{min(dur, sd):.2f},ease:"none",immediateRender:true}},'
+                f'{at:.2f})')
+    if meta.get("mode") == "spotlight":
+        lines.append(
+            f'tl.fromTo("{root} .av-core .av-bar-fill",{{scaleX:0.1}},'
+            f'{{scaleX:1,duration:{dur:.2f},ease:"sine.inOut",immediateRender:true}},{s0:.2f})')
+    if meta.get("has_ring"):
+        lines.append(
+            f'tl.fromTo("{root} .av-ring-arc",{{strokeDashoffset:100}},'
+            f'{{strokeDashoffset:14,duration:{dur:.2f},ease:"sine.inOut",immediateRender:true}},{s0:.2f})')
+    if meta.get("has_rotor"):
+        lines.append(
+            f'tl.fromTo("{root} .av-rotor",{{rotation:0}},'
+            f'{{rotation:360,svgOrigin:"130 130",duration:{dur:.2f},ease:"none",immediateRender:true}},{s0:.2f})')
+    eq_n = int(meta.get("eq") or 0)
+    if eq_n:
+        phases = max(4, min(10, int(round(dur / 1.2))))
+        slice_d = dur / phases
+        pattern = (0.92, 0.24, 0.72, 0.34, 1.0, 0.46, 0.84, 0.2, 0.62)
+        for b in range(eq_n):
+            bsel = f"{root} .av-eq-bar:nth-child({b + 1})"
+            for p in range(phases):
+                va = pattern[(b * 4 + p) % len(pattern)]
+                vb = pattern[(b * 4 + p + 1) % len(pattern)]
+                ir = "true" if p == 0 else "false"
+                lines.append(
+                    f'tl.fromTo("{bsel}",{{scaleY:{va:.2f}}},'
+                    f'{{scaleY:{vb:.2f},duration:{slice_d:.3f},ease:"sine.inOut",immediateRender:{ir}}},'
+                    f'{s0 + p * slice_d:.3f})')
     return lines
 
 
@@ -3588,7 +3664,7 @@ def _blocks_lines(rc, card):
             si = min(ns - 1, (i * ns) // n)
             at = max(card.s, float(sents[si]["start_time"]) + i * 0.08)
         lines.append(
-            f'tl.from("#{sid} .block-item:nth-child({i + 1})",{{opacity:0,y:22,'
+            f'tl.from("#{sid} .block-item:nth-child({i + 1})",{{opacity:0.42,y:20,'
             f'duration:0.45,ease:"power3.out"}},{at:.2f})')
     return lines
 
@@ -3618,6 +3694,7 @@ def _diagram_lines(rc, card):
     bars = meta["bars"]
     draw_paths = meta["draw_paths"]
     vis0 = set(meta.get("vis0") or [])
+    ghost = set(meta.get("ghost") or [])
     note_map = dict(meta["note_cues"])
 
     def cue_at(on):
@@ -3689,7 +3766,7 @@ def _diagram_lines(rc, card):
         # 分组透明度与聚光 halo（只在目标值改变时发补间）
         for eid in ids:
             if eid not in shown:
-                target = 0.0
+                target = dg.GHOST_NODE_OP if eid in ghost else 0.0
             elif meta.get("dim_others") and has_focus and focus and eid not in focus:
                 target = dim_op
             else:
@@ -4423,6 +4500,8 @@ def _card_timeline_lines(rc, card):
         # 顺序承接同一元素的 scale=1 终态；作用域在 `_hold_drift_lines` 里再按
         # "有没有静态图载体"收一次（视频 / 内联 SVG 不插手）。
         lines.extend(_hold_drift_lines(rc, card, lead))
+    if getattr(card, "auto_viz", None):
+        lines.extend(_auto_viz_lines(rc, card))
     # 字幕层的换句：整列滚过窗口那条固定的边（一句一步）。放在配图之后是因为
     # 它管的也是"跟着旁白走"的那一层，作用域却是独立的列容器。
     lines.extend(_plate_scroll_lines(rc, card))

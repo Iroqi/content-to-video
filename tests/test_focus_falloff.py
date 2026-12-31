@@ -58,9 +58,9 @@ class FocusTemplate(unittest.TestCase):
 
     def test_override_reaches_the_injected_vars(self):
         """读得到就改得到：--set 改 focus，注入值跟着走。"""
-        with T.override_layer(["subtitle.focus.past=0.5"]):
+        with T.override_layer(["subtitle.focus.past=0.35"]):
             html = _render()
-        self.assertIn("--ctv-focus-past:0.5;", html)
+        self.assertIn("--ctv-focus-past:0.35;", html)
 
 
 class RuntimeContract(unittest.TestCase):

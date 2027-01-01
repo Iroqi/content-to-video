@@ -94,7 +94,21 @@ python scripts/audit.py --source segments_source.json --strict   # 有 warn 级�
 | `missing_takeaway` | hint | 有 `closing` 而部分段无 `takeaway` | 每段补一句带走的话 |
 | `no_closing` | hint | 无 `closing` | 叙述型可忽略；收束型补回扣句 |
 | `no_concrete_facts` | hint | 全篇 0 个数字/比例/时间 | 换成一个可复述的数字与出处 |
+| `ungrounded_number` | warn | 仅传 `--reference` 时：带量纲/具体数字在参考资料里找不到 | 核对是否记错口径或补回出处；删掉无依据的精确数字 |
 | `manifest_stale` | hint | manifest 句数对不上稿件 | 重跑 TTS 后再看精确读数 |
+
+## 参考资料数字回查（--reference）
+
+写稿模型最容易出的硬伤不是节奏，而是**把资料里的数字记错、四舍五入换了口径，甚至编一个看起来很精确的百分比**。`audit.py` 默认不做这件事（没有资料原文时无从核对，也不会凭空报警）；传入资料文本路径才开启：
+
+```bash
+python scripts/audit.py --source segments_source.json --reference ref.txt --json
+python scripts/audit.py --source segments_source.json --reference ref.txt --strict   # 有 ungrounded_number 退 5
+```
+
+核对口径：扫描旁白、标题、`tagline`、`takeaway`、对话轮次与开/结尾文本，挑出带量纲（`%`、元、万、亿、倍、人、次、年、天、小时、分钟、秒等）或具体数值的阿拉伯数字；跳过无单位且小于 20 的小计数与「1 次 / 2 步」这类结构计数。命中任一即视为有出处：原始数字串（忽略逗号与空白）在资料中出现、数值在资料数字集合中出现，或百分比除以 100 等于资料里的小数（如资料写 `0.5`、稿写 `50%`）。同段同一数字只报一次，最多列 12 条。
+
+`run.py` 也支持隐藏参数 `--reference ref.txt`（见 `--help-all`），在 TTS 后体检时把判词一并写进 `production_report.json`，只报不拦。想在**写稿期直接拦住、不让带病稿件落盘**，用 `scripts/story.py --reference ref.txt --strict-facts`（见 `references/story.md`）。
 
 **它只回答"有没有明显留不住人的地方"**：不许把它当质量分，也不替代 `references/look.md`「交付前四道」——画面有没有东西看 `--perceptual`，好不好看仍要人翻 contact sheet；本工具量的是写稿侧的结构。
 

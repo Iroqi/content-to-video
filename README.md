@@ -32,7 +32,7 @@ pip install -r requirements.txt          # 装 Pillow 与免费 edge-tts 神经�
 export MIMO_API_KEY=...                  # 或 ~/.config/ai-video/.env，优先级：命令行 > 环境变量 > 该文件
 ```
 
-**配音不再绑死付费 key。** 装上 `edge-tts` 后即使没有 `MIMO_API_KEY`，预览和正式出片都会自动走免费微软神经配音（真实语音、实测逐句时间轴），也可显式加 `--tts-provider edge` 或 `--tts-provider mimo` 指定提供方。Edge 音色用 `CTV_EDGE_VOICE` 覆盖（预置音色冰糖/茉莉/苏打/白桦会自动映射到对应中文声线）。只有既无 key 又未装 `edge-tts` 时，`--until html/check` 才自动走 `--no-tts` 估算预览（产物标 `degraded`），正式出片绝不用无声片充数。缺图方面，槽位段默认由 **Auto-Viz** 自动生成数据/对照/步骤/观点视觉中心并放行出片，加 `--require-images` 恢复严格补图闸；满幅 `canvas` 页缺图始终硬拦。
+**配音不再绑死付费 key。** 装上 `edge-tts` 后即使没有 `MIMO_API_KEY`，预览和正式出片都会自动走免费微软神经配音（真实语音、实测逐句时间轴），也可显式加 `--tts-provider edge` 或 `--tts-provider mimo` 指定提供方。Edge 音色用 `CTV_EDGE_VOICE` 覆盖（预置音色冰糖/茉莉/苏打/白桦会自动映射到对应中文声线）。只有既无 key 又未装 `edge-tts` 时，`--until html/check` 才自动走 `--no-tts` 估算预览（产物标 `degraded`），正式出片绝不用无声片充数。缺图方面，槽位段默认由诚实 **Auto-Viz** 接管（否定改写保留否定词、显式 `vs` 才做对照、带量纲读数做大数字、真实人声波形替代假频谱），加 `--require-images` 恢复严格补图闸；满幅 `canvas` 页缺图始终硬拦。成片落盘后除时长对账外，还会用 `volumedetect` 校验音轨存在且非全静音（非降级档异常退出码 4）。
 
 其它环境变量：`MIMO_TTS_MODEL`（默认 `mimo-v2.5-tts`）、`MIMO_BASE_URL`、`CTV_TTS_PROVIDER`、`CTV_EDGE_VOICE` / `CTV_EDGE_RATE`、`CTV_HYPERFRAMES_PACKAGE`（覆盖渲染 CLI 的包名/版本）。
 
@@ -120,11 +120,12 @@ scripts/     脚本与页面资产（只依赖标准库）
   capability.py  能力接口：查目录 / 看能力卡 / 按能力名调用（目录真源 _capabilities.py）
   lookup.py      症状 → 文档节：问一句「画面空」，答你该读哪一节（路由真源 _routes.py）
   gate.py        交付验收：一次跑一组判据（--profile / --check），判词摊平成一张表
+  story.py       可选写稿入口：Story IR 语义分镜 → 过契约的稿件 + images.json（可拦无出处数字）
   pipeline.py    第 2 步：逐句配音与时间轴
   gen_hyperframes.py  第 3–4 步：配图校验、项目生成
   html_renderer.py    稿件时间轴 → 成片 HTML（含 GSAP 时间线）
   perceptual.py       观感门禁：取帧、量画面、出 contact sheet（交付第 3 道）
-  audit.py            爆款体检：钩子/留存节奏/收束/证据的只报不拦判词
+  audit.py            爆款体检：钩子/节奏/收束/证据 + `--reference` 参考资料数字回查（只报不拦）
   check_svg.py        画好的 SVG 过一遍几何/对比度/字号/数据自查
   attach_media.py     主管线之外：预渲染视频素材接成合规 images.json 条目
   _template.py        视觉真源：版式、字体、动画参数的默认值来源（可被 --set 覆写）

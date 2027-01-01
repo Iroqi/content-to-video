@@ -153,7 +153,7 @@ hero 开屏与 recap 收尾不参与章节编号（封面不算一章）；state
 | # | 验什么 | 怎么跑 | 拦什么 |
 | --- | --- | --- | --- |
 | 1 | 结构能不能渲 | `run.py` 不带 `--until` 时自动跑 `hyperframes check`（含 lint + 五阶段浏览器） | 有 error 直接停，不进渲染。噪声与当真条目见 `rendering.md`「官方校验命令」 |
-| 2 | 成片演完没有 | 落盘后自动量实际时长，与 manifest 的 `total_duration` 对账 | 短于容差 `max(1s, 2%)` 退出码 4；长于容差或量不到只 warn。结果在 `production_report.json` 的 `video` |
+| 2 | 成片演完、有声没有 | 落盘后自动量实际时长对账 + ffmpeg `volumedetect` 测成片音轨 | 时长短于容差 `max(1s, 2%)` 退出码 4（长了或量不到只 warn）；无音轨或全静音在非降级档退出码 4。结果在 `production_report.json` 的 `video` |
 | 3 | 屏幕上有东西没有 | `--perceptual`（下面三节） | 四条判据；`perceptual.py --strict` 才真拦（CI 交付档） |
 | 4 | 对不对得上旁白 | 翻 `contact-sheet.jpg` | **只能人看**：机器只证明"没有明显坏"，好不好看没有判词 |
 

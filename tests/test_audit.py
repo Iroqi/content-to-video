@@ -201,5 +201,57 @@ class AuditCli(unittest.TestCase):
         self.assertIn("ending_rushed", proc.stdout)
 
 
+class ReferenceFactCheck(unittest.TestCase):
+    """数字事实回查：默认不触发；给 reference 后只查带量纲/具体数字。"""
+
+    def test_default_analyze_unchanged_without_reference(self):
+        src = clean_source()
+        src["segments"][0]["text"] += " 转化率提升 37.5%。"
+        self.assertNotIn("ungrounded_number", kinds(audit.analyze(src)))
+
+    def test_ungrounded_flagged_grounded_and_small_counts_pass(self):
+        src = clean_source()
+        src["segments"][0]["text"] += " 转化率提升 37.5%，前后试了 2 次，第 3 年上线，参与 2 人。"
+        ref = "实验记录：转化率提升 12.5%，共 2 人参与，耗时 3 个月。"
+        rep = audit.analyze(src, reference_text=ref)
+        ungrounded = [v for v in rep["verdicts"] if v["kind"] == "ungrounded_number"]
+        labels = [v["msg"] for v in ungrounded]
+        self.assertTrue(any("37.5%" in m for m in labels), labels)
+        self.assertFalse(any("2 人" in m or "2人" in m for m in labels), labels)
+        self.assertEqual(len(ungrounded), 1, labels)
+        self.assertEqual(rep["scorecard"]["proof"], "warn")
+
+    def test_ratio_decimal_and_unit_conversion_grounding(self):
+        src = clean_source()
+        src["segments"][0]["text"] = "完成率是 50%，营收达到 3000 万元。"
+        # 50% 对 0.5；3000 在参考「3000 万元」中原样出现。
+        rep = audit.analyze(src, reference_text="转化率 0.5，营收 3000 万元。")
+        self.assertNotIn("ungrounded_number", kinds(rep))
+
+    def test_cli_reference_and_strict_exit5_and_bad_path_exit2(self):
+        src = clean_source()
+        src["segments"][0]["text"] += " 营收达到 9800 万元。"
+        src_path = os.path.join(tempfile.mkdtemp(), "s.json")
+        with open(src_path, "w", encoding="utf-8") as f:
+            json.dump(src, f, ensure_ascii=False)
+        ref_path = src_path + ".ref.txt"
+        with open(ref_path, "w", encoding="utf-8") as f:
+            f.write("资料里写的是 1200 万元。")
+        cli = os.path.join(H.SCRIPTS_DIR, "audit.py")
+
+        def run(*extra):
+            return subprocess.run([sys.executable, cli, "--source", src_path] + list(extra),
+                                  capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
+
+        ok = run("--reference", ref_path, "--json")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertIn("ungrounded_number", [v["kind"] for v in json.loads(ok.stdout)["verdicts"]])
+        strict = run("--reference", ref_path, "--strict")
+        self.assertEqual(strict.returncode, 5)
+        bad = run("--reference", "/nonexistent/ref.txt")
+        self.assertEqual(bad.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

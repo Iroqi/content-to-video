@@ -891,6 +891,52 @@ def probe_video_duration(out_path, ffmpeg_path=None):
     return float(d) if d and d > 0 else None
 
 
+# 低于这个峰值（dBFS）视为全静音：aac 编码数字静音实测约 -91 dB，远低于人声。
+AUDIO_SILENCE_MAX_DB = -50.0
+
+
+def probe_audio_integrity(out_path, ffmpeg_path=None):
+    """探测成片音轨是否存在且非全静音，返回结构化结果 dict。
+
+    返回 {"check": "ok"|"no_audio"|"silent"|"unmeasured",
+          "has_audio": bool|None, "max_volume_db": float|None}。
+    只有「容器确实能打开、能明确判定没音轨或全静音」才给 no_audio/silent；
+    ffmpeg 不可用、文件打不开、测试替身假进程一律给 unmeasured（调用方只 warn，
+    不把「没量到」误判成「没声音」）。
+    """
+    res = {"check": "unmeasured", "has_audio": None, "max_volume_db": None}
+    try:
+        from _audio import get_ffmpeg
+        ff = ffmpeg_path or get_ffmpeg()
+    except Exception as e:
+        print(f"[run][warn] 成片音轨探测不可用（{e}）", file=sys.stderr)
+        return res
+    try:
+        r = subprocess.run(
+            [ff, "-hide_banner", "-nostats", "-i", out_path,
+             "-vn", "-af", "volumedetect", "-f", "null", "-"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=120)
+    except Exception as e:
+        print(f"[run][warn] 成片音轨探测失败（{type(e).__name__}: {e}）",
+              file=sys.stderr)
+        return res
+    stderr = r.stderr if isinstance(r.stderr, str) else ""
+    m = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?|-inf)\s*dB", stderr)
+    if m:
+        db = float("-inf") if m.group(1) == "-inf" else float(m.group(1))
+        non_silent = db > AUDIO_SILENCE_MAX_DB
+        res["has_audio"] = True
+        res["max_volume_db"] = None if db == float("-inf") else round(db, 1)
+        res["check"] = "ok" if non_silent else "silent"
+        return res
+    # 容器能被识别（有 Duration 行）但整条输出没有任何 Audio 流 → 真·无音轨。
+    if "Duration:" in stderr and "Audio:" not in stderr:
+        res["has_audio"] = False
+        res["check"] = "no_audio"
+    return res
+
+
 # 渲染等待的默认硬上限（秒）。`run.py` 拿它当"跟着成片时长走"的地板：改这个值
 # 两处必须一起动，否则 run.py 的地板还停在旧数、注释里的"默认 1800s"就成了谎话。
 DEFAULT_MAX_WAIT = 1800.0

@@ -19,7 +19,7 @@ python scripts/gen_hyperframes.py -m audio_output/timing_manifest.json \
 
 ### 3. 正式渲染
 
-直接跑 `run.py`（不带 `--until`）：它会重新生成 HTML 再 render。落盘后还有一道**成片时长对账**（量实际时长与 `total_duration` 比，容差 `max(1s, 2%)`，短于容差**退出码 4** 拦下），结果进 `production_report.json` 的 `video` 字段。它是交付前四道验收的第二道，四道怎么排、各自拦什么 → `look.md`「交付前四道」。
+直接跑 `run.py`（不带 `--until`）：它会重新生成 HTML 再 render。落盘后有两道自动对账，结果都进 `production_report.json` 的 `video` 字段：① **成片时长对账**（实际时长与 `total_duration` 比，容差 `max(1s, 2%)`，短于容差**退出码 4** 拦下）；② **成片音轨完整性闸**（用 ffmpeg `volumedetect` 实测峰值音量，容器无音轨 `no_audio` 或全静音 `silent` 在非 `--allow-degraded`/`--draft` 档**退出码 4** 拦下并写 `video.audio_blocked: true`；探测不到音量读数只 warn，不误判无声片）。它是交付前四道验收的第二道，四道怎么排、各自拦什么 → `look.md`「交付前四道」。
 
 ### 3'. 自带项目：不生成 HTML，直接渲染
 

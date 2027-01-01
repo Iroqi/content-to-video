@@ -1317,5 +1317,69 @@ class FreeProjectScaffold(unittest.TestCase):
         self.assertTrue(images[seg["id"]].get("inline_svg"))
 
 
+class AudioGateWiring(unittest.TestCase):
+    """成片音轨闸编排：非降级档 silent/no_audio 退 4 并写报告，显式降级放行。"""
+
+    def setUp(self):
+        self.h = Harness()
+        self.addCleanup(self.h.cleanup)
+        self.h.make_images_complete()
+        self.h.video_duration = self.h.manifest["total_duration"]
+
+    def _invoke_with_audio(self, check, extra=()):
+        verdict = {"check": check, "has_audio": check != "no_audio",
+                   "max_volume_db": None if check != "ok" else -18.0}
+        with mock.patch.object(R, "probe_audio_integrity", return_value=verdict):
+            try:
+                out, err = self.h.invoke(list(extra))
+                return 0, out, err
+            except SystemExit as e:
+                return e.code, self.h.last_out, self.h.last_err
+
+    def test_silent_and_no_audio_block_with_exit4_in_normal_mode(self):
+        for check in ("silent", "no_audio"):
+            code, _out, err = self._invoke_with_audio(check)
+            self.assertEqual(code, 4, err)
+            rep = self.h.report()
+            self.assertTrue(rep["video"]["audio_blocked"])
+            self.assertEqual(rep["video"]["audio"]["check"], check)
+            self.assertIn("音轨", err)
+
+    def test_explicit_allow_degraded_and_draft_pass_silent_audio(self):
+        code, _out, _err = self._invoke_with_audio("silent", ["--allow-degraded"])
+        self.assertEqual(code, 0)
+        rep = self.h.report()
+        self.assertNotIn("audio_blocked", rep["video"])
+        self.assertEqual(rep["video"]["audio"]["check"], "silent")
+
+        self.h2 = Harness()
+        self.addCleanup(self.h2.cleanup)
+        self.h2.make_images_complete()
+        self.h2.video_duration = self.h2.manifest["total_duration"]
+        verdict = {"check": "no_audio", "has_audio": False, "max_volume_db": None}
+        with mock.patch.object(R, "probe_audio_integrity", return_value=verdict):
+            try:
+                self.h2.invoke(["--draft", "--allow-degraded"])
+                code2 = 0
+            except SystemExit as e:
+                code2 = e.code
+        self.assertEqual(code2, 0, self.h2.last_err)
+
+    def test_ok_and_unmeasured_pass_and_are_recorded(self):
+        code, out, _err = self._invoke_with_audio("ok")
+        self.assertEqual(code, 0)
+        self.assertIn("音轨校验通过", out)
+        self.assertEqual(self.h.report()["video"]["audio"]["check"], "ok")
+
+        self.h3 = Harness()
+        self.addCleanup(self.h3.cleanup)
+        self.h3.make_images_complete()
+        self.h3.video_duration = self.h3.manifest["total_duration"]
+        verdict = {"check": "unmeasured", "has_audio": None, "max_volume_db": None}
+        with mock.patch.object(R, "probe_audio_integrity", return_value=verdict):
+            self.h3.invoke([])
+        self.assertTrue(any("音轨" in s for s in self.h3.report()["skipped"]))
+
+
 if __name__ == "__main__":
     unittest.main()

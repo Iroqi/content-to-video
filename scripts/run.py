@@ -40,7 +40,8 @@ from _render_backend import (hyperframes_command,  # noqa: E402
                              prepare_segment_reuse, commit_segment_fingerprint,
                              segment_env,
                              DEFAULT_MAX_WAIT, render_wait,
-                             probe_video_duration, node_version_gate,
+                             probe_video_duration, probe_audio_integrity,
+                             node_version_gate,
                              ffmpeg_render_gate,
                              sample_snapshot_times, snapshot_frames)
 from _script_utils import (setup_stdio, write_json_atomic,  # noqa: E402  重定向 UTF-8 + 报告原子写
@@ -293,7 +294,7 @@ def _run_perceptual(project, tm, aspect, command):
               "『没有明显坏』，好不好看仍要翻那张拼图。")
 
 
-def _run_audit(source_path, manifest_path):
+def _run_audit(source_path, manifest_path, reference_path=None):
     """爆款体检（只报不拦）：把钩子/节奏/收束/证据的判词摆到报告里。
 
     放在 TTS 之后、所有提前返回之前：`--dry-run` / `--until tts` 也能看到，
@@ -304,7 +305,11 @@ def _run_audit(source_path, manifest_path):
         src = audit.load_segments_source(source_path)
         tm = (audit.load_timing_manifest(manifest_path)
               if manifest_path and os.path.isfile(manifest_path) else None)
-        rep = audit.analyze(src, tm)
+        ref_text = None
+        if reference_path:
+            with open(reference_path, encoding="utf-8") as f:
+                ref_text = f.read()
+        rep = audit.analyze(src, tm, reference_text=ref_text)
     except (ValueError, OSError) as e:
         print(f"[run][warn] 爆款体检跳过：{e}", file=sys.stderr)
         return
@@ -409,6 +414,7 @@ _HIDDEN_OPTIONS = frozenset({
     "--tts-provider", "--require-images",
     "--render-resume", "--html-project",
     "--bgm", "--bgm-volume", "--bgm-fade", "--no-loudnorm", "--loudnorm-target",
+    "--reference",
 })
 
 
@@ -591,6 +597,9 @@ def _build_parser(show_all=False):
                         help="用官方 `hyperframes snapshot` 在成片上取几帧（含首末帧，"
                              "拼一张 contact sheet）落进 hf-project/snapshots/，交付前"
                              "就能翻看成片长什么样。默认关闭；取帧失败只 warn 不阻断")
+    parser.add_argument("--reference", default=None,
+                        help="原始资料文本路径：体检时回查稿中带量纲/具体数字是否在"
+                             "资料里出现过（判词记 ungrounded_number，只报不拦）")
     if not show_all:
         # help=SUPPRESS 同时把它们从 usage 与列表里摘掉；解析行为一个字没变
         for _action in parser._actions:
@@ -868,7 +877,8 @@ def main():
         _REPORT.setdefault("skipped", []).append("TTS（无 API key，预览档按估算时长）")
     _run_step(pipeline.main, tts_args, "TTS")
     _run_audit(args.source,
-               None if args.dry_run else os.path.join(out, MANIFEST_FILENAME))
+               None if args.dry_run else os.path.join(out, MANIFEST_FILENAME),
+               args.reference)
 
     # ── 第 3 步：配图 ─────────────────────────────────────────────
     # 配图不由本脚本产出（第 3 步生图/画 SVG 落进 images/ 并写 images.json）。
@@ -1267,6 +1277,35 @@ def main():
               "最后一段。", file=sys.stderr)
     else:
         _REPORT["video"]["check"] = "ok"
+
+    # ── 成片音轨契约：源稿件配音片不允许无声交付 ──────────────────────
+    # 画面时长对、像素也在动，仍然可能是一条没有音轨或整条静音的废片（TTS 静默
+    # 降级、混流丢轨、best-effort 吞掉音频错误）。实测成片 volumedetect：
+    # 明确无音轨 / 全静音时，非 --allow-degraded / --draft 一律 exit 4。
+    _aud = probe_audio_integrity(out_video)
+    _REPORT["video"]["audio"] = _aud
+    if _aud["check"] in ("no_audio", "silent") and not (args.allow_degraded or args.draft):
+        _REPORT["video"]["audio_blocked"] = True
+        _write_report(_report_path())
+        _print_report_summary()
+        _reason = ("成片没有音轨（容器里不存在 Audio 流）" if _aud["check"] == "no_audio"
+                   else f"成片音轨为全静音（峰值 {_aud.get('max_volume_db')} dB）")
+        print(f"[run] 成片音轨不合格：{_reason}，时间轴 {_expected:.2f}s。\n"
+              "      常见成因：TTS 配音降级为静音、混流时音频轨被丢弃。\n"
+              "      检查音频输出目录与渲染日志（out.render.log）后重跑；\n"
+              "      若你明确要无声样片，加 --allow-degraded（或 --draft）。\n"
+              f"      成片已留在 {out_video}，未删除。", file=sys.stderr)
+        sys.exit(4)
+    if _aud["check"] == "unmeasured":
+        _REPORT["skipped"].append("成片音轨完整性探测未测得（只告警不拦截）")
+        print("[run][warn] 成片音轨未校验（ffmpeg 探测未返回音量读数），"
+              "「有没有声音」这一条本次没有机器证明。", file=sys.stderr)
+    elif _aud["check"] == "ok":
+        print(f"[run] 成片音轨校验通过：音轨存在且非静音"
+              f"（峰值 {_aud.get('max_volume_db')} dB）", flush=True)
+    else:
+        print(f"[run][warn] 成片音轨为{_aud['check']}，已按显式降级参数放行并留痕。",
+              file=sys.stderr)
 
     # ── 第 4 步 c：取帧给人工过目（可选，--check-frames）──────────────
     # 画面对不对只有人眼判得准（黑屏/死平是"几十种真实坏画面"里的两种，自己写像素

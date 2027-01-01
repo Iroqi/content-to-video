@@ -475,6 +475,56 @@ class FfmpegRenderGate(unittest.TestCase):
             self.assertEqual(RB.ffmpeg_render_gate()[0], "block")
 
 
+class AudioIntegrityProbe(unittest.TestCase):
+    """成片音轨探测：只有量得准的 no_audio/silent 才判失败，量不到一律 unmeasured。"""
+
+    def _probe(self, stderr, exc=None):
+        def fake_run(*_a, **_kw):
+            if exc is not None:
+                raise exc
+            m = type("R", (), {})()
+            m.returncode = 0
+            m.stdout = ""
+            m.stderr = stderr
+            return m
+        with mock.patch.object(RB.subprocess, "run", side_effect=fake_run):
+            return RB.probe_audio_integrity("out.mp4", ffmpeg_path="/usr/bin/ffmpeg")
+
+    def test_non_silent_audio_is_ok(self):
+        out = self._probe("Duration: 00:00:10.00\n  Stream #0:0 Audio: aac\n"
+                          "[Parsed_volumedetect_0] mean_volume: -24.0 dB\n"
+                          "[Parsed_volumedetect_0] max_volume: -17.6 dB\n")
+        self.assertEqual(out["check"], "ok")
+        self.assertTrue(out["has_audio"])
+        self.assertAlmostEqual(out["max_volume_db"], -17.6)
+
+    def test_digital_silence_is_silent(self):
+        out = self._probe("Duration: 00:00:10.00\n  Audio: aac\n"
+                          "mean_volume: -91.0 dB\nmax_volume: -91.0 dB\n")
+        self.assertEqual(out["check"], "silent")
+        self.assertTrue(out["has_audio"])
+        self.assertEqual(out["max_volume_db"], -91.0)
+
+    def test_container_without_audio_stream_is_no_audio(self):
+        out = self._probe("Input #0, mov, from 'out.mp4':\n  Duration: 00:00:10.00, start: 0.0\n"
+                          "  Stream #0:0: Video: h264\n")
+        self.assertEqual(out["check"], "no_audio")
+        self.assertIs(out["has_audio"], False)
+
+    def test_unopenable_or_erroring_probe_is_unmeasured_not_no_audio(self):
+        # 打不开的文件 stderr 里没有 Duration，绝不能误判成「没音轨」。
+        out = self._probe("out.mp4: Invalid data found when processing input\n")
+        self.assertEqual(out["check"], "unmeasured")
+        self.assertIsNone(out["has_audio"])
+        # 非 str 的 stderr（测试替身）与超时异常也都安全落 unmeasured。
+        m = type("R", (), {})()
+        m.stderr = None
+        with mock.patch.object(RB.subprocess, "run", return_value=m):
+            self.assertEqual(RB.probe_audio_integrity("o.mp4", ffmpeg_path="ff")["check"], "unmeasured")
+        out2 = self._probe(None, exc=subprocess.TimeoutExpired(cmd="ff", timeout=1))
+        self.assertEqual(out2["check"], "unmeasured")
+
+
 if __name__ == "__main__":
     unittest.main()
 

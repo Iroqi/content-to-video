@@ -828,61 +828,46 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .av-bar{display:block;width:100%;height:7px;border-radius:999px;background:color-mix(in srgb,var(--ctv-text-color) 12%,var(--ctv-bg-color));overflow:hidden}
 .av-bar-fill{display:block;width:100%;height:100%;border-radius:999px;background:linear-gradient(90deg,color-mix(in srgb,var(--seg-accent) 65%,#ffffff),var(--seg-accent));transform-origin:left center}
 
-/* stat：大数字表盘 + 论据 chips */
-.av-stat-main{display:flex;align-items:center;justify-content:space-between;gap:32px;flex:1 1 auto;min-height:0}
-.av-stat-left{display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1 1 auto}
+/* stat：带量纲大数字 + 主题副标（不画无量程意义的表盘圆环） */
+.av-stat-block{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:28px;flex:1 1 auto;min-height:0;padding:32px 36px;border-radius:26px;border:1px solid color-mix(in srgb,var(--seg-accent) 26%,transparent);background:color-mix(in srgb,var(--seg-accent) 9%,var(--ctv-bg-color))}
 .av-stat-val{font-weight:800;letter-spacing:-.04em;line-height:1.06;color:var(--seg-accent-text);font-variant-numeric:tabular-nums;white-space:nowrap}
 .av-num-lg{font-size:152px}
 .av-num-md{font-size:120px}
 .av-stat-unit{font-size:.42em;letter-spacing:-.01em;margin-left:8px}
-.av-stat-label{margin-top:16px;font-size:34px;font-weight:700;line-height:1.32;color:var(--ctv-text-color)}
-.av-dial{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;flex:none}
-.av-dial-svg{width:246px;height:246px;display:block;overflow:visible}
-.av-dial-outer{fill:none;stroke:color-mix(in srgb,var(--seg-accent) 18%,transparent);stroke-width:1.5;stroke-dasharray:4 8}
-.av-dial-track{fill:none;stroke:color-mix(in srgb,var(--seg-accent) 16%,var(--ctv-bg-color));stroke-width:13}
-.av-ring-arc{fill:none;stroke:var(--seg-accent);stroke-width:13;stroke-linecap:round}
-.av-dial-inner{fill:none;stroke:color-mix(in srgb,var(--seg-accent) 26%,transparent);stroke-width:1.5}
-.av-tick{stroke:color-mix(in srgb,var(--seg-accent) 36%,transparent);stroke-width:2;stroke-linecap:round}
-.av-tick-major{stroke:var(--seg-accent);stroke-width:3}
-.av-rotor-dot{fill:var(--seg-accent)}
-.av-rotor-tail{fill:color-mix(in srgb,var(--seg-accent) 60%,transparent)}
-.av-dial-tag{font-size:28px;font-weight:600;line-height:1.25;color:color-mix(in srgb,var(--ctv-text-color) 76%,var(--ctv-bg-color));white-space:nowrap}
-.av-chips{display:flex;align-items:stretch;gap:16px;flex:none;margin-top:22px}
-.av-chip{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:22px 16px;border-radius:20px;background:color-mix(in srgb,var(--seg-accent) 11%,var(--ctv-bg-color));border:1px solid color-mix(in srgb,var(--seg-accent) 24%,transparent)}
-.av-chip-txt{font-size:28px;font-weight:700;line-height:1.32;color:var(--ctv-text-color);white-space:nowrap}
+.av-stat-sentence{font-size:34px;font-weight:600;line-height:1.35;color:var(--ctv-text-color)}
 
-/* compare：双栏对照卡 + 中缝 VS 徽标（flex 普通流，徽标不压卡片文字） */
+/* compare：双栏对照卡 + 中缝徽标（flex 普通流，徽标不压卡片文字） */
 .av-cmp-grid{display:flex;align-items:stretch;gap:20px;flex:1 1 auto;min-height:0}
-.av-cmp-card{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:22px;padding:34px 32px;border-radius:26px;border:1px solid color-mix(in srgb,var(--seg-accent) 22%,transparent);background:color-mix(in srgb,var(--seg-accent) 8%,var(--ctv-bg-color))}
+.av-cmp-card{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:22px;padding:32px 30px;border-radius:26px;border:1px solid color-mix(in srgb,var(--seg-accent) 22%,transparent);background:color-mix(in srgb,var(--seg-accent) 8%,var(--ctv-bg-color))}
 .av-cmp-r{background:color-mix(in srgb,var(--seg-accent) 18%,var(--ctv-bg-color));border-color:color-mix(in srgb,var(--seg-accent) 48%,transparent)}
-.av-cmp-idx{font-family:var(--ctv-font-mono);font-size:32px;font-weight:700;line-height:1.2;color:var(--seg-accent-text);letter-spacing:.04em}
-.av-cmp-text{font-size:46px;font-weight:800;line-height:1.28;letter-spacing:-.01em;color:var(--ctv-text-color);word-break:break-word;text-wrap:balance}
-.av-cmp-sm{font-size:40px;line-height:1.32}
-.av-cmp-mid{flex:none;width:72px;display:flex;align-items:center;justify-content:center}
-.av-cmp-mid span{display:flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:50%;background:color-mix(in srgb,var(--seg-accent) 24%,var(--ctv-bg-color));color:var(--seg-accent-text);border:2px solid color-mix(in srgb,var(--seg-accent) 55%,transparent);font-family:var(--ctv-font-mono);font-size:28px;font-weight:800;letter-spacing:.02em}
+.av-cmp-text{font-size:38px;font-weight:800;line-height:1.3;letter-spacing:-.01em;color:var(--ctv-text-color);word-break:break-word;text-wrap:balance}
+.av-cmp-mid{flex:none;width:64px;display:flex;align-items:center;justify-content:center}
+.av-cmp-mid span{display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;background:color-mix(in srgb,var(--seg-accent) 24%,var(--ctv-bg-color));color:var(--seg-accent-text);border:2px solid color-mix(in srgb,var(--seg-accent) 55%,transparent);font-family:var(--ctv-font-mono);font-size:28px;font-weight:800;letter-spacing:.02em}
+.av-side-tag{display:inline-block;font-size:28px;font-weight:700;line-height:1.25;color:var(--seg-accent-text)}
+.av-reframe .av-cmp-l{background:color-mix(in srgb,var(--ctv-text-color) 6%,var(--ctv-bg-color));border-style:dashed}
+.av-reframe .av-cmp-l .av-side-tag{color:color-mix(in srgb,var(--ctv-text-color) 72%,var(--ctv-bg-color))}
+.av-arrow{font-size:48px;font-weight:800;line-height:1;color:var(--seg-accent-text)}
 
-/* steps：编号步骤卡栈 */
+/* steps：编号步骤卡栈（完整子句，允许折行） */
 .av-steps{display:flex;flex-direction:column;justify-content:center;gap:16px;flex:1 1 auto;min-height:0}
 .av-step{flex:1 1 0;min-height:0;display:flex;align-items:center;gap:22px;padding:12px 26px;border-radius:22px;background:color-mix(in srgb,var(--seg-accent) 9%,var(--ctv-bg-color));border:1px solid color-mix(in srgb,var(--seg-accent) 22%,transparent)}
-.av-step-no{flex:none;display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:18px;background:color-mix(in srgb,var(--seg-accent) 20%,var(--ctv-bg-color));font-family:var(--ctv-font-mono);font-size:32px;font-weight:700;line-height:1;color:var(--seg-accent-text)}
-.av-step-txt{font-size:36px;font-weight:700;line-height:1.3;color:var(--ctv-text-color)}
-.av-step-dot{flex:none;margin-left:auto;width:14px;height:14px;border-radius:50%;background:var(--seg-accent);opacity:.75}
+.av-step-no{flex:none;display:flex;align-items:center;justify-content:center;width:60px;height:60px;border-radius:16px;background:color-mix(in srgb,var(--seg-accent) 20%,var(--ctv-bg-color));font-family:var(--ctv-font-mono);font-size:30px;font-weight:700;line-height:1;color:var(--seg-accent-text)}
+.av-step-txt{font-size:32px;font-weight:700;line-height:1.32;color:var(--ctv-text-color);word-break:break-word}
 
-/* spotlight：核心观点大字板 + 轨道盘 + 卫星短语 */
-.av-core-wrap{display:flex;align-items:center;justify-content:space-between;gap:26px;flex:1 1 auto;min-height:0}
-.av-core{display:flex;flex-direction:column;justify-content:center;gap:18px;flex:1 1 auto;min-width:0}
-.av-core-txt{font-size:58px;font-weight:800;line-height:1.22;letter-spacing:-.02em;color:var(--ctv-text-color);word-break:break-word;text-wrap:balance}
-.av-core-lg{font-size:68px;color:var(--seg-accent-text)}
-.av-core-sub{font-size:30px;font-weight:600;line-height:1.35;color:color-mix(in srgb,var(--ctv-text-color) 76%,var(--ctv-bg-color))}
-.av-core-dial .av-dial-svg{width:230px;height:230px}
-.av-sats{display:flex;flex-wrap:wrap;align-items:stretch;gap:14px;flex:none;margin-top:20px}
-.av-sat{flex:1 1 36%;min-width:0;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:16px;padding:18px 24px;border-radius:20px;background:color-mix(in srgb,var(--seg-accent) 11%,var(--ctv-bg-color));border:1px solid color-mix(in srgb,var(--seg-accent) 24%,transparent)}
-.av-sat-no{font-family:var(--ctv-font-mono);font-size:28px;font-weight:700;line-height:1.2;color:var(--seg-accent-text)}
-.av-sat-t{font-size:28px;font-weight:700;line-height:1.3;color:var(--ctv-text-color);white-space:nowrap}
+/* spotlight：完整观点句大字板 */
+.av-core-wrap{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:18px;flex:1 1 auto;min-height:0;padding:32px 36px;border-radius:26px;border:1px solid color-mix(in srgb,var(--seg-accent) 26%,transparent);background:color-mix(in srgb,var(--seg-accent) 9%,var(--ctv-bg-color))}
+.av-quote-mark{font-family:var(--ctv-font-display);font-size:88px;font-weight:800;line-height:.8;color:color-mix(in srgb,var(--seg-accent) 60%,transparent)}
+.av-core-txt{font-size:40px;font-weight:800;line-height:1.28;letter-spacing:-.01em;color:var(--ctv-text-color);word-break:break-word;text-wrap:balance}
+.av-core-xl{font-size:56px;color:var(--seg-accent-text)}
+.av-core-lg{font-size:46px}
+.av-core-sm{font-size:34px}
 
-/* 频谱底条：随旁白全程起伏的确定性节拍器（GSAP 写 scaleY，无 repeat:-1） */
-.av-eq{display:flex;align-items:flex-end;gap:9px;height:68px;flex:none;margin-top:20px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--seg-accent) 16%,transparent)}
-.av-eq-bar{flex:1 1 0;height:100%;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,var(--seg-accent),color-mix(in srgb,var(--seg-accent) 28%,transparent));transform-origin:center bottom;opacity:.85}
+/* 真实人声波形（母带 WAV RMS 峰值，GSAP 裁剪揭示；初态宽度由 SVG 属性与补间同源） */
+.av-wave{flex:none;height:84px;margin-top:auto;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--seg-accent) 18%,transparent)}
+.av-wave-svg{display:block;width:100%;height:100%;overflow:visible}
+.av-wave-base{fill:none;stroke:color-mix(in srgb,var(--seg-accent) 22%,transparent);stroke-width:6;stroke-linecap:round}
+.av-wave-live{fill:none;stroke:var(--seg-accent);stroke-width:6;stroke-linecap:round}
+.av-wave-play{stroke:var(--seg-accent);stroke-width:2.5;stroke-linecap:round}
 
 :root{
   --ctv-w:1080px;--ctv-h:1440px;
@@ -1002,7 +987,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
       <div class="agenda-head"><div class="seg-title" id="title-opening" style="font-size:84px"><span class="t-mk"><span class="t-ch"><span class="t-in">本</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">期</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">内</span></span></span><span class="t-mk"><span class="t-ch"><span class="t-in">容</span></span></span></div></div>
       <div class="agenda"><div class="agenda-row"><span class="ag-idx">01</span><span class="ag-name">第一件事</span><span class="ag-dur">0:04</span></div><div class="agenda-row"><span class="ag-idx">02</span><span class="ag-name">第二件事</span><span class="ag-dur">0:04</span></div></div>
     
-    <div class="verse" id="verse-opening" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#f5b942" style="--ctv-verse-who-color:#f5b942"><div class="verse-line" data-i="0" data-t0="0.00" data-t1="2.00" data-layout-allow-overlap data-layout-allow-occlusion>大家好，今天聊两件事。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="大家好，今天聊两件事。"></div></div></div></div>
+    <div class="verse" id="verse-opening" data-track-kind="captions" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#f5b942" style="--ctv-verse-who-color:#f5b942"><div class="verse-line" data-i="0" data-t0="0.00" data-t1="2.00" data-layout-allow-overlap data-layout-allow-occlusion>大家好，今天聊两件事。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="大家好，今天聊两件事。"></div></div></div></div>
     </div>
     <div class="seg-progress" id="prog-opening" style="background:#f5b942;width:0"></div>
       <div class="reveal-line" id="line-opening" style="height:6px"></div>
@@ -1028,7 +1013,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
     </div>
     <div class="seg-progress" id="prog-seg-a" style="background:#60a5fa;width:0"></div>
     
-    <div class="verse" id="verse-seg-a" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#60a5fa" style="--ctv-verse-who-color:#60a5fa"><div class="verse-line" data-i="1" data-t0="2.40" data-t1="4.80" data-layout-allow-overlap data-layout-allow-occlusion>左边是常见写法。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="左边是常见写法。"></div></div><div class="verse-line" data-i="2" data-t0="4.80" data-t1="6.80" data-layout-allow-overlap data-layout-allow-occlusion>右边是这一版的写法。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="右边是这一版的写法。"></div></div></div></div>
+    <div class="verse" id="verse-seg-a" data-track-kind="captions" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#60a5fa" style="--ctv-verse-who-color:#60a5fa"><div class="verse-line" data-i="1" data-t0="2.40" data-t1="4.80" data-layout-allow-overlap data-layout-allow-occlusion>左边是常见写法。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="左边是常见写法。"></div></div><div class="verse-line" data-i="2" data-t0="4.80" data-t1="6.80" data-layout-allow-overlap data-layout-allow-occlusion>右边是这一版的写法。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="右边是这一版的写法。"></div></div></div></div>
       <div class="reveal-line" id="line-seg-a" style="height:6px"></div>
 </div>
   <div id="seg-b" class="clip seg-card seg-canvas" data-start="7.20" data-duration="4.80" data-accent="#f59e0b" data-track-index="1" style="--seg-accent:#f59e0b;--seg-accent-text:#f59e0b;clip-path:inset(100% 0 0 0);">
@@ -1041,7 +1026,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
     </div>
     <div class="seg-progress" id="prog-seg-b" style="background:#f59e0b;width:0"></div>
     
-    <div class="plate-caption" id="plcap-seg-b" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="plate-clip" data-accent="#f59e0b"><div class="plate-lines" id="pl-seg-b"><div class="plate-slot"><div class="plate-line" data-i="3" data-t0="7.20" data-t1="9.20" data-layout-allow-overlap data-layout-allow-occlusion>这一段是整页画布。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这一段是整页画布。"></div></div></div><div class="plate-slot"><div class="plate-line" data-i="4" data-t0="9.60" data-t1="11.60" data-layout-allow-overlap data-layout-allow-occlusion>它没有字幕。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="它没有字幕。"></div></div></div></div></div></div>
+    <div class="plate-caption" id="plcap-seg-b" data-track-kind="captions" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="plate-clip" data-accent="#f59e0b"><div class="plate-lines" id="pl-seg-b"><div class="plate-slot"><div class="plate-line" data-i="3" data-t0="7.20" data-t1="9.20" data-layout-allow-overlap data-layout-allow-occlusion>这一段是整页画布。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="这一段是整页画布。"></div></div></div><div class="plate-slot"><div class="plate-line" data-i="4" data-t0="9.60" data-t1="11.60" data-layout-allow-overlap data-layout-allow-occlusion>它没有字幕。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="它没有字幕。"></div></div></div></div></div></div>
   </div>
   <div id="closing" class="clip seg-card agenda-card" data-start="11.60" data-duration="2.40" data-accent="#f5b942" data-track-index="1" data-chapter="1" data-chapters="1" style="--ctv-ch-n:1;--seg-accent:#f5b942;--seg-accent-text:#f5b942;clip-path:inset(100% 0 0 0);">
     <div class="bg"></div>
@@ -1052,7 +1037,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
       <div class="agenda-head"><div class="title-reveal" id="rev-title-closing"><div class="seg-title" id="title-closing" style="font-size:84px">小结</div></div></div>
       <div class="agenda"><div class="agenda-row"><span class="ag-idx">01</span><span class="ag-name">记住第一件事</span></div><div class="agenda-row"><span class="ag-idx">02</span><span class="ag-name">第二件事</span></div></div><div class="agenda-tail"><div class="agenda-row agenda-row--tail"><span class="ag-idx">→</span><span class="ag-name">关注我们</span></div></div>
     
-    <div class="verse" id="verse-closing" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#f5b942" style="--ctv-verse-who-color:#f5b942"><div class="verse-line" data-i="5" data-t0="12.00" data-t1="14.00" data-layout-allow-overlap data-layout-allow-occlusion>谢谢观看，下期再见。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="谢谢观看，下期再见。"></div></div></div></div>
+    <div class="verse" id="verse-closing" data-track-kind="captions" data-layout-allow-overflow data-layout-allow-overlap data-layout-allow-occlusion><div class="verse-clip" data-accent="#f5b942" style="--ctv-verse-who-color:#f5b942"><div class="verse-line" data-i="5" data-t0="12.00" data-t1="14.00" data-layout-allow-overlap data-layout-allow-occlusion>谢谢观看，下期再见。<span class="verse-em"></span><div class="verse-ved" aria-hidden="true" data-layout-allow-overlap data-layout-allow-occlusion data-text="谢谢观看，下期再见。"></div></div></div></div>
     </div>
     <div class="seg-progress" id="prog-closing" style="background:#f5b942;width:0"></div>
       <div class="reveal-line" id="line-closing" style="height:6px"></div>

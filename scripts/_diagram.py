@@ -464,10 +464,12 @@ def _tone_color(tone, pal):
 
 
 def normalize_cues(spec, n_sentences, beats=None):
-    """归一化 cue 列表 [{on, show, focus, note}]：on 升序且互不相同。
+    """归一化 cue 列表 [{on, show, focus, note}]：on 非降（自动编排允许同句多拍）。
 
     - 显式 `cues`：按 on 排序；focus 缺省取 show（show 也缺省则继承上一拍 focus）。
-    - 省略 `cues`：主元素按句序自动编排（有 `beats` 用其 `on`），同 on 合并成一拍。
+    - 省略 `cues`：主元素按句序自动编排（有 `beats` 用其 `on`），**同句不合并**——
+      合并会让 4 个步骤挤进同一句时塌成段首一拍全亮、随后整句无任何视觉推进。
+      同句多拍由渲染层按标签被念到的词时间（或句内比例）铺开。
     """
     kind = spec["kind"]
     ns = max(1, int(n_sentences or 1))
@@ -533,27 +535,12 @@ def normalize_cues(spec, n_sentences, beats=None):
     for i in range(1, len(ons)):
         ons[i] = max(ons[i - 1], ons[i])
 
-    merged = {}
-    for i in range(k):
-        o = ons[i]
-        if o not in merged:
-            merged[o] = {"show": [], "focus": []}
-        merged[o]["show"] = list(dict.fromkeys(merged[o]["show"] + groups[i]))
-        merged[o]["focus"] = list(dict.fromkeys(merged[o]["focus"] + focus_groups[i]))
-    out = []
-    for o in sorted(merged):
-        out.append({"on": o, "show": merged[o]["show"],
-                    "focus": merged[o]["focus"], "note": None})
+    order = sorted(range(k), key=lambda i: ons[i])   # stable：同句保持原分组次序
+    out = [{"on": ons[i], "show": list(groups[i]),
+            "focus": list(focus_groups[i]), "note": None} for i in order]
     if out and out[0]["on"] != 0:
         out[0]["on"] = 0
-    dedup = []
-    for c in out:
-        if dedup and dedup[-1]["on"] == c["on"]:
-            dedup[-1]["show"] = list(dict.fromkeys(dedup[-1]["show"] + c["show"]))
-            dedup[-1]["focus"] = list(dict.fromkeys(dedup[-1]["focus"] + c["focus"]))
-        else:
-            dedup.append(c)
-    return dedup
+    return out
 
 
 def _initial_states(ids, cues):
@@ -906,7 +893,13 @@ def _compile_flow(spec, sid, W, H, pal, st):
         d, ang, ex, ey, lx, ly, dashed, tone, lanchor = paths[eid]
         tc = _tone_color(tone, pal)[0] if tone else pal["tones"]["cool"]
         gid = f"dg-{sid}-el-{eid}"
-        pid = f"dg-{sid}-p-{eid}"
+        # pid 里不能出现被 `-`/`_` 包成独立单词的 flow/edge/arrow/link 等词：
+        # hyperframes 官方 check 用 `\b(flow|edge|arrow|...)\b` 匹配 <path> id/class
+        # 判定"这是不是连接线"，一旦段 id 叫 seg-flow 就会把所有连线误判成连接线，
+        # 再按 HTML 文字节点找端点报 connector_orphan。剥掉分隔符后词边界消失。
+        _psid = re.sub(r"[^A-Za-z0-9]", "", str(sid))
+        _peid = re.sub(r"[^A-Za-z0-9]", "", str(eid))
+        pid = f"dg{_psid}p{_peid}"
         op = _num(st.group_op(eid))
         extra = ' stroke-dasharray="9 8"' if dashed else ' pathLength="1"'
         if not dashed and st.is_late(eid):
@@ -1425,5 +1418,32 @@ def diagram_col_html(seg, title_size, kicker_row, chapter_html, verse_html, ac, 
         "ghost": sorted(ghost_ids),
         "hop0": {eid: st.halo_op(eid) for eid in halos},
         "vis0": sorted(st.visible0),
+        # 元素 id -> 画面上印的原文标签（渲染层按词/字时间点亮对应元素）
+        "el_labels": _diagram_el_labels(spec),
     }
     return html, meta
+
+
+def _diagram_el_labels(spec):
+    kind = spec["kind"]
+    labels = {}
+    if kind == "flow":
+        for n in spec.get("nodes") or []:
+            labels[n["id"]] = n.get("label") or n["id"]
+    elif kind == "layers":
+        for i, x in enumerate(spec.get("layers") or []):
+            lid = _layer_id(x, i, "l")
+            labels[lid] = x if isinstance(x, str) else (x.get("label") or x.get("title") or lid)
+    elif kind == "chart":
+        for i, x in enumerate(spec.get("items") or []):
+            iid = _layer_id(x, i, "i")
+            labels[iid] = x.get("label") or iid
+    elif kind == "formula":
+        for i, t in enumerate(spec.get("terms") or []):
+            tid = _formula_term_id(t, i)
+            labels[tid] = t if isinstance(t, str) else t.get("t", tid)
+    elif kind == "matrix":
+        for i, r in enumerate(spec.get("rows") or []):
+            rid = _layer_id(r, i, "r")
+            labels[rid] = r if isinstance(r, str) else (r.get("label") or r.get("title") or rid)
+    return labels

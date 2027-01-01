@@ -515,6 +515,60 @@ def build_check_command(project, command=None):
     return resolve_command(base + ["check", project, "--json"])
 
 
+def _cli_env(extra=None):
+    """CLI 子进程环境：默认放行 npm 12 镜像 http:// tarball（EALLOWREMOTE），可叠加覆盖。"""
+    env = dict(os.environ)
+    env.setdefault("npm_config_allow_remote", "all")
+    if extra:
+        env.update(extra)
+    return env
+
+
+def ffmpeg_h264_ok(ffmpeg_path):
+    """ffmpeg 是否编进了 libx264（Hyperframes MP4 导出必需的 H.264 编码器）。"""
+    if not ffmpeg_path:
+        return False
+    if ffmpeg_path in _H264_CACHE:
+        return _H264_CACHE[ffmpeg_path]
+    ok = False
+    try:
+        r = subprocess.run([ffmpeg_path, "-hide_banner", "-encoders"],
+                           capture_output=True, timeout=20)
+        out = ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", "replace")
+        ok = r.returncode == 0 and "libx264" in out
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    _H264_CACHE[ffmpeg_path] = ok
+    return ok
+
+
+_H264_CACHE = {}
+
+
+def ensure_h264_ffmpeg():
+    """确保渲染侧 ffmpeg 带 libx264；缺则自动切到 imageio-ffmpeg 自带二进制。
+
+    返回 (ok, 说明)。自动切换写进 `os.environ["HYPERFRAMES_FFMPEG_PATH"]`，
+    CLI 的 findFfBinary 与本模块 `_render_ffmpeg_path()` 都会读到它。
+    """
+    ff = _render_ffmpeg_path()
+    if ffmpeg_h264_ok(ff):
+        return True, ""
+    try:
+        import imageio_ffmpeg
+        alt = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        alt = None
+    if alt and ffmpeg_h264_ok(alt):
+        os.environ["HYPERFRAMES_FFMPEG_PATH"] = alt
+        return True, (f"系统 ffmpeg 缺 libx264，已自动切到 imageio-ffmpeg 编码器：{alt}")
+    return False, (
+        f"渲染 ffmpeg（{ff or '未找到'}）不含 libx264，无法导出 H.264 MP4。"
+        "请执行 `pip install imageio-ffmpeg`（其自带含 libx264 的 ffmpeg，技能会自动"
+        "识别并设置 HYPERFRAMES_FFMPEG_PATH），或安装带 libx264 的 FFmpeg 并设置 "
+        "HYPERFRAMES_FFMPEG_PATH 指向它。")
+
+
 def check_verdict(report, known_codes=GATE_NOISE):
     """`hyperframes check --json` 的输出 → [(严重度, code, 说明)]，只留该当真的条目。
 
@@ -546,6 +600,15 @@ def check_verdict(report, known_codes=GATE_NOISE):
             sev = str(f.get("severity", "")).lower()
             code = f.get("code") or "?"
             msg = f.get("message") or ""
+            ctx = []
+            if f.get("selector"):
+                ctx.append(f"selector={f['selector']}")
+            if isinstance(f.get("time"), (int, float)):
+                ctx.append(f"t={float(f['time']):.2f}s")
+            if f.get("fixHint"):
+                ctx.append(f"fixHint={f['fixHint']}")
+            if ctx:
+                msg = f"{msg} [{' | '.join(ctx)}]"
             if sev == "error":
                 findings.append(("error", code, msg))
             elif sev == "warning":
@@ -605,20 +668,23 @@ def run_check(project, command=None, timeout=1800):
     # 那里必须用 time.time()。
     t0 = time.monotonic()
     try:
-        r = subprocess.run(args, cwd=project, capture_output=True, timeout=timeout)
+        r = subprocess.run(args, cwd=project, capture_output=True,
+                           timeout=timeout, env=_cli_env())
     except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(f"官方门禁跑不起来（{type(e).__name__}: {e}）")
     raw = (r.stdout or b"").decode("utf-8", "replace")
     stderr = (r.stderr or b"").decode("utf-8", "replace").strip()
-    if r.returncode != 0:
-        # 非零退出时 stdout 可能已经有半份 JSON；那不是门禁报告，不能拿去
-        # check_verdict 后当“部分通过”。这里先阻断，并把 CLI 的真实错误带上。
-        detail = stderr or raw.strip() or "（进程没有输出 stderr）"
-        raise RuntimeError(
-            f"官方门禁失败（exit {r.returncode}）：{detail[-4000:]}")
-    # --json 把整份报告打到 stdout，前后可能夹着 CLI 的进度行。
+    # hyperframes check 发现 layout/runtime error 时也会以 exit 1 退出，而 stdout
+    # 里那份完整 JSON（ok:false + 带 selector/fixHint 的 findings）正是门禁结论本身。
+    # 只要 stdout 能完整解析出带 "ok" 的报告，就按判词返回，不要把真实错误丢给 stderr
+    # 里的字体下载/npm notice。只有解析不出完整报告（进程崩了/输出半截 JSON）才抛错。
     report = _first_json_object(raw)
-    return check_verdict(report), time.monotonic() - t0
+    if isinstance(report, dict) and "ok" in report:
+        return check_verdict(report), time.monotonic() - t0
+    detail = stderr or raw.strip() or "（进程没有输出 stderr）"
+    raise RuntimeError(
+        f"官方门禁失败（exit {r.returncode}）：{detail[-2000:]}"
+        + (f"\nstdout 尾部：{raw.strip()[-1500:]}" if stderr and raw.strip() else ""))
 
 
 # ── 门禁判词缓存：check 比它检查的产物贵两个数量级 ──────────────────────
@@ -978,8 +1044,7 @@ def render_wait(cmd, out_path, cwd=None, max_wait=DEFAULT_MAX_WAIT, env=None):
         popen_kwargs = {}
         if os.name == "posix":
             popen_kwargs["start_new_session"] = True
-        if env:
-            popen_kwargs["env"] = {**os.environ, **env}
+        popen_kwargs["env"] = _cli_env(env)
         proc = subprocess.Popen(cmd, cwd=cwd,
                                 stdout=log_fh, stderr=log_fh,
                                 **popen_kwargs)
@@ -1126,7 +1191,8 @@ def snapshot_frames(project, video_path, times, out_dir, command=None):
     os.makedirs(out_dir, exist_ok=True)
     t0 = time.time()
     try:
-        r = subprocess.run(args, cwd=project, capture_output=True, timeout=900)
+        r = subprocess.run(args, cwd=project, capture_output=True, timeout=900,
+                           env=_cli_env())
     except (OSError, subprocess.SubprocessError) as e:
         return None, f"取帧命令执行失败：{type(e).__name__}: {e}"
     if r.returncode != 0:

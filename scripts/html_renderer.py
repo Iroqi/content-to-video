@@ -609,6 +609,98 @@ def _subtitle_cue_spans(sentences):
     return spans
 
 
+def _words_attr(sent):
+    """句级词时间戳 → 行 DOM 的 `data-words`（`[[字起, 字止, 绝对起, 绝对止], ...]`）。
+
+    manifest 里 `words.start/end` 相对本句音频块起点，这里一次换算成全片绝对时间，
+    运行时（句子流与页底字幕共用）不再各自加一遍 start_time/onset。
+    """
+    ws = sent.get("words")
+    if not ws:
+        return ""
+    st0 = float(sent["start_time"])
+    arr = [[int(w["span"][0]), int(w["span"][1]),
+            round(st0 + float(w["start"]), 3), round(st0 + float(w["end"]), 3)]
+           for w in ws]
+    return f' data-words="{esc(json.dumps(arr, ensure_ascii=False, separators=(",", ":")))}"'
+
+
+def _char_time_in_sentence(sent, char_pos):
+    """句内第 char_pos 个字被念到的全片绝对时刻（优先词级时间，缺失按发声区间插值）。"""
+    st0 = float(sent["start_time"])
+    dur = max(0.05, float(sent["duration"]))
+    ws = sent.get("words") or []
+    if ws:
+        ws0 = ws[0]
+        if char_pos <= ws0["span"][0]:
+            return st0 + float(ws0["start"])
+        w_last = ws[-1]
+        if char_pos >= w_last["span"][1]:
+            return st0 + float(w_last["end"])
+        for i, w in enumerate(ws):
+            a, b = int(w["span"][0]), int(w["span"][1])
+            s, e = float(w["start"]), float(w["end"])
+            # 半开区间 [a, b)：相邻词首尾相接时 char_pos == b 是下一词的开头，
+            # 若闭区间命中前一词末尾，会把点亮时刻退回到上一词收尾（停顿越大偏得越多）。
+            if a <= char_pos < b and b > a:
+                frac = (char_pos - a) / float(b - a)
+                return st0 + s + frac * max(0.01, e - s)
+            if i + 1 < len(ws):
+                nw = ws[i + 1]
+                na = int(nw["span"][0])
+                if b < char_pos < na:
+                    ns = float(nw["start"])
+                    frac = (char_pos - b) / max(1, na - b)
+                    return st0 + e + frac * max(0.0, ns - e)
+    onset = max(0.0, float(sent.get("onset") or 0.0))
+    voiced = max(0.05, float(sent.get("voiced") or dur))
+    n = max(1, len(sent.get("text") or ""))
+    frac = min(1.0, max(0.0, char_pos / float(n)))
+    return st0 + onset + frac * min(voiced, max(0.05, dur - onset))
+
+
+def _clean_char_map(text):
+    chars, idxs = [], []
+    for i, ch in enumerate(text or ""):
+        if ch.isalnum():
+            chars.append(ch.casefold())
+            idxs.append(i)
+    return "".join(chars), idxs
+
+
+_LEAD_MARK_RE = re.compile(
+    r"^(?:第[一二三四五六七八九十1-9](?:步|个)?|首先|其次|再次|接着|接下来|随后|然后|最后|先|再)")
+
+
+def _mention_time(sents, needle, fallback_si=None, snap_clause_start=False):
+    """标签/短语在旁白里被念到的绝对时刻；找不到时退回指定句开口，再退回 None。
+
+    `snap_clause_start=True` 时，若标签所在子句以序词起头（「最后让每一个…对齐人声」），
+    锚到该子句序词「最后」开口的时刻——观众听到「最后」就在等第四张卡亮起，
+    而不是等句尾最后四个字念完才给 1 秒钟读标签。
+    """
+    nc, _ = _clean_char_map(needle or "")
+    if len(nc) >= 2:
+        probes = [nc] + ([nc[:6]] if len(nc) >= 8 else [])
+        for probe in probes:
+            for s in sents or ():
+                text = s.get("text") or ""
+                ct, imap = _clean_char_map(text)
+                pos = ct.find(probe)
+                if pos >= 0 and imap:
+                    orig = imap[pos]
+                    if snap_clause_start:
+                        b = max(text.rfind(p, 0, orig)
+                                for p in "，,。：:；;。！？!?") + 1
+                        if _LEAD_MARK_RE.match(text[b:orig] or ""):
+                            orig = b
+                    return round(_char_time_in_sentence(s, orig), 3)
+    if fallback_si is not None and 0 <= int(fallback_si) < len(sents or ()):
+        s = sents[int(fallback_si)]
+        return round(float(s["start_time"]) + max(0.0, float(s.get("onset") or 0.0)), 3)
+    return None
+
+
 def _build_subtitle_cues(sentences):
     """由句表生成 JS cue 数组（t/d/si/dt）。
 
@@ -732,7 +824,7 @@ def slot_verse_geometry(tpl, aspect, no_image):
     return int(room), bottom
 
 
-def _plate_slot_px(pl):
+def _plate_slot_px(pl, max_lines=None):
     """页底字幕一格的高度（px）= 滚动一步的距离 = 裁切窗口的高度。
 
     **单一真源**：CSS 的窗口高度（`.plate-clip`）与补间位移（每句一步）都读它，
@@ -750,7 +842,8 @@ def _plate_slot_px(pl):
     窗口边互相咬住，两句的字挤在一条边上。
     """
     line = float(pl["captionFontSize"]) * float(pl["captionLineHeight"])
-    slot = (int(pl["captionMaxLines"]) + float(pl["captionSlotGapFrac"])) * line
+    n_lines = int(pl["captionMaxLines"] if max_lines is None else max_lines)
+    slot = (n_lines + float(pl["captionSlotGapFrac"])) * line
     return round(slot, 1)
 
 
@@ -774,7 +867,7 @@ def _plate_scroll_lines(rc, card):
     relay = float(rc.relay_s)
     if relay <= 0.0:                 # relay 0 = 明确不要接力，也不滚
         return []
-    slot = rc.plate_slot
+    slot = getattr(rc, "dg_plate_slot", rc.plate_slot) if card.layout == "diagram" else rc.plate_slot
     lines = []
     for i, (t, _end, _si) in enumerate(
             _subtitle_cue_spans(card.seg.get("sentences") or [])):
@@ -832,6 +925,11 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     rc.plate = tpl["plate"][aspect]
     # 字幕层的槽高：滚动距离的**唯一真源**（CSS 窗口高度与补间位移同读它）。
     rc.plate_slot = _plate_slot_px(rc.plate)
+    # diagram 的舞台比 canvas 窄/密，给字幕 3 行窗口（CSS 与滚动步长同读这个槽高），
+    # 避免 30–60 字的推理句在 2 行钳制下被省略号吞掉后半句。
+    rc.dg_plate_fs = round(float(rc.plate["captionFontSize"]) * 0.9)
+    rc.dg_plate_slot = _plate_slot_px(
+        {**rc.plate, "captionFontSize": rc.dg_plate_fs}, max_lines=3)
     _vv = tpl_layout["verse"]
     _il = tpl_layout["image"]
     _tgl = tpl_layout["tagline"]
@@ -975,6 +1073,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
     rc.surface = _sf
     _pl = rc.plate
     _plate_slot = rc.plate_slot
+    _dg_plate_slot = getattr(rc, "dg_plate_slot", rc.plate_slot)
     # 句尾收束时长：这里先落 0（= 不演，CSS 规则自动失效），generate_html 的
     # 卡片循环里拿到全片 cue 之后再覆写成真值（那边才有句子表）。
     _settle_now = 0.0
@@ -1150,7 +1249,7 @@ def _build_render_context(tpl, aspect, width, height, theme, images,
   --ctv-pl-cap-lines:{_pl["captionMaxLines"]};--ctv-pl-cap-fs:{_pl["captionFontSize"]}px;
   --ctv-pl-cap-lh:{_pl["captionLineHeight"]};--ctv-pl-cap-weight:{_pl["captionWeight"]};
   --ctv-pl-cap-scrim:{_pl["captionScrimHeight"]}px;
-  --ctv-pl-slot:{_plate_slot}px;
+  --ctv-pl-slot:{_plate_slot}px;--ctv-dg-pl-slot:{_dg_plate_slot}px;--ctv-dg-pl-fs:{getattr(rc, "dg_plate_fs", _pl["captionFontSize"])}px;
   --ctv-ved-settle:{_settle_now:.2f}s;
   --ctv-relay-s:{num_fmt(_relay_s)};
   --ctv-scroll-ease:{_scroll_ease};
@@ -1581,7 +1680,7 @@ def _verse_html(seg, sid, ac_text_attr):
             # 永久失灵或错行——宁可都不高亮，也不错误高亮
             f'<div class="verse-line" data-i="{_s2.get("index", -1)}"'
             f' data-t0="{_t0 + _onset:.2f}" data-t1="{max(_t0 + 0.01, _t1):.2f}"'
-            f'{_voiced_attr}'
+            f'{_voiced_attr}{_words_attr(_s2)}'
             f' data-layout-allow-overlap'
             f' data-layout-allow-occlusion>'
             f'{_who_html}{esc(_s2["text"])}{_em_marker()}'
@@ -1800,7 +1899,9 @@ def _prepare_card(rc, clip):
     # 承担（内容不同、版式不同），两行都画会在开屏上叠出两条小字。
     # 算在这里而不是 title_wrap 里：卡片上要挂 `data-kicker`（见下），
     # 好让右上角那枚 `01/04` 抬到同一条抬头线上。
-    kicker_row = ("" if (is_canvas or is_agenda or is_hero)
+    # statement / hero 用刊头（masthead）不用 .seg-kicker 行（DOM 里根本没有 #kick-*），
+    # 若仍留非空 kicker_row 会让 _eyebrow_entrance_lines 生成指向空元素的 GSAP 补间。
+    kicker_row = ("" if (is_canvas or is_agenda or is_hero or layout == "statement")
                   else _kicker_row_html(rc, seg, sid, ac))
 
     # 标题与句子流都走 CSS flex 文档流，宽度由 CSS 约束，Python 侧
@@ -1846,7 +1947,8 @@ def _prepare_card(rc, clip):
     chapter_html = (
         f'    <div class="chapter-num" id="cap-{sid}">'
         f'{_ch[0]:02d}/{_ch[1]:02d}</div>\n'
-        if (_has_tally and clip.get("chapter_num") and not is_agenda) else "")
+        if (_has_tally and clip.get("chapter_num") and not is_agenda
+                and not is_hero and layout != "statement") else "")
     # 卡片属性区一次拼完：data-* 与 style 各**只能出现一次**（重复的属性浏览器
     # 只认第一个，第二个静默丢弃——章节刻度会整层不画，而产物看起来完全正常）。
     card_attrs = (
@@ -1958,7 +2060,7 @@ def _plate_caption_html(seg, sid, ac_text_attr):
             f'<div class="plate-slot"><div class="plate-line" '
             f'data-i="{s2.get("index", -1)}"'
             f' data-t0="{t0 + onset:.2f}" data-t1="{max(t0 + 0.01, t1):.2f}"'
-            f'{voiced_attr}'
+            f'{voiced_attr}{_words_attr(s2)}'
             f' data-layout-allow-overlap data-layout-allow-occlusion>'
             f'{esc(s2["text"])}{_em_marker()}{_ved_layer(s2["text"])}'
             f'</div></div>'
@@ -3559,22 +3661,39 @@ def _statement_lines(rc, card):
     return lines
 
 
+def _spread_mention_times(sents, needles, fallback_si_for, s0, s_end):
+    """一组条目各自被念到的时刻：词/标签匹配优先，同句兜底按序摊开，单调不降。"""
+    out = []
+    prev = s0 - 0.12
+    n = len(needles)
+    for i, needle in enumerate(needles):
+        fsi = fallback_si_for(i) if sents else 0
+        t = _mention_time(sents, needle, fallback_si=fsi, snap_clause_start=True)
+        if t is None:
+            t = s0 + i * 0.08
+        t = min(max(s0, t), max(s0, s_end - 0.4))
+        t = min(max(s0, t, prev + (0.12 if i else 0.0)), max(s0, s_end - 0.4))
+        prev = t
+        out.append(t)
+    return out
+
+
 def _points_lines(rc, card):
-    """要点页：第 i 条要点绑到旁白句子（均匀映射，不靠手写 beats），
-    句到哪条落哪条。行数多于句数时同一句起跑、用 0.08s 错峰分开。"""
+    """要点页：第 i 条要点在该条文字被旁白念到时落位（无词/句匹配退回均匀映射）。"""
     sid = card.sid
     pts = card.seg.get("points") or []
     sents = card.seg.get("sentences") or []
     if not pts or not sents:
         return []
     n, ns = len(pts), len(sents)
+    dur = max(1.0, float(card.d))
+    ats = _spread_mention_times(
+        sents, pts, lambda i: min(ns - 1, (i * ns) // n), card.s, card.s + dur)
     lines = []
     for i in range(n):
-        si = min(ns - 1, (i * ns) // n)
-        at = max(card.s, float(sents[si]["start_time"]) + i * 0.08)
         lines.append(
             f'tl.from("#{sid} .point-row:nth-child({i + 1})",{{opacity:0.38,y:20,'
-            f'duration:0.45,ease:"power3.out"}},{at:.2f})')
+            f'duration:0.45,ease:"power3.out"}},{ats[i]:.2f})')
     return lines
 
 
@@ -3604,6 +3723,12 @@ def _auto_viz_lines(rc, card):
     for i in range(n_items):
         key = min(ns - 1, (i * ns) // max(1, n_items)) if ns else 0
         groups.setdefault(key, []).append(i)
+    item_texts = meta.get("item_texts") or []
+    mention_ats = None
+    if sents and item_texts and len(item_texts) >= n_items and n_items > 0:
+        mention_ats = _spread_mention_times(
+            sents, item_texts[:n_items],
+            lambda i: min(ns - 1, (i * ns) // max(1, n_items)), s0, s0 + dur)
     for i in range(n_items):
         iid = f"#av-{sid}-it-{i}"
         if ns:
@@ -3612,10 +3737,16 @@ def _auto_viz_lines(rc, card):
             sd = max(0.8, float(sents[si].get("duration") or 2.0))
         else:
             at, sd, si = s0, dur, 0
-        grp = groups.get(si) or [i]
-        if len(grp) > 1 and i in grp and grp.index(i) > 0:
-            step = min(sd * 0.38, 2.4) / max(1, len(grp) - 1)
-            at = min(s0 + dur - 0.6, at + step * grp.index(i))
+        if mention_ats is not None:
+            at = mention_ats[i]
+            sd = max(0.8, min(sd, dur * 0.45))
+        # mention_ats 已按词级时刻铺开并保证非降间隔，不能再叠一层旧的同句序号错峰：
+        # 二次偏移会把本来只留 2.5s 阅读的句尾第 4 卡往后推近 1.5s，触发 line_unread。
+        if mention_ats is None:
+            grp = groups.get(si) or [i]
+            if len(grp) > 1 and i in grp and grp.index(i) > 0:
+                step = min(sd * 0.38, 2.4) / max(1, len(grp) - 1)
+                at = min(s0 + dur - 0.6, at + step * grp.index(i))
         lines.append(
             f'tl.fromTo("{iid}",{{opacity:0.45,y:14}},'
             f'{{opacity:1,y:0,duration:0.45,ease:"power2.out",immediateRender:true}},'
@@ -3624,7 +3755,12 @@ def _auto_viz_lines(rc, card):
             lines.append(
                 f'tl.to("{iid}",{{borderColor:"{card.ac}",duration:0.35,ease:"power2.out"}},'
                 f'{at:.2f})')
-        if mode in ("stat", "compare", "spotlight"):
+        # 只给 DOM 里真实画了 .av-bar-fill 的卡片排进度条补间：spotlight 短语卡组与
+        # reframe 双卡没有这个子元素，按模式盲排会产生 GSAP「target  not found」死补间。
+        has_bar = meta.get("has_bar")
+        if has_bar is None:
+            has_bar = mode in ("stat", "compare")
+        if has_bar:
             item_bar = f"{iid} .av-bar-fill"
             bar_d = dur if mode in ("stat", "spotlight") else min(dur, sd)
             lines.append(
@@ -3652,16 +3788,97 @@ def _blocks_lines(rc, card):
         return []
     sents = card.seg.get("sentences") or []
     n, ns = len(blocks), len(sents)
+    needles = []
+    for b in blocks:
+        bt = b.get("type")
+        if bt == "stat":
+            needles.append(str(b.get("value") or b.get("label") or ""))
+        elif bt == "quote":
+            needles.append(str(b.get("text") or "")[:10])
+        elif bt in ("bullets", "steps"):
+            its = b.get("items") or []
+            needles.append(str(its[0] if its and isinstance(its[0], str)
+                               else (its[0].get("text") if its and isinstance(its[0], dict) else "")))
+        elif bt == "compare":
+            needles.append(str((b.get("left") or {}).get("text") or ""))
+        else:
+            needles.append("")
+    ats = _spread_mention_times(
+        sents, needles, lambda i: min(ns - 1, (i * ns) // n) if n else 0,
+        card.s, card.s + max(1.0, float(card.d))) if ns else []
     lines = []
     for i in range(n):
-        at = card.s + i * 0.08
-        if ns:
-            si = min(ns - 1, (i * ns) // n)
-            at = max(card.s, float(sents[si]["start_time"]) + i * 0.08)
+        at = ats[i] if ats else card.s + i * 0.08
         lines.append(
             f'tl.from("#{sid} .block-item:nth-child({i + 1})",{{opacity:0.42,y:20,'
             f'duration:0.45,ease:"power3.out"}},{at:.2f})')
+    # 单块 compare 只有一行容器：补左右两栏各自的强调拍，避免两栏同亮后整段静止。
+    if n == 1 and blocks[0].get("type") == "compare" and sents:
+        l_txt = (blocks[0].get("left") or {}).get("text") or ""
+        r_txt = (blocks[0].get("right") or {}).get("text") or ""
+        tl_t = _mention_time(sents, l_txt)
+        tr_t = _mention_time(sents, r_txt)
+        if tl_t is not None and tr_t is not None and tr_t > tl_t + 0.4:
+            tl_t = max(card.s, min(tl_t, card.s + float(card.d) - 0.8))
+            tr_t = min(tr_t, card.s + float(card.d) - 0.5)
+            for cls, tt in ((".blk-cmp-l", tl_t), (".blk-cmp-r", tr_t)):
+                lines.append(
+                    f'tl.from("#{sid} {cls}",{{opacity:0.45,y:12,duration:0.45,'
+                    f'ease:"power2.out"}},{tt:.2f})')
     return lines
+
+
+def _diagram_cue_times(sents, cues, el_labels, s0, vis_end, cue_at):
+    """每一拍的发生时刻：优先取本拍标签在旁白里被念到的精确词时间。
+
+    同一句话里有多拍（典型：一句话报完 4 个步骤）时，按各拍标签被念到的先后铺开，
+    标签没匹配上按句内比例兜底；所有 `at` 强制非降，保证后面的 shown/focus 状态机
+    不会写出时间倒挂的补间。
+    """
+    ns = len(sents)
+    raw = []
+    for c in cues:
+        o = max(0, min(max(0, ns - 1), int(c.get("on", 0)))) if ns else 0
+        base = cue_at(o)
+        lbls = [el_labels[e] for e in (c.get("focus") or c.get("show") or [])
+                if e in el_labels]
+        mt = None
+        for lb in lbls:
+            t = (_mention_time(sents, lb, fallback_si=None, snap_clause_start=True)
+                 if sents else None)
+            if t is not None:
+                mt = t if mt is None else min(mt, t)
+        # 句内词时间兜底：句首 0.25s 才起算，避免首帧元素还没看清就跳走
+        s = sents[o] if ns else None
+        v_end = (float(s["start_time"]) + float(s.get("onset") or 0.0)
+                 + float(s.get("voiced") or s.get("duration") or 2.0)) if s else base
+        floor_t = min(base + 0.25, v_end)
+        if mt is not None and mt >= base - 0.05:
+            t = max(base, mt - 0.05)
+        else:
+            # 同句第几拍在循环后统一摊，这里先放句首
+            t = base
+        t = min(max(base, t, min(floor_t, base) if mt is not None else base), vis_end)
+        raw.append(t)
+    # 同 base 时刻（同一句）的连续拍，若标签没给出区分度，按句内可讲区间均匀摊开
+    groups = {}
+    for k, c in enumerate(cues):
+        groups.setdefault(int(c.get("on", 0)), []).append(k)
+    for o, ks in groups.items():
+        if len(ks) > 1 and ns and 0 <= o < ns:
+            s = sents[o]
+            s_start = float(s["start_time"]) + max(0.0, float(s.get("onset") or 0.0))
+            v_len = float(s.get("voiced") or s.get("duration") or 2.0)
+            span = min(v_len * 0.86, max(0.6, vis_end - s_start - 0.5))
+            for j, k in enumerate(ks):
+                if raw[k] <= cue_at(o) + 0.06:
+                    raw[k] = min(vis_end, s_start + span * (j / len(ks)))
+    out, prev = [], s0 - 1.0
+    for t in raw:
+        tt = max(min(t, vis_end), min(prev + 0.3, vis_end))
+        prev = tt
+        out.append(round(tt, 2))
+    return out
 
 
 def _diagram_lines(rc, card):
@@ -3691,6 +3908,7 @@ def _diagram_lines(rc, card):
     vis0 = set(meta.get("vis0") or [])
     ghost = set(meta.get("ghost") or [])
     note_map = dict(meta["note_cues"])
+    el_labels = meta.get("el_labels") or {}
 
     def cue_at(on):
         o = max(0, min(max(0, ns - 1), int(on)))
@@ -3720,8 +3938,9 @@ def _diagram_lines(rc, card):
     drawn_paths, grown_bars = set(), set()
     prev_note_k = first_note_k
 
+    cue_times = _diagram_cue_times(sents, cues, el_labels, s0, vis_end, cue_at)
     for k, c in enumerate(cues):
-        at = cue_at(c["on"])
+        at = cue_times[k]
         for eid in c["show"]:
             shown.add(eid)
         focus = set(c["focus"]) if has_focus else set()

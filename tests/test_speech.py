@@ -250,6 +250,38 @@ class ManifestContract(unittest.TestCase):
     def test_accepts_pair(self):
         m = self._manifest_with(onset=0.2, voiced=1.5)
         MS.validate_timing_manifest(m)
+        # 词级时间戳：发声包络首尾锚定优先于 .spd 倍率缩放，字符 span 与文本对齐
+        import json
+        import pipeline as P
+        text = "先理解信源，最后对齐人声"
+        raw = [{"text": "先理解", "start": 0.05, "duration": 0.4},
+               {"text": "信源", "start": 0.5, "duration": 0.3},
+               {"text": "最后", "start": 0.9, "duration": 0.3},
+               {"text": "对齐人声", "start": 1.2, "duration": 0.6}]
+        anchored = P._align_word_spans(text, raw, 2.0, span=(0.2, 1.4))
+        self.assertEqual([w["span"] for w in anchored],
+                         [[0, 3], [3, 5], [6, 8], [8, 12]])
+        self.assertAlmostEqual(anchored[0]["start"], 0.2, places=3)
+        scaled = P._align_word_spans(text, raw, 2.0, scale=0.5)
+        self.assertAlmostEqual(scaled[1]["start"], 0.25, places=3)
+        self.assertEqual(P._align_word_spans(text, [], 2.0), [])
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "s001.wav")
+            with open(p + ".words.json", "w", encoding="utf-8") as f:
+                json.dump({"words": raw}, f)
+            with mock.patch.object(P, "_applied_speed_factor", return_value=2.0):
+                self.assertEqual(P._load_scaled_words(p, text, 2.0)[1]["start"],
+                                 scaled[1]["start"])
+        MS.validate_timing_manifest(
+            self._manifest_with(text=text, words=anchored))
+        # 有词时间时字幕字符时刻优先走词区间，序词吸附锚到「最后」开口而非句尾标签
+        sent = {"text": text, "start_time": 10.0, "duration": 2.0,
+                "onset": 0.2, "voiced": 1.4, "words": anchored}
+        self.assertAlmostEqual(html_renderer._mention_time([sent], "信源"),
+                               round(10.0 + anchored[1]["start"], 3), places=3)
+        self.assertAlmostEqual(
+            html_renderer._mention_time([sent], "对齐人声", snap_clause_start=True),
+            round(10.0 + anchored[2]["start"], 3), places=3)
 
     def test_rejects_onset_without_voiced(self):
         with self.assertRaises(ValueError) as cm:
@@ -280,6 +312,13 @@ class ManifestContract(unittest.TestCase):
         with self.assertRaises(ValueError):
             MS.validate_timing_manifest(
                 self._manifest_with(onset="0.2", voiced=1.0))
+        good = {"start": 0.1, "end": 0.4, "span": [0, 2]}
+        # 越界结束、越界 span、逆序 start 全部拒收
+        for bad_w in ([dict(good, end=9.0)],
+                      [{"start": 0.1, "end": 0.4, "span": [0, 999]}],
+                      [good, {"start": 0.05, "end": 0.3, "span": [2, 4]}]):
+            with self.assertRaises(ValueError):
+                MS.validate_timing_manifest(self._manifest_with(words=bad_w))
 
 
 class NoDeadGuards(unittest.TestCase):

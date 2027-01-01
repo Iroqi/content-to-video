@@ -142,7 +142,7 @@ class RuntimeContract(unittest.TestCase):
         而且直接 seek 到句尾时，glyph 必须先建好，收束 painter 才有 span 可写。
         """
         src = (SKILL / "scripts" / "_assets" / "runtime.js").read_text(encoding="utf-8")
-        body = src.split("const verseEmUpdate = ", 1)[1].split("\n};", 1)[0]
+        body = src.split("const verseLineKaraoke = ", 1)[1].split("\n};", 1)[0]
         self.assertIn("const settle = verseEmSettle(L);", body)
         self.assertLess(body.index("verseVedGlyphs(L)"),
                         body.index("verseEmSettle(L)"))

@@ -7,8 +7,10 @@
   2. 不从普通陈述的「但 / 而 / 从…到…」里硬猜对照关系。compare 只认显式 VS。
   3. 大数字只收带真实量纲的读数（排除年份、序号、四位年份数字），不配没有
      量程意义的仪表盘圆环；说明文字直接引用完整原句，不切半句、不改写。
-  4. steps 只认显式步骤序词，条目保留完整子句；放不下时宁可退回完整观点句，
-     也不把一句话切成半截动词短语。
+  4. steps 只认显式步骤序词（句首或冒号/逗号后序词均算），条目保留完整子句；
+     放不下时退回完整观点句，也不把一句话切成半截动词短语。
+  5. 不伪造标签与情绪判断：reframe 侧标忠实写「不是/而是」「与其/不如」；spotlight
+     把完整句拆成按句序排列的短分句卡组（子句全保留、不丢信息），按念到顺序点亮。
   5. 页内律动只来自两处真实信息：旁白句子的推进点亮，以及从成片母带 WAV
      计算出的真实人声波形（随时间推进揭示，逐帧可 seek）。没有音频文件时不画
      波形，绝不用随机起伏的假频谱伪装声音。
@@ -53,6 +55,11 @@ _NUM_RE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(%|％|倍|万亿|亿|万|元
 _STEP_LEAD_RE = re.compile(
     r"^\s*(?:第[一二三四五六七八九十1-9](?:[步个][，,：:\s]*|[，,：:\s]+)"
     r"|首先[，,：:\s]+|其次[，,：:\s]+|接下来[，,：:\s]+|最后[，,：:\s]+)")
+# 冒号/逗号后的句中序词（含口语「先…再…然后…最后」），只在子句边界匹配，
+# 避免误吃「先生」「再次确认不是顺序词」之外的普通词。
+_STEP_INLINE_RE = re.compile(
+    r"(?:^|[：:，,；;])(?:\s*)(第[一二三四五六七八九十1-9](?:步|个)?|首先|其次|再次|接着|接下来|随后|然后|最后|先|再)(?:[，,：:\s]*)")
+_CLAUSE_SPLIT_RE = re.compile(r"[，,：:；;。！？!?]+")
 
 
 def esc(v):
@@ -84,7 +91,7 @@ def _find_reframe(sentences):
             left, right = _clean(m.group(1)), _clean(m.group(2))
             if len(left) >= 2 and len(right) >= 2:
                 # 否定/取舍标记作为正文前缀一起保留：任何只看文字提取的工具也不会读反。
-                return f"{lmark}{left}", f"{rmark}{right}"
+                return f"{lmark}{left}", f"{rmark}{right}", lmark, rmark
     return None
 
 
@@ -130,7 +137,12 @@ def _find_stat(sentences):
 
 
 def _extract_steps(sentences):
-    """显式步骤词开头且剥离序词后 ≤40 字（保留完整子句，不切半截）。"""
+    """显式步骤词开头（或冒号/逗号后句中序词）且剥离序词后 ≤40 字（不切半截）。
+
+    支持两种常见中文口播结构：
+      A. 跨句分述：「第一步拆语义。第二步配版式。第三步绑时间。」
+      B. 一句列举：「好的链路只有四步：先理解信源，再拆出逻辑，然后生成结构，最后对齐人声。」
+    """
     items = []
     for s in sentences:
         raw = s["text"]
@@ -140,7 +152,27 @@ def _extract_steps(sentences):
         body = _clean(raw[m.end():])
         if 2 <= len(body) <= 40 and body not in items:
             items.append(body)
-    return items[:4] if len(items) >= 3 else []
+    if len(items) >= 3:
+        return items[:4]
+    # B：单句内部 3–4 个连续序词切片；任何一条超长就整组放弃，不截断也不重编号。
+    for s in sentences:
+        raw = s["text"]
+        ms = list(_STEP_INLINE_RE.finditer(raw))
+        if not (3 <= len(ms) <= 4):
+            continue
+        parts = []
+        ok = True
+        for i, m in enumerate(ms):
+            end = ms[i + 1].start() if i + 1 < len(ms) else len(raw)
+            # 下一序词前若带逗号，把逗号留在 end 前由 _clean 剥掉
+            body = _clean(raw[m.end():end])
+            if not (2 <= len(body) <= 40):
+                ok = False
+                break
+            parts.append(body)
+        if ok and len(parts) == len(ms):
+            return parts[:4]
+    return []
 
 
 def _spotlight_sentence(seg, sentences):
@@ -160,6 +192,27 @@ def _spotlight_sentence(seg, sentences):
         if len(shortest) <= 76:
             return shortest
     return title
+
+
+def _spotlight_phrases(core):
+    """把完整句切成 2–4 个短分句（每条 2–20 字，全部分句都保留，不挑着丢信息）。"""
+    parts = [_clean(p) for p in _CLAUSE_SPLIT_RE.split(core or "")]
+    parts = [p for p in parts if p]
+    if 2 <= len(parts) <= 4 and all(2 <= len(p) <= 20 for p in parts):
+        return parts
+    return []
+
+
+def _stat_subtitle(seg, src_sentence, digits, unit):
+    sub = _clean(seg.get("title"))
+    if sub and sub not in src_sentence and len(sub) <= 28:
+        return sub
+    for clause in _CLAUSE_SPLIT_RE.split(src_sentence or ""):
+        if digits in clause:
+            short = _clean(clause.replace(digits + unit, "").replace(digits, ""))
+            if 4 <= len(short) <= 24:
+                return short
+    return _MODE_LABELS["stat"]
 
 
 def _fit_cls(text, kind):
@@ -297,27 +350,38 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
     items = 0
     extra_meta = {}
 
-    reframe = _find_reframe(sentences)
+    stat = _find_stat(sentences)
+    # 强量纲读数（%/倍）优先于 reframe：典型场景是第 1 句抛 KPI（65%）、第 2 句
+    # 用「不是…而是…」解释原因——讲数据的页被后半句拐成观点对照，大数字就没了。
+    strong_stat = stat if (stat and stat[1] in ("%", "％", "倍")) else None
+    reframe = None if strong_stat else _find_reframe(sentences)
     vs_pair = _find_explicit_vs(sentences) if not reframe else None
+    item_texts = []
+    if strong_stat:
+        reframe = None
+        vs_pair = None
+        stat = strong_stat
     if reframe:
         mode = "reframe"
-        left, right = reframe
+        left, right, lmark, rmark = reframe
         items = 2
+        item_texts = [left, right]
         body = (
             '<div class="av-cmp-grid av-reframe">'
             f'<div class="av-item av-cmp-card av-cmp-l" id="av-{esc(sid)}-it-0">'
-            '<div class="av-side-tag">旧认知 · 被否定</div>'
+            f'<div class="av-side-tag">{esc(lmark)}</div>'
             f'<div class="av-cmp-text">{esc(left)}</div>'
             '</div>'
             '<div class="av-cmp-mid av-arrow" aria-hidden="true">→</div>'
             f'<div class="av-item av-cmp-card av-cmp-r" id="av-{esc(sid)}-it-1">'
-            '<div class="av-side-tag">新结论 · 推荐</div>'
+            f'<div class="av-side-tag">{esc(rmark)}</div>'
             f'<div class="av-cmp-text">{esc(right)}</div>'
             '</div></div>')
     elif vs_pair:
         mode = "compare"
         left, right = vs_pair
         items = 2
+        item_texts = [left, right]
         body = (
             '<div class="av-cmp-grid">'
             f'<div class="av-item av-cmp-card av-cmp-l" id="av-{esc(sid)}-it-0">'
@@ -332,7 +396,6 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
             + _bar_html() +
             '</div></div>')
     else:
-        stat = _find_stat(sentences)
         steps = [] if stat else _extract_steps(sentences)
         if stat:
             mode = "stat"
@@ -340,10 +403,8 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
             items = 1
             num_cls = "av-stat-val av-num-lg" if len(digits) <= 3 else "av-stat-val av-num-md"
             unit_html = f'<span class="av-stat-unit">{esc(unit)}</span>' if unit else ""
-            # 副标用段标题（而非把完整原句再印一遍）——完整原句由底部字幕轨承担。
-            sub = _clean(seg.get("title"))
-            if not sub or sub in src_sentence or len(sub) > 28:
-                sub = "原文关键读数"
+            sub = _stat_subtitle(seg, src_sentence, digits, unit)
+            item_texts = [digits]
             body = (
                 '<div class="av-stat-block av-item" '
                 f'id="av-{esc(sid)}-it-0">'
@@ -353,6 +414,7 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
         elif steps:
             mode = "steps"
             items = len(steps)
+            item_texts = list(steps)
             rows = "".join(
                 f'<div class="av-item av-step" id="av-{esc(sid)}-it-{i}">'
                 f'<span class="av-step-no">{i + 1:02d}</span>'
@@ -362,13 +424,25 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
         else:
             mode = "spotlight"
             core = _spotlight_sentence(seg, sentences)
-            items = 1
-            body = (
-                '<div class="av-core-wrap av-item" '
-                f'id="av-{esc(sid)}-it-0">'
-                '<div class="av-quote-mark" aria-hidden="true">“</div>'
-                f'<div class="{_fit_cls(core, "core")}">{esc(core)}</div>'
-                + _bar_html() + '</div>')
+            phrases = _spotlight_phrases(core)
+            if phrases:
+                items = len(phrases)
+                item_texts = list(phrases)
+                rows = "".join(
+                    f'<div class="av-item av-phrase" id="av-{esc(sid)}-it-{i}">'
+                    f'<span class="av-phrase-bar" aria-hidden="true"></span>'
+                    f'<span class="av-phrase-txt">{esc(p)}</span></div>'
+                    for i, p in enumerate(phrases))
+                body = f'<div class="av-phrase-list">{rows}</div>'
+            else:
+                items = 1
+                item_texts = [core]
+                body = (
+                    '<div class="av-core-wrap av-item" '
+                    f'id="av-{esc(sid)}-it-0">'
+                    '<div class="av-quote-mark" aria-hidden="true">“</div>'
+                    f'<div class="{_fit_cls(core, "core")}">{esc(core)}</div>'
+                    + _bar_html() + '</div>')
 
     wave_html = ""
     wave_n = 0
@@ -382,6 +456,7 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
         f'<div class="av-head"><span class="av-badge">{label}</span>'
         f'<span class="av-head-line" aria-hidden="true"></span></div>'
         f'{body}{wave_html}</div>')
-    meta = {"mode": mode, "items": items, "wave": wave_n}
+    meta = {"mode": mode, "items": items, "wave": wave_n, "item_texts": item_texts,
+            "has_bar": "av-bar-fill" in body}
     meta.update(extra_meta)
     return root, meta

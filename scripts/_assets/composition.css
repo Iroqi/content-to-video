@@ -702,7 +702,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .hero-ch{display:flex;align-items:center;gap:14px;min-width:0;padding:16px 18px;border-radius:18px;border:1px solid color-mix(in srgb,var(--seg-accent) 18%,transparent);background:color-mix(in srgb,var(--seg-accent) 8%,var(--ctv-bg-color))}
 .hero-ch-i{flex:none;font-family:var(--ctv-font-mono);font-size:var(--ctv-hero-ch-idx);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
 .hero-ch-t{min-width:0;font-size:var(--ctv-hero-ch-size);font-weight:700;line-height:1.3;color:color-mix(in srgb,var(--ctv-text-color) 82%,var(--ctv-bg-color));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-aspect] .hero-title,[data-aspect] .recap-title,[data-aspect] .statement-title,[data-aspect] .points-title{display:block;overflow:visible;-webkit-line-clamp:none;max-height:none}
+[data-aspect] .hero-title,[data-aspect] .recap-title,[data-aspect] .statement-title,[data-aspect] .points-title,[data-aspect] .blocks-title,[data-aspect] .diagram-title{display:block;overflow:visible;-webkit-line-clamp:none;max-height:none}
 [data-aspect="landscape"] .hero-chapters{margin-top:30px}
 [data-aspect] .statement-col .seg-kicker,[data-aspect] .points-col .seg-kicker,[data-aspect] .blocks-col .seg-kicker{position:static;margin-bottom:18px}
 .recap-title{font-family:var(--ctv-font-display);line-height:1.12;letter-spacing:-.02em;margin-top:18px}
@@ -719,7 +719,7 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .points-title{display:block;font-family:var(--ctv-font-display);line-height:1.2;letter-spacing:-.02em;font-weight:800}
 .points-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:24px;overflow:hidden;gap:22px}
 .point-row{flex:1 1 0;min-height:0;max-height:196px;display:flex;align-items:center;gap:calc(var(--ctv-pt-gap) * 1.2);padding:24px 34px;border-radius:24px;border:1px solid color-mix(in srgb,var(--seg-accent) 26%,transparent);background:linear-gradient(120deg,color-mix(in srgb,var(--seg-accent) 15%,var(--ctv-bg-color)),color-mix(in srgb,var(--seg-accent) 6%,var(--ctv-bg-color)));box-shadow:0 18px 44px color-mix(in srgb,#000 20%,transparent)}
-.point-idx{flex:none;display:flex;align-items:center;justify-content:center;min-width:72px;height:68px;padding:0 12px;border-radius:20px;background:color-mix(in srgb,var(--seg-accent) 24%,var(--ctv-bg-color));border:1px solid color-mix(in srgb,var(--seg-accent) 38%,transparent);font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-idx) * .55);font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
+.point-idx{flex:none;display:flex;align-items:center;justify-content:center;min-width:72px;height:68px;padding:0 12px;border-radius:20px;background:color-mix(in srgb,var(--seg-accent) 24%,var(--ctv-bg-color));border:1px solid color-mix(in srgb,var(--seg-accent) 38%,transparent);font-family:var(--ctv-font-mono);font-size:max(30px,calc(var(--ctv-pt-idx) * .58));font-weight:700;line-height:1;color:var(--seg-accent-text);letter-spacing:.02em}
 .point-text{font-size:calc(var(--ctv-pt-size) * 1.02);font-weight:700;line-height:1.34;letter-spacing:.01em;color:var(--ctv-text-color)}
 
 /* ── 场景块（layout:"blocks"）：一页由若干块型拼成，块型自己决定长什么样 ──
@@ -727,15 +727,15 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
    尺寸全部由 --ctv-pt-size / --ctv-pt-gap（模板 layout.<画幅>.hero 的要点字号
    与行距）派生，两画幅同一套比例；颜色只走主题与段落强调色令牌。 */
 .blocks-title{display:block;font-family:var(--ctv-font-display);line-height:1.2;letter-spacing:-.015em}
-.blocks-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden;gap:calc(var(--ctv-pt-gap) * 1.45)}
-.block-item{min-width:0}
-.blk-stat{display:flex;flex-direction:column;gap:4px;padding-left:calc(var(--ctv-pt-gap) * 1.1);border-left:6px solid var(--seg-accent)}
-.blk-stat-value{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * 3.4);font-weight:700;line-height:.98;letter-spacing:-.04em;color:var(--seg-accent-text)}
-.blk-stat-label{font-size:calc(var(--ctv-pt-size) * .92);font-weight:600;line-height:1.35;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
-.blk-quote{display:flex;flex-direction:column;gap:6px;padding:2px 0 2px calc(var(--ctv-pt-gap) * 1.1);border-left:3px solid color-mix(in srgb,var(--seg-accent) 55%,transparent)}
-.blk-quote-text{font-size:calc(var(--ctv-pt-size) * 1.12);font-weight:700;line-height:1.45}
-.blk-quote-by{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
-.blk-bullets{display:flex;flex-direction:column;gap:calc(var(--ctv-pt-gap) * .55)}
+.blocks-list{display:flex;flex-direction:column;justify-content:center;flex:1 1 auto;min-height:0;margin-top:14px;overflow:hidden;gap:calc(var(--ctv-pt-gap) * 1.1)}
+.block-item{min-width:0;flex:1 1 0;justify-content:center}
+.blk-stat{display:flex;flex-direction:column;justify-content:center;gap:12px;padding:24px 28px calc(var(--ctv-pt-gap) * 1.1);border-left:8px solid var(--seg-accent);border-radius:0 24px 24px 0;background:linear-gradient(120deg,color-mix(in srgb,var(--seg-accent) 12%,var(--ctv-bg-color)),transparent 82%)}
+.blk-stat-value{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * 3.6);font-weight:700;line-height:1.02;letter-spacing:-.04em;color:var(--seg-accent-text)}
+.blk-stat-label{font-size:max(30px,calc(var(--ctv-pt-size) * .96));font-weight:600;line-height:1.35;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
+.blk-quote{display:flex;flex-direction:column;justify-content:center;gap:14px;padding:20px 24px 20px calc(var(--ctv-pt-gap) * 1.1);border-left:4px solid color-mix(in srgb,var(--seg-accent) 65%,transparent)}
+.blk-quote-text{font-size:max(32px,calc(var(--ctv-pt-size) * 1.16));font-weight:700;line-height:1.42}
+.blk-quote-by{font-family:var(--ctv-font-mono);font-size:max(30px,calc(var(--ctv-pt-size) * .66));letter-spacing:.08em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
+.blk-bullets{display:flex;flex-direction:column;justify-content:space-evenly;gap:calc(var(--ctv-pt-gap) * .5);padding:12px 0}
 .blk-bullet{display:flex;align-items:baseline;gap:calc(var(--ctv-pt-gap) * .8)}
 /* 项目符号是一枚**短横（起首规线）**，不是圆点：与页面其余印刷语汇（推演图的
    规线、栏头、要点页的细线）同一种记号，读作"这一条起见"而不是"列表项"。
@@ -744,17 +744,17 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .blk-bullet-text{font-size:var(--ctv-pt-size);font-weight:600;line-height:1.4}
 .blk-steps{display:flex;align-items:stretch;gap:calc(var(--ctv-pt-gap) * .7)}
 .blk-step{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:2px solid var(--seg-accent)}
-.blk-step-idx{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);font-weight:700;letter-spacing:.06em;color:var(--seg-accent-text)}
-.blk-step-text{font-size:calc(var(--ctv-pt-size) * .88);font-weight:700;line-height:1.3}
-/* 对照块：两栏"栏头"而不是两张卡——顶部一根规线起头（左中性、右 accent），
-   栏内标签走等宽、正文走粗体；与推演图的节点同一套语汇：规线负责起头、
-   留白负责分组，不加底色与圆角边框（卡片会和上下其他块打架）。 */
-.blk-compare{display:flex;align-items:stretch;gap:calc(var(--ctv-pt-gap) * .9)}
-.blk-cmp{flex:1 1 0;min-width:0;padding:calc(var(--ctv-pt-gap) * .55) 0 0;border-top:2px solid color-mix(in srgb,var(--ctv-text-color) 24%,transparent)}
-.blk-cmp-r{border-top-color:var(--seg-accent)}
-.blk-cmp-label{font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .58);letter-spacing:.1em;color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent);margin-bottom:6px}
-.blk-cmp-text{font-size:calc(var(--ctv-pt-size) * .92);font-weight:700;line-height:1.35}
-.blk-cmp-vs{flex:none;align-self:center;font-family:var(--ctv-font-mono);font-size:calc(var(--ctv-pt-size) * .62);font-weight:700;letter-spacing:.14em;color:var(--seg-accent-text)}
+.blk-step-idx{font-family:var(--ctv-font-mono);font-size:max(30px,calc(var(--ctv-pt-size) * .66));font-weight:700;letter-spacing:.06em;color:var(--seg-accent-text)}
+.blk-step-text{font-size:max(32px,calc(var(--ctv-pt-size) * .94));font-weight:700;line-height:1.32}
+/* 对照块：单块对照时整页只有两栏，必须有实体卡片的重量感，否则大块留白显得
+   像半成品排版；保留顶部规线（左中性、右 accent）作方向记号。 */
+.blk-compare{display:flex;align-items:stretch;gap:calc(var(--ctv-pt-gap) * .8)}
+.blk-cmp{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:34px 34px;border-radius:24px;border:1px solid color-mix(in srgb,var(--seg-accent) 22%,transparent);border-top:5px solid color-mix(in srgb,var(--ctv-text-color) 28%,transparent);background:linear-gradient(145deg,color-mix(in srgb,var(--seg-accent) 11%,var(--ctv-bg-color)),color-mix(in srgb,var(--seg-accent) 4%,var(--ctv-bg-color)))}
+.blk-cmp-r{border-top-color:var(--seg-accent);background:linear-gradient(145deg,color-mix(in srgb,var(--seg-accent) 20%,var(--ctv-bg-color)),color-mix(in srgb,var(--seg-accent) 8%,var(--ctv-bg-color)))}
+.blk-cmp-label{font-family:var(--ctv-font-mono);font-size:max(30px,calc(var(--ctv-pt-size) * .68));font-weight:700;letter-spacing:.06em;color:var(--seg-accent-text);margin-bottom:0}
+.blk-cmp-l .blk-cmp-label{color:color-mix(in srgb,var(--ctv-text-color) 62%,transparent)}
+.blk-cmp-text{font-size:max(36px,calc(var(--ctv-pt-size) * 1.12));font-weight:800;line-height:1.36}
+.blk-cmp-vs{flex:none;align-self:center;display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;font-family:var(--ctv-font-mono);font-size:28px;font-weight:700;letter-spacing:0;color:var(--seg-accent-text);background:color-mix(in srgb,var(--seg-accent) 22%,var(--ctv-bg-color));border:2px solid color-mix(in srgb,var(--seg-accent) 50%,transparent)}
 
 /* ── 组件题头弹性行（kicker 左、章节角标右）与推演图版式（layout:"diagram"）──
    题头行替代此前 chapter-num 绝对定位进 .agenda-col 的写法：角标不再落入标题带，
@@ -781,11 +781,15 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 /* 推演图页底的单句字幕层：复用整页画布 plate 字幕的列滚动与 plateSync，
    但放进 .diagram-col 的 flex 文档流底部（不用绝对定位），与舞台上下分区。 */
 .diagram-card .plate-caption{position:relative;width:100%;flex:none;margin-top:16px;z-index:2}
-.diagram-card .plate-clip{position:relative;height:var(--ctv-pl-slot);overflow:hidden}
+.diagram-card .plate-clip{position:relative;height:var(--ctv-dg-pl-slot,var(--ctv-pl-slot));overflow:hidden}
 .diagram-card .plate-lines{position:absolute;left:0;right:0;top:0}
-.diagram-card .plate-slot{position:relative;height:var(--ctv-pl-slot)}
-.diagram-card .plate-line{position:absolute;left:0;right:0;bottom:0;font-size:var(--ctv-pl-cap-fs);line-height:var(--ctv-pl-cap-lh);font-weight:var(--ctv-pl-cap-weight);color:var(--ctv-text-color);text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--ctv-pl-cap-lines);overflow:hidden}
+.diagram-card .plate-slot{position:relative;height:var(--ctv-dg-pl-slot,var(--ctv-pl-slot))}
+.diagram-card .plate-line{position:absolute;left:0;right:0;bottom:0;font-size:var(--ctv-dg-pl-fs,var(--ctv-pl-cap-fs));line-height:var(--ctv-pl-cap-lh);font-weight:var(--ctv-pl-cap-weight);color:var(--ctv-text-color);text-align:left;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .diagram-card .plate-line.plate-accent{color:var(--seg-accent-text)}
+/* 页底字幕（canvas / diagram 共用）的逐字卡拉OK覆盖层：行内边距、字号、行高全部
+   继承字幕行本身，正文与覆盖层按字盒对齐（verseVedMap 依赖同一行盒几何）。 */
+.plate-line .verse-ved{position:absolute;top:0;left:0;right:0;margin:0;padding:0 0 0 var(--ctv-ved-dx,0px);font-family:inherit;font-size:inherit;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:color-mix(in srgb,var(--ctv-text-color) 66%,var(--ctv-bg-color,#000));pointer-events:none;display:none}
+.plate-line.verse-ved-on .verse-ved{display:block}
 
 /* ── 刊头（masthead）与章号水印（folio）：两枚"版面记号" ──
    刊头是版心上沿那条眉线：左栏目名、右页码（本章/全篇）。它把"这是第几页"
@@ -854,6 +858,10 @@ body::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;o
 .av-core-xl{font-size:56px;color:var(--seg-accent-text)}
 .av-core-lg{font-size:46px}
 .av-core-sm{font-size:34px}
+.av-phrase-list{display:flex;flex-direction:column;justify-content:center;gap:20px;flex:1 1 auto;min-height:0}
+.av-phrase{flex:1 1 0;min-height:0;max-height:210px;display:flex;align-items:center;gap:28px;padding:22px 34px;border-radius:24px;background:linear-gradient(120deg,color-mix(in srgb,var(--seg-accent) 14%,var(--ctv-bg-color)),color-mix(in srgb,var(--seg-accent) 5%,var(--ctv-bg-color)));border:1px solid color-mix(in srgb,var(--seg-accent) 26%,transparent)}
+.av-phrase-bar{flex:none;width:8px;height:56px;border-radius:4px;background:var(--seg-accent)}
+.av-phrase-txt{font-size:44px;font-weight:800;line-height:1.24;letter-spacing:-.01em;color:var(--ctv-text-color);word-break:break-word}
 
 /* 真实人声波形（母带 WAV RMS 峰值，GSAP 裁剪揭示；初态宽度由 SVG 属性与补间同源） */
 .av-wave{flex:none;height:84px;margin-top:auto;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--seg-accent) 18%,transparent)}

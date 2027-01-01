@@ -40,7 +40,10 @@ MANIFEST_SENTENCE_KEYS = ("index", "text", "start_time", "duration",
                           "speaker", "synth_failed",
                           # 发声区间（_speech.py 量出来，二者成对出现）：句首静默
                           # 与真正发声的长度。`duration` 仍是音频块长度、语义不变。
-                          "onset", "voiced")
+                          "onset", "voiced",
+                          # 词级时间戳（edge WordBoundary 锚定实测发声区间）：
+                          # 可选，缺省退回按发声区间比例推进卡拉OK。
+                          "words")
 MANIFEST_SEGMENT_KEYS = ("id", "title", "tagline", "kicker", "accent",
                          "sentences",
                          "speed", "layout",
@@ -123,6 +126,47 @@ def _validate_voiced_span(s, where):
             "这一句没有发声区间可言，删掉 onset/voiced 两个字段即可。")
 
 
+_WORD_KEYS = ("start", "end", "span")
+
+
+def _validate_words(s, where):
+    """可选 `words`：[{"start", "end", "span": [字符起, 字符止]}] 的封闭校验。
+
+    时间相对本句音频块起点（与 `duration` 同一基准），字符区间落在 `text` 内，
+    start 单调不降。写错 span 会让卡拉OK点亮错位的字，所以这里直接拒掉。
+    """
+    if "words" not in s:
+        return
+    words = s["words"]
+    if not isinstance(words, list) or not words:
+        raise ValueError(f"{where}.words 必须是非空数组（或由 pipeline 自动省略）")
+    text_len = len(s.get("text") or "")
+    dur = float(s.get("duration") or 0.0)
+    prev_start = -1.0
+    for k, w in enumerate(words):
+        ww = f"{where}.words[{k}]"
+        if not isinstance(w, dict):
+            raise ValueError(f"{ww} 必须是对象")
+        _reject_unknown_keys(w, _WORD_KEYS, ww)
+        for key in _WORD_KEYS:
+            if key not in w:
+                raise ValueError(f"{ww} 缺少字段 '{key}'")
+        _validate_finite_number(w["start"], f"{ww}.start", nonnegative=True)
+        _validate_finite_number(w["end"], f"{ww}.end", positive=True)
+        st, en = float(w["start"]), float(w["end"])
+        if not (st < en and en <= dur + 0.05):
+            raise ValueError(f"{ww} 需满足 start < end <= duration（实际 {st}..{en} / {dur}）")
+        if st < prev_start - 1e-6:
+            raise ValueError(f"{ww}.start={st} 早于上一词的 start={prev_start}（须单调不降）")
+        prev_start = st
+        span = w["span"]
+        if (not isinstance(span, list) or len(span) != 2
+                or any(isinstance(v, bool) or not isinstance(v, int) for v in span)):
+            raise ValueError(f"{ww}.span 必须是两个整数 [startChar, endChar]")
+        if not (0 <= span[0] < span[1] <= text_len):
+            raise ValueError(f"{ww}.span={span} 超出句子文本长度 {text_len}")
+
+
 def _sentence_render_fields(s):
     """段内句子与顶层句子必须一致的渲染字段。
 
@@ -131,7 +175,8 @@ def _sentence_render_fields(s):
     """
     return (s.get("speaker"),
             float(s.get("onset") or 0.0),
-            float(s.get("voiced") or 0.0))
+            float(s.get("voiced") or 0.0),
+            s.get("words"))
 
 
 def validate_timing_manifest(data):
@@ -254,6 +299,7 @@ def validate_timing_manifest(data):
         if "synth_failed" in s and not isinstance(s["synth_failed"], bool):
             raise ValueError(f"{where}.synth_failed 必须是布尔值")
         _validate_voiced_span(s, where)
+        _validate_words(s, where)
         if float(start) + float(duration) > float(total_duration) + TIMELINE_TOLERANCE:
             raise ValueError(f"{where} 超出 total_duration"
                              f"（允许 {TIMELINE_TOLERANCE * 1000:.0f}ms 浮点/编码裕量）")
@@ -523,7 +569,8 @@ def validate_timing_manifest(data):
                 raise ValueError(
                     f"timing_manifest.json 的段落 '{sg.get('id', '?')}' sentence "
                     f"index {s['index']} 的 speaker/onset/voiced 与顶层 sentences "
-                    "不一致——这些字段会改变说话人标签、字幕开口或卡拉OK进度")
+                    "（speaker/onset/voiced/words）不一致——这些字段会改变说话人标签、"
+                    "字幕开口或卡拉OK进度")
             segment_seen.add(s["index"])
             assigned_indices.add(s["index"])
             start = float(s["start_time"])

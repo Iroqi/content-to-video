@@ -801,11 +801,11 @@ class HtmlProjectBypass(unittest.TestCase):
         self.assertEqual(self.h.render_calls, [])
 
     def test_preconditions_are_human_errors(self):
-        """这条路的前提只有两条：二选一的入参、一个带 index.html 的项目。"""
+        """这条路的前提：三选一互斥入参（本测试覆盖不给与多给）、一个带 index.html 的项目。"""
         with self.assertRaises(SystemExit) as cm:
             self.h.invoke(["--html-project", self.h.project])
         self.assertEqual(cm.exception.code, 2)       # argparse 的用法错误
-        self.assertIn("二选一", self.h.last_err)
+        self.assertIn("三选一", self.h.last_err)
         os.remove(os.path.join(self.h.project, "index.html"))
         with self.assertRaises(SystemExit) as cm:
             self._invoke()

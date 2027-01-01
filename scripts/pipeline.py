@@ -39,7 +39,7 @@ from _source_schema import load_segments_source  # noqa: E402
 from _manifest_schema import validate_timing_manifest, MANIFEST_FILENAME  # noqa: E402
 import _degraded as D  # noqa: E402  降级键常量（拼错即 AttributeError）
 from _script_utils import (setup_stdio, guard_not_in_skill_dir,  # noqa: E402  重定向场景 UTF-8 + 产物路径守卫
-                           write_json_atomic, remove_if_exists)
+                           write_json_atomic, read_json_file, remove_if_exists)
 from build_from_structured import build_parts  # noqa: E402
 # TTS 网络层收在 provider 协议模块（契约见 _tts.py 文件头）；管线只拿
 # 默认模型/base URL、client 构造、重试裁决与提供方元信息。
@@ -50,7 +50,7 @@ from _tts import (DEFAULT_MODEL, DEFAULT_BASE_URL,  # noqa: E402
                  DEFAULT_PROVIDER, PROVIDER_NAMES, make_client,
                  is_non_retryable, provider_label, provider_needs_api_key,
                  provider_takes_base_url_for_instance, edge_tts_available,
-                 EDGE_MODEL_NAME)
+                 pop_word_boundaries, EDGE_MODEL_NAME)
 
 #: 测试/嵌入方的注入点：非 None 时替代 PROVIDERS 里的构造器，签名
 #: `(api_key, base_url) -> client`。模块级名字而不是参数，是为了让
@@ -220,7 +220,90 @@ def _sentence_entry(index, text, path, duration, ffmpeg_path):
     span = measure_voiced_span(ffmpeg_path, path, dur)
     if span:
         entry["onset"], entry["voiced"] = span
+    span = (entry["onset"], entry["voiced"]) if "onset" in entry else None
+    words = _load_scaled_words(path, text, dur, span=span)
+    if words:
+        entry["words"] = words
     return entry
+
+
+_WORDS_SUFFIX = ".words.json"
+
+
+def _applied_speed_factor(out_path):
+    """盘上 WAV 当前相对原始合成的语速倍率（读 .spd；缺省/坏值按 1.0）。"""
+    try:
+        with open(out_path + ".spd", encoding="utf-8") as f:
+            v = float(f.read().strip())
+        if math.isfinite(v) and v > 0:
+            return v
+    except (OSError, ValueError):
+        pass
+    return 1.0
+
+
+def _align_word_spans(text, raw_words, duration, span=None, scale=1.0):
+    """把 edge 词边界换算成盘上 WAV 的字符区间时间（相对音频块起点）。
+
+    edge 的 WordBoundary.text 不含标点，按顺序在句文本里向后定位（游标只前进），
+    标点落在相邻两词的间隙里，运行时在两词之间插值划过标点即可。
+    优先用实测发声区间 span=(onset, voiced) 做首尾线性锚定：同时消掉 MP3 解码
+    延迟与 atempo WSOLA 长度漂移（±3%）；量不到发声区间时退回 1/.spd 倍率缩放。
+    每项 {"start", "end", "span": [charStart, charEnd]}。
+    """
+    raw = []
+    for w in raw_words or ():
+        if not isinstance(w, dict):
+            continue
+        wt = str(w.get("text") or "")
+        if not wt:
+            continue
+        try:
+            ws, wd = float(w["start"]), float(w["duration"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        raw.append((wt, ws, wd))
+    if not raw:
+        return []
+    if span is not None:
+        onset, voiced = float(span[0]), float(span[1])
+        t0 = raw[0][1]
+        raw_dur = max(1e-3, raw[-1][1] + raw[-1][2] - t0)
+        map_t = lambda t: onset + (t - t0) / raw_dur * voiced
+    else:
+        map_t = lambda t: t * scale
+    out = []
+    cursor = 0
+    prev_end = 0.0
+    for wt, ws, wd in raw:
+        idx = text.find(wt, cursor)
+        if idx < 0:
+            idx = text.lower().find(wt.lower(), cursor)
+        if idx < 0:
+            continue
+        st = max(0.0, map_t(ws))
+        en = map_t(ws + wd)
+        st = min(max(st, prev_end), duration)
+        en = min(max(en, st + 0.01), duration)
+        if en <= st:
+            continue
+        out.append({"start": round(st, 3), "end": round(en, 3),
+                    "span": [idx, idx + len(wt)]})
+        cursor = idx + len(wt)
+        prev_end = en
+    return out
+
+
+def _load_scaled_words(out_path, text, duration, span=None):
+    try:
+        data = read_json_file(out_path + _WORDS_SUFFIX)
+    except Exception:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("words"), list):
+        return None
+    return _align_word_spans(
+        text, data["words"], duration,
+        span=span, scale=(1.0 / _applied_speed_factor(out_path))) or None
 
 
 # 每句音频 (sNNN.wav) 的伴生文件后缀：.orig.wav 原速备份、.spd/.spd.*.tmp.wav
@@ -233,7 +316,7 @@ def _sentence_entry(index, text, path, duration, ffmpeg_path):
 _FAILED_SUFFIX = ".failed"
 # 变速中转名带 mkstemp 随机串，所以那一格是 `前缀 + * + 后缀` 的 glob 片段，
 # 不能写字面后缀（见 _audio.SPEED_TMP_*）。
-_SIDECAR_SUFFIXES = (".orig.wav", ".spd",
+_SIDECAR_SUFFIXES = (".orig.wav", ".spd", _WORDS_SUFFIX,
                      SPEED_TMP_PREFIX + "*" + SPEED_TMP_SUFFIX, _FAILED_SUFFIX)
 
 
@@ -322,6 +405,7 @@ def synth_sentence(client, text, voice_id, voice_style, out_path,
         try:
             audio_bytes = client.synthesize(text, voice_id, voice_style,
                                             model, api_timeout)
+            raw_words = pop_word_boundaries(client)
         except Exception as e:
             if cancel_event is not None and cancel_event.is_set():
                 return False, False
@@ -374,7 +458,17 @@ def synth_sentence(client, text, voice_id, voice_style, out_path,
     # 丢弃。跳过变速只损失语速且可恢复——speed_applied=False 时调用方写
     # .spd=1.0 声明"当前确在原速"，下次 --resume 在缓存音频上重放 atempo
     # （见 _write_sentence_sidecars）。
-    if not _clear_stale_sidecars(out_path):
+    _swept = _clear_stale_sidecars(out_path)
+    # .words.json 存**原始未变速**的词时间（时长由后续 .spd 换算），清完 sidecar
+    # 再写，避免刚落盘就被 _SIDECAR_SUFFIXES 当上一轮残留删掉。
+    if raw_words:
+        try:
+            write_json_atomic(out_path + _WORDS_SUFFIX, {"words": raw_words})
+        except OSError as e:
+            print(f"    [{_log_label(text, sentence_label)}][words-warn] "
+                  f"词级时间戳 sidecar 写入失败（退回句内估算）：{e}",
+                  file=sys.stderr, flush=True)
+    if not _swept:
         print(f"    [{_log_label(text, sentence_label)}][speed-skip] "
               f"残留 sidecar 无法清理，跳过变速以保护新音频（原速可用）",
               file=sys.stderr, flush=True)
@@ -989,6 +1083,8 @@ def _manifest_sentence_entries(sentence_data):
         if "onset" in s and "voiced" in s:
             entry["onset"] = round(float(s["onset"]), 3)
             entry["voiced"] = round(float(s["voiced"]), 3)
+        if s.get("words"):
+            entry["words"] = s["words"]
         manifest_sentences.append(entry)
     return manifest_sentences
 

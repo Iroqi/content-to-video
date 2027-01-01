@@ -87,11 +87,31 @@ class AutoVizHonesty(unittest.TestCase):
         self.assertEqual(meta["mode"], "steps")
         self.assertIn("拆解语义单元", html)
         self.assertIn("逐帧渲染出片", html)
-        # 无显式步骤词 → 完整观点句 spotlight，不切成半截动词短语
+        # 无显式步骤词 → spotlight 短语卡：完整句按逗号拆成两张卡组（子句一字不丢、
+        # 不重复印成底部字幕的整段），按念到顺序点亮
         seg2 = _with_sents("注意力在同一时刻只有一个焦点，观众需要清楚知道该看哪里。")
         html2, meta2 = av.build_auto_viz(seg2, "sp")
         self.assertEqual(meta2["mode"], "spotlight")
-        self.assertIn("注意力在同一时刻只有一个焦点，观众需要清楚知道该看哪里", html2)
+        self.assertIn("注意力在同一时刻只有一个焦点", html2)
+        self.assertIn("观众需要清楚知道该看哪里", html2)
+        self.assertEqual(meta2["items"], 2)
+        self.assertFalse(meta2["has_bar"])
+        # 句中序词（冒号后「先…再…然后…最后」）也能识别成完整步骤卡
+        seg3 = _with_sents("真正好的链路只有四步：先理解信源，再拆出逻辑，然后生成结构，最后对齐人声。")
+        html3, meta3 = av.build_auto_viz(seg3, "st2")
+        self.assertEqual(meta3["mode"], "steps")
+        self.assertEqual(meta3["item_texts"],
+                         ["理解信源", "拆出逻辑", "生成结构", "对齐人声"])
+        self.assertIn("av-step-no", html3)
+        # 强量纲 KPI（65%）不被后句的「不是…而是…」抢走；reframe 侧标忠实不编造
+        seg4 = _with_sents("数据很残酷：65% 的观众会在前三秒划走。留住他们的不是花哨转场，而是信息密度。")
+        _h4, m4 = av.build_auto_viz(seg4, "st3")
+        self.assertEqual(m4["mode"], "stat")
+        h5, m5 = av.build_auto_viz(
+            _with_sents("效率不是因为你做得更快，而是因为你不再为切换付出代价。"), "rf")
+        self.assertEqual(m5["mode"], "reframe")
+        self.assertNotIn("旧认知 · 被否定", h5)
+        self.assertNotIn("新结论 · 推荐", h5)
 
     def test_steps_long_clause_not_hard_truncated(self):
         long_clause = "把所有分散在十几个群里的需求整理成一张优先级明确的公共清单"  # 32 字，完整保留
@@ -200,9 +220,13 @@ class AutoVizIntegration(unittest.TestCase):
         modes = re.findall(r'data-av-mode="([^"]+)"', html)
         self.assertEqual(modes, ["stat", "reframe", "steps", "spotlight"])
         self.assertNotIn("av-eq", html)
-        for target in set(re.findall(r'tl\.(?:fromTo|to|from)\("(#av-[^"]+)"', html)):
+        targets = re.findall(r'tl\.(?:fromTo|to|from)\("(#av-[^"]+)"', html)
+        for target in set(targets):
             sel_id = re.search(r"#([\w-]+)", target).group(1)
             self.assertIn(f'id="{sel_id}"', html)
+        # 进度条补间只指向真实渲染了 .av-bar-fill 的条目（短语卡组/对照改写卡不排死补间）
+        bar_targets = [t for t in targets if t.endswith(".av-bar-fill")]
+        self.assertEqual(len(bar_targets), html.count('class="av-bar-fill"'))
         av_tl = "\n".join(ln for ln in html.splitlines() if "#av-" in ln)
         self.assertIn("opacity:0.45", av_tl)
         self.assertNotIn("repeat:-1", av_tl)

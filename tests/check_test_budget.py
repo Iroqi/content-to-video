@@ -220,7 +220,24 @@ TESTS = os.path.join(ROOT, "tests")
 # 判据全部产物级：build_auto_viz / generate_html 产物里的 data-av-mode、转义文本、
 # DOM id、SVG opacity 属性与 GSAP 补间字面，时间线引用的 #av-* 目标在 DOM 中均存在，
 # 显式 slot_no_image 与已有图不被接管，以及 main() 真实入口的 SystemExit/异常路径。
-TOTAL_MAX_CASES = 2078
+# 2108：本轮按第一性原理做 Evidence-First 改造，抬线 2078 → 2108（净增 30 条，
+# 含先前 Auto-Viz 重写已涨的 6 条）。新真源只有一处新增模块 scripts/_story.py
+# （+ CLI 入口 story.py，契约仍复用 _source_schema / _images_schema 同一份校验，
+# 没有第二套生产逻辑），判据全部是产物级：
+# - 新增契约文件 tests/test_story.py（11 条）：编译产物过 validate_segments_source
+#   与 validate_images_json、超长对照/步骤绝不静默丢字（旁白含全文才回退槽位，否则
+#   报错）、图片真复制进项目、--strict-facts 退 5 且磁盘零产物。单独成文件是因为
+#   它服务「语义分镜编译」这一独立契约，与字段校验 test_contracts.py 不同决策时刻。
+# - 既有文件内合并增量（未破单文件 120）：tests/test_autoviz.py 扩到 12 条
+#   （否定前缀保留、假表盘/假频谱绝迹、真实 WAV 包络波形、字幕轨 captions 标记）；
+#   tests/test_render_backend.py +4 条（probe_audio_integrity 对 ok/silent/no_audio/
+#   unmeasured 四态，打不开的文件与超时绝不误判成 no_audio）；
+#   tests/test_run_orchestration.py +3 条（非降级档音轨异常 exit 4 且落报告、显式
+#   降级放行、unmeasured 只 warn）；tests/test_audit.py +4 条（--reference 数字回查
+#   正反例、0.5↔50% 口径换算、CLI --strict 退 5）；tests/test_e2e_render.py +2 条
+#   （真实 MP4 音轨 volumedetect 非静音、故意缺图槽位走默认 Auto-Viz）。E2E fixture
+#   原地从静音 WAV 改为非静音调制音调，不新增渲染次数。
+TOTAL_MAX_CASES = 2108
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

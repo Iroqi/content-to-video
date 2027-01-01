@@ -1596,7 +1596,7 @@ def _verse_html(seg, sid, ac_text_attr):
         # --ctv-verse-who-color 只在这里写一次：值来自本段 accent 的文本安全
         # 副本（_card_colors 已过 ensure_text_contrast 保到 check 门禁最严档），
         # CSS 侧只消费变量、不存第二份色值。
-        f'\n    <div class="verse" id="verse-{sid}" '
+        f'\n    <div class="verse" id="verse-{sid}" data-track-kind="captions" '
         f'data-layout-allow-overflow data-layout-allow-overlap '
         f'data-layout-allow-occlusion>'
         f'<div class="verse-clip" data-accent="{ac_text_attr}" '
@@ -1791,7 +1791,8 @@ def _prepare_card(rc, clip):
     # （no_image_slot）仍保留作者点名的"句子流铺满"极简档。
     auto_viz = None
     if layout == "slot" and not has_image and not no_image_slot:
-        image_html, auto_viz = av.build_auto_viz(seg, sid, rc.aspect)
+        wave_peaks = (getattr(rc, "waveforms", None) or {}).get(sid)
+        image_html, auto_viz = av.build_auto_viz(seg, sid, rc.aspect, peaks=wave_peaks)
     verse_html = (_plate_caption_html(seg, sid, ac_text_attr) if has_caption
                   else "" if is_canvas
                   else _verse_html(seg, sid, ac_text_attr))
@@ -1963,7 +1964,7 @@ def _plate_caption_html(seg, sid, ac_text_attr):
             f'</div></div>'
         )
     return (
-        f'\n    <div class="plate-caption" id="plcap-{sid}" '
+        f'\n    <div class="plate-caption" id="plcap-{sid}" data-track-kind="captions" '
         f'data-layout-allow-overflow data-layout-allow-overlap '
         f'data-layout-allow-occlusion>'
         f'<div class="plate-clip" data-accent="{ac_text_attr}">'
@@ -3578,11 +3579,11 @@ def _points_lines(rc, card):
 
 
 def _auto_viz_lines(rc, card):
-    """Auto-Viz 时间线：与旁白句序同步点亮卡片，并维持页内持续的视觉演进。
+    """Auto-Viz 时间线：与旁白句序同步点亮卡片，并推进真实人声波形。
 
-    可 seek 确定性：所有初态由 fromTo/set 显式给出，不依赖补间先后顺序的隐式
-    状态；每条补间都是有限时长，不写 repeat:-1。底部频谱条在整段 [s, s+d] 内做
-    多相位高低交替，保证任意 1s 间隔都有足够像素变化（观感门禁 dead_seconds）。
+    可 seek 确定性：所有初态由 fromTo 显式给出，每条补间都是有限时长、
+    不写 repeat:-1。律动来自两处真实信息——条目按所属旁白句的起点点亮，
+    以及母带 WAV 计算出的波形随时间被裁剪揭示（无音频时不生成波形补间）。
     """
     meta = getattr(card, "auto_viz", None) or {}
     sid = card.sid
@@ -3595,7 +3596,14 @@ def _auto_viz_lines(rc, card):
     lines = [
         f'tl.from("{root}",{{y:24,duration:{0.55 * k:.2f},ease:"power3.out"}},{s0:.2f})',
     ]
+    mode = meta.get("mode")
     n_items = int(meta.get("items") or 0)
+    # 同一句内有多张卡片时（典型：单句「不是…而是…」左右两栏）按阅读顺序在句内错开点亮，
+    # 避免两栏在同一帧同时亮完、后半句失去视觉焦点。
+    groups = {}
+    for i in range(n_items):
+        key = min(ns - 1, (i * ns) // max(1, n_items)) if ns else 0
+        groups.setdefault(key, []).append(i)
     for i in range(n_items):
         iid = f"#av-{sid}-it-{i}"
         if ns:
@@ -3603,48 +3611,35 @@ def _auto_viz_lines(rc, card):
             at = max(s0, float(sents[si]["start_time"]))
             sd = max(0.8, float(sents[si].get("duration") or 2.0))
         else:
-            at, sd = s0, dur
+            at, sd, si = s0, dur, 0
+        grp = groups.get(si) or [i]
+        if len(grp) > 1 and i in grp and grp.index(i) > 0:
+            step = min(sd * 0.38, 2.4) / max(1, len(grp) - 1)
+            at = min(s0 + dur - 0.6, at + step * grp.index(i))
         lines.append(
             f'tl.fromTo("{iid}",{{opacity:0.45,y:14}},'
             f'{{opacity:1,y:0,duration:0.45,ease:"power2.out",immediateRender:true}},'
             f'{at:.2f})')
-        lines.append(
-            f'tl.to("{iid}",{{borderColor:"{card.ac}",duration:0.35,ease:"power2.out"}},'
-            f'{at:.2f})')
-        if meta.get("mode") in ("stat", "compare"):
-            # 条目内进度条（stat chip / compare 卡）；spotlight 的进度条在 .av-core 里
+        if mode != "spotlight":
+            lines.append(
+                f'tl.to("{iid}",{{borderColor:"{card.ac}",duration:0.35,ease:"power2.out"}},'
+                f'{at:.2f})')
+        if mode in ("stat", "compare", "spotlight"):
             item_bar = f"{iid} .av-bar-fill"
+            bar_d = dur if mode in ("stat", "spotlight") else min(dur, sd)
             lines.append(
                 f'tl.fromTo("{item_bar}",{{scaleX:0.08}},'
-                f'{{scaleX:1,duration:{min(dur, sd):.2f},ease:"none",immediateRender:true}},'
+                f'{{scaleX:1,duration:{bar_d:.2f},ease:"none",immediateRender:true}},'
                 f'{at:.2f})')
-    if meta.get("mode") == "spotlight":
+    if meta.get("wave"):
+        clip_rect = f"#av-{sid}-waveclip-rect"
+        play_line = f"#av-{sid}-waveplay"
         lines.append(
-            f'tl.fromTo("{root} .av-core .av-bar-fill",{{scaleX:0.1}},'
-            f'{{scaleX:1,duration:{dur:.2f},ease:"sine.inOut",immediateRender:true}},{s0:.2f})')
-    if meta.get("has_ring"):
+            f'tl.fromTo("{clip_rect}",{{attr:{{width:0}}}},'
+            f'{{attr:{{width:{av.WAVE_VIEW_W}}},duration:{dur:.2f},ease:"none",immediateRender:true}},{s0:.2f})')
         lines.append(
-            f'tl.fromTo("{root} .av-ring-arc",{{strokeDashoffset:100}},'
-            f'{{strokeDashoffset:14,duration:{dur:.2f},ease:"sine.inOut",immediateRender:true}},{s0:.2f})')
-    if meta.get("has_rotor"):
-        lines.append(
-            f'tl.fromTo("{root} .av-rotor",{{rotation:0}},'
-            f'{{rotation:360,svgOrigin:"130 130",duration:{dur:.2f},ease:"none",immediateRender:true}},{s0:.2f})')
-    eq_n = int(meta.get("eq") or 0)
-    if eq_n:
-        phases = max(4, min(10, int(round(dur / 1.2))))
-        slice_d = dur / phases
-        pattern = (0.92, 0.24, 0.72, 0.34, 1.0, 0.46, 0.84, 0.2, 0.62)
-        for b in range(eq_n):
-            bsel = f"{root} .av-eq-bar:nth-child({b + 1})"
-            for p in range(phases):
-                va = pattern[(b * 4 + p) % len(pattern)]
-                vb = pattern[(b * 4 + p + 1) % len(pattern)]
-                ir = "true" if p == 0 else "false"
-                lines.append(
-                    f'tl.fromTo("{bsel}",{{scaleY:{va:.2f}}},'
-                    f'{{scaleY:{vb:.2f},duration:{slice_d:.3f},ease:"sine.inOut",immediateRender:{ir}}},'
-                    f'{s0 + p * slice_d:.3f})')
+            f'tl.fromTo("{play_line}",{{attr:{{x1:0,x2:0}}}},'
+            f'{{attr:{{x1:{av.WAVE_VIEW_W},x2:{av.WAVE_VIEW_W}}},duration:{dur:.2f},ease:"none",immediateRender:true}},{s0:.2f})')
     return lines
 
 
@@ -4570,6 +4565,9 @@ def generate_html(manifest, audio_src, images=None,
                                film_span=total_dur, no_image=slot_no_image)
     # 接续页集合（见 _is_keep_page）：上面一次算好的那份，不再重算。
     rc.carries = carries
+    # 缺图 Auto-Viz 的真实人声波形：只在母带 WAV 可读且非静音时生成；读不到则
+    # 空表，页面只保留旁白推进点亮（绝不退回假频谱凑像素变化）。
+    rc.waveforms = av.compute_segment_waveforms(manifest)
 
     # 段落分组只有一份：manifest["segments"]（_manifest_schema 已保证非空、每段自带
     # 非空 sentences）。gen_hyperframes 的孤儿键判定与缺图统计读的是同一个字段，

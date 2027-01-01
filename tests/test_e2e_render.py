@@ -117,15 +117,36 @@ def _has_h264_encoder():
         return False
 
 
-def _build_fixture(root):
-    """在 root 下造一份能直接渲染的项目：manifest + 静音音频 + 图片 + HTML。
+def _write_tone_wav(path, duration, sample_rate=24000):
+    """写一段非静音的调制音调 WAV（24kHz mono s16），用于验收成片音轨真的混进去了。
 
-    刻意**不走 TTS**：这条用例验收的是渲染与画面，不是配音。用
-    `generate_silence` 造与时间轴等长的音频，用 Pillow 画几张有内容的图，
-    让"画面里有没有东西"这个判据不被"图是空的"污染。
+    用纯标准库 wave/struct 生成，包络按 0.8Hz 起伏、振幅从 25% 缓升到 55%，
+    既避开 TTS 依赖，又能让音量探测稳定落在「非静音」区间。
+    """
+    import math
+    import struct
+    import wave
+    n = int(duration * sample_rate)
+    frames = bytearray()
+    for i in range(n):
+        t = i / sample_rate
+        env = 0.35 + 0.15 * math.sin(2 * math.pi * 0.8 * t)
+        val = int(32767 * env * math.sin(2 * math.pi * 220.0 * t))
+        frames += struct.pack("<h", val)
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(bytes(frames))
+
+
+def _build_fixture(root):
+    """在 root 下造一份能直接渲染的项目：manifest + 非静音音调音频 + 部分图片 + HTML。
+
+    刻意**不走 TTS**：这条用例验收的是渲染、音轨与画面，不是配音。槽位段 seg-a
+    故意不配图片，让默认 Auto-Viz 在真实渲染链路里跑一遍；整页画布段 seg-b 必须配图。
     """
     from PIL import Image, ImageDraw
-    from _audio import generate_silence, get_ffmpeg
     import gen_hyperframes  # noqa: E402
     from _segments import sids_needing_image
 
@@ -135,12 +156,14 @@ def _build_fixture(root):
     os.makedirs(os.path.join(project, "images"), exist_ok=True)
     audio_path = os.path.join(out, "combined.wav")
     os.makedirs(out, exist_ok=True)
-    generate_silence(get_ffmpeg(), manifest["total_duration"] + 0.2, audio_path)
+    _write_tone_wav(audio_path, manifest["total_duration"] + 0.2)
     manifest["combined_audio"] = audio_path
 
     images = {}
     width, height = 1080, 1080
     for sid in sids_needing_image(manifest):
+        if sid == "seg-a":
+            continue  # 故意留一个槽位段走 Auto-Viz（默认路径）
         im = Image.new("RGB", (width, height), (24, 32, 56))
         d = ImageDraw.Draw(im)
         # 几条粗线 + 一个大圆：占据足够像素，避免被"画面是否稀薄"误判
@@ -386,6 +409,22 @@ class RenderEndToEnd(unittest.TestCase):
         # 这份 fixture 是"画面合格"的参照：不要求零判词，但不允许"帧都取不到"
         # 这种结构性空转被记成通过。
         self.assertIsInstance(res.get("issues"), list)
+
+    def test_05_audio_track_present_and_non_silent(self):
+        """成片必须真带非静音音轨（volumedetect 实测），不能只验证画面容器。"""
+        import _render_backend as RB
+        probe = RB.probe_audio_integrity(self.video)
+        self.assertTrue(probe["has_audio"],
+                        f"成片没有可探测的音轨：{probe}，日志尾：\n{self.log[-800:]}")
+        self.assertEqual(probe["check"], "ok",
+                         f"成片音轨全静音或未达标：{probe}")
+
+    def test_06_missing_slot_image_uses_default_auto_viz(self):
+        """故意缺图的槽位段默认走 Auto-Viz 视觉中心，不留下空图框。"""
+        with open(os.path.join(self.project, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("data-av-mode=", html)
+        self.assertIn("data-track-kind=\"captions\"", html)
 
 
 def _walk(root):

@@ -71,6 +71,12 @@ _NUMBER_RE = re.compile(
     r"[一二三四五六七八九十百千万亿]+(?:倍|成|年|天|个月|小时|分钟|秒|"
     r"个|条|步|层|度)")
 
+# 事实回查（--reference）：抽带量纲或具体读数的阿拉伯数字，核对参考原文是否出现过。
+# 不带量纲的小计数（如「3 步」「第 1 名」）容易是文稿结构编号，默认不算硬事实锚点。
+_FACT_NUM_RE = re.compile(
+    r"(?<![\w.])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|％|元|块|万|亿|倍|人|次|天|年|个月|小时|分钟|秒)?")
+_REF_NUM_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
+
 _GROUPS = (
     ("hook", "钩子", ("hook_long", "hook_weak", "cover_no_title",
                      "opening_long", "title_long")),
@@ -78,9 +84,71 @@ _GROUPS = (
                        "low_visual_variety", "long_video", "manifest_stale")),
     ("payoff", "收束", ("ending_rushed", "no_cta", "missing_takeaway",
                        "no_closing")),
-    ("proof", "证据", ("no_concrete_facts",)),
+    ("proof", "证据", ("no_concrete_facts", "ungrounded_number")),
 )
 _KIND_GROUP = {k: g for g, _name, kinds in _GROUPS for k in kinds}
+
+
+def _ref_number_values(reference_text):
+    vals = set()
+    for m in _REF_NUM_RE.finditer(reference_text or ""):
+        s = m.group(0).replace(",", "")
+        try:
+            v = float(s)
+        except ValueError:
+            continue
+        vals.add(round(v, 6))
+        # 千分位展开：原文写「3000万」、参考写「3000 万元」或「30,000,000」时的常见口径。
+    return vals
+
+
+def _ungrounded_number_verdicts(source, reference_text):
+    ref_vals = _ref_number_values(reference_text)
+    ref_norm = re.sub(r"[,\s]", "", reference_text or "")
+    out = []
+    seen = set()
+    candidates = []
+    for key in ("opening", "closing", "cta"):
+        if isinstance(source.get(key), str):
+            candidates.append((key, source[key]))
+    for seg in source.get("segments") or []:
+        if not isinstance(seg, dict):
+            continue
+        sid = seg.get("id") or ""
+        for key in ("title", "tagline", "takeaway", "text"):
+            if isinstance(seg.get(key), str):
+                candidates.append((sid, seg[key]))
+        for turn in seg.get("dialogue") or []:
+            if isinstance(turn, dict) and isinstance(turn.get("text"), str):
+                candidates.append((sid, turn["text"]))
+    for sid, text in candidates:
+        for m in _FACT_NUM_RE.finditer(text):
+            digits = m.group(1)
+            unit = m.group(2) or ""
+            raw_val = digits.replace(",", "")
+            val = float(raw_val)
+            is_year_like = unit == "年" and 1900 <= val <= 2200
+            if not unit and val < 20 and not is_year_like:
+                continue  # 小序数/结构计数不作为外部事实锚点硬查
+            if val in (1.0, 2.0) and unit in ("次", "步", "个", "层", "条"):
+                continue
+            grounded = (
+                digits in ref_norm
+                or round(val, 6) in ref_vals
+                or (unit in ("%", "％") and round(val / 100.0, 6) in ref_vals)
+            )
+            if grounded:
+                continue
+            label = f"{digits}{unit}"
+            key = (sid, label)
+            if key in seen or len(out) >= 12:
+                continue
+            seen.add(key)
+            out.append(_verdict(
+                "warn", "ungrounded_number", sid,
+                f"数字「{label}」在参考资料里找不到对应读数：请核对是否记错、"
+                "四舍五入口径不一致，或补回原始出处（不要用未经证实的精确数字）"))
+    return out
 
 
 def _verdict(level, kind, seg, msg):
@@ -115,7 +183,7 @@ def _sentence_durations(blocks, manifest):
     return out, "manifest", False
 
 
-def analyze(source, manifest=None):
+def analyze(source, manifest=None, reference_text=None):
     """对稿件（+ 可选时间轴）做爆款体检，返回可 JSON 化的报告 dict。"""
     blocks = _collect_blocks(source)
     durs, timing_source, stale = _sentence_durations(blocks, manifest)
@@ -243,6 +311,8 @@ def analyze(source, manifest=None):
             "hint", "no_concrete_facts", "",
             "全篇没有数字、比例或时间这类具体锚点：抽象形容词记不住，"
             "换成一个可复述的数字或一组对照（并给出处）"))
+    if reference_text is not None:
+        verdicts.extend(_ungrounded_number_verdicts(source, reference_text))
 
     scorecard = {}
     for gid, _name, kinds in _GROUPS:
@@ -307,17 +377,23 @@ def main(argv=None):
                     help="机器可读输出（带 schema_version）")
     ap.add_argument("--strict", action="store_true",
                     help="有 warn 级判词时退出码 5（只看 warn，hint 仍 0）")
+    ap.add_argument("--reference", default=None,
+                    help="原始资料文本路径：回查稿中带量纲/具体数字是否在资料里出现过")
     args = ap.parse_args(argv)
 
+    reference_text = None
     try:
         source = load_segments_source(args.source)
         manifest = (load_timing_manifest(args.manifest)
                     if args.manifest else None)
-    except ValueError as e:
+        if args.reference:
+            with open(args.reference, encoding="utf-8") as f:
+                reference_text = f.read()
+    except (ValueError, OSError) as e:
         print("[error] %s" % e, file=sys.stderr)
         return 2
 
-    rep = analyze(source, manifest)
+    rep = analyze(source, manifest, reference_text=reference_text)
     if args.as_json:
         print(json.dumps(rep, ensure_ascii=False, indent=2))
     else:

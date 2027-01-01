@@ -59,6 +59,7 @@ python scripts/capability.py run svg.check -- images/ --layout auto
 | 能力 | 步 | 取舍 | 什么时候用 | 输入 → 输出 | 入口 | 文档 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `script.check` | 1 | 必经 | 写完稿/改完稿先跑；不合成不写文件 | `segments_source.json` → — | `scripts/run.py` | `references/writing.md` |
+| `story.compile` | 1 | 可选 | 手里是语义分镜 Story IR，要一键编译成过契约的稿件并落配图、可顺带拦无出处数字 | 语义分镜 JSON → `segments_source.json`、`images.json` | `scripts/story.py` | `references/story.md` |
 | `script.audit` | 1 | 可选 | 写完稿/配音后看留存风险（钩子/节奏/收束/证据） | `segments_source.json` → — | `scripts/audit.py` | `references/viral.md` |
 | `tts.synthesize` | 2 | 必经 | 稿件定稿要时间轴或成片时 | `segments_source.json` → `timing_manifest.json`、`audio` | `scripts/pipeline.py` | `references/tts_pipeline.md` |
 | `svg.check` | 3 | 可选 | 画完 SVG、写进 images.json 之前 | `svg` → — | `scripts/check_svg.py` | `references/canvas.md` |

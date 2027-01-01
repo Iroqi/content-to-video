@@ -621,7 +621,7 @@ class VideoSpanProbe(unittest.TestCase):
     顶层函数调用时，任何一条可解码的视频都是 NameError，整条校验崩掉。
     """
 
-    def _run_probe(self, media_start, seg_dur=8.0):
+    def _run_probe(self, media_start, seg_dur=8.0, loop=False):
         tmp = tempfile.mkdtemp(prefix="occam4-vid-")
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         out = os.path.join(tmp, "proj")
@@ -636,7 +636,7 @@ class VideoSpanProbe(unittest.TestCase):
              mock.patch.object(GH, "ffmpeg_usable", return_value=True), \
              mock.patch("subprocess.run", return_value=done):
             images = {"s1": {"src": "a.mp4", "type": "video",
-                             "media_start": media_start}}
+                             "media_start": media_start, "loop": loop}}
             return GH.validate_images_files(images, out, {"s1": seg_dur})
 
     def test_video_entry_does_not_raise(self):
@@ -654,6 +654,10 @@ class VideoSpanProbe(unittest.TestCase):
         with contextlib.redirect_stderr(err):
             self._run_probe(0.0)
         self.assertIn("不够段落", err.getvalue())
+        err_loop = io.StringIO()
+        with contextlib.redirect_stderr(err_loop):
+            self._run_probe(0.0, loop=True)
+        self.assertNotIn("不够段落", err_loop.getvalue())
 
     def test_media_start_is_module_level(self):
         """起点读取函数必须在模块级（顶层函数能取到的那一层）。"""

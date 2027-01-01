@@ -60,7 +60,7 @@ python scripts/run.py --source segments_source.json -o audio_output --until html
 
 1. **写稿**：每段有短 `title` 与旁白 `text`（或 `dialogue` + 顶层 `speakers`）。机制流/数据/分层/公式优先 `layout:"diagram"`；一页一句用 `statement`，并列短结论用 `points`（≤18 字），积木组合用 `blocks`；默认槽位最稳。也可用 `scripts/story.py` 把语义分镜 Story IR 编译成稿（自动过契约，支持 `--reference --strict-facts` 拦无出处数字）。写完跑 `python scripts/audit.py --source segments_source.json --reference ref.txt` 看钩子、节奏与数字回查判词。
 2. **配音**：`python scripts/pipeline.py --source segments_source.json -o audio_output --resume`（或直接走 `run.py`）。
-3. **配图**：`images.json` 写 `{sid: {"src": "images/..."}}`，`src` 相对项目根且不得越界。缺图槽位默认由诚实 **Auto-Viz** 接管（见下节「常用参数」），不给破图也不硬留白。
+3. **配图**：`images.json` 写 `{sid: {"src": "images/..."}}`，`src` 相对项目根且不得越界。缺图槽位默认由诚实 **Auto-Viz** 接管（见下节「常用参数」），不给破图也不硬留白。需要人物动作/情景演绎/氛围镜头时，可选 `scripts/gen_clip.py`（配 `AGNES_API_KEY`）预生成 AI 视频素材并挂进 `images.json`；文字、数据与逻辑图表不要交给视频模型。
 4. **生成、检查、渲染**：
 
 ```bash

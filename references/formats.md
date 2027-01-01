@@ -80,6 +80,27 @@ python scripts/attach_media.py --images hf-project/images.json --segment seg2 \
 
 上面这条命令产出的条目与手写片段逐字段一致，`--dry-run` 可只打印不写盘。CLI 只生成/合并条目并在写盘前调用 `validate_images_json`；它不录制、不渲染，**不会**替视频段写 `animate`（写了也被契约层拒）。三维与着色器把 `--src` 换成自己的预渲染 mp4 即可，其余完全一致。
 
+**用视频模型生成情景演绎素材（可选，能力 `video.generate`）**：当某段要的是真实感人物动作、生活情境或环境氛围（例如「深夜白领对着不断弹出的消息揉眉心」），静态图和卡片都演不出来时，可以在配图阶段先用 `scripts/gen_clip.py` 调 Agnes Video 生成 mp4，再自动走上面同一套 `attach_media` 契约挂进 `images.json`。它**不进 `run.py` 主链路**：视频生成是分钟级外部异步任务，应当在渲染前一次性备好素材。
+
+先读清边界再决定要不要用它：
+
+- **交给它**：人物动作与情绪、生活/工作场景还原、环境氛围、B-roll 过场。
+- **别交给它**：画面里的精确文字（模型写汉字容易乱码，所以字幕和数字继续由管线叠加；脚本默认在提示词末尾追加「不要出现文字/字幕/水印」，确需画面文字才加 `--allow-text`）、数据图表与流程结构（继续走图表版式和 Auto-Viz）、要跟着旁白逐句换画面的段（一段生成视频是一个连续镜头）。
+- **前置条件**：设环境变量 `AGNES_API_KEY`（脚本不内置密钥；`AGNES_BASE_URL` 默认 `https://api.agnes-ai.cn/v1`）。免费档同时只允许 1 个任务在跑（并发必 429），单条 4 秒 720P 实测约 1.5–3 分钟，所以批量 `--plan` **严格串行**逐条跑。
+
+```bash
+# 单条：默认按普通图槽生成 4:3 短片，落到项目 images/ 并写进 images.json（给 --source 且该段是 canvas 满幅时自动用 3:4）
+python scripts/gen_clip.py --images hf-project/images.json --segment seg2 \
+  --prompt "深夜办公室，年轻白领盯着不断弹出消息的屏幕，疲惫揉眉心，镜头缓慢推近，冷色屏幕光" \
+  --aspect portrait --source segments_source.json --seconds 5
+
+# 批量：clips.json 形如 [{"segment":"seg2","prompt":"..."},{"segment":"seg3","prompt":"...","seconds":6}]
+# 严格串行；某段失败立即停（exit 3）但已完成段落保留，修好直接重跑同一命令即可续跑
+python scripts/gen_clip.py --images hf-project/images.json --plan clips.json --aspect portrait
+```
+
+生成与挂载的默认行为都按「口播优先」设计：默认 `muted: true` + 循环播放（`loop`），渲染器把 `<video>` 精确裁在该段的可见窗口上——所以模型给出的整数秒片长和旁白段长不完全相等也不会黑屏或错位；想让视频原声当氛围垫底用 `--unmuted`（渲染端自动压低音量并在人声频段开让路 EQ，可用 `--volume` 覆盖）。重跑时**已存在的非空 mp4 默认直接复用**（不重新花几分钟生成、不重复计费），要重做镜头加 `--regenerate`，只改挂载加 `--force`。`keyframe`（`--first-frame`/`--last-frame`）与 `reference`（`--image`/`--audio`）也可用，但参考媒体只接受**公开可访问的 http(s) URL**（服务端不会自动上传本地文件）。本地预检不合法、未设 key 或契约不过退 2，生成失败/超时/下载失败退 3；任务超时后服务端仍在跑，可用 `--resume-id <video_id>` 跳过创建直接续查下载。参数全集见 `python scripts/gen_clip.py --help`。
+
 ## 四、整稿示例（网页导览）
 
 B 档的稿子按普通解说写就行：画面在 `images.json`，不要在这一步试图写 `beats` 去驱动素材内部。

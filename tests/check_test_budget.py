@@ -237,7 +237,12 @@ TESTS = os.path.join(ROOT, "tests")
 #   正反例、0.5↔50% 口径换算、CLI --strict 退 5）；tests/test_e2e_render.py +2 条
 #   （真实 MP4 音轨 volumedetect 非静音、故意缺图槽位走默认 Auto-Viz）。E2E fixture
 #   原地从静音 WAV 改为非静音调制音调，不新增渲染次数。
-TOTAL_MAX_CASES = 2108
+# - 新增 test_gen_clip.py（9 条）：情景演绎视频生成旁路 gen_clip.py 的独立契约
+#   （Flash 参数与三种模式本地预检、防乱码字默认后缀、429 退避与 401 拦截、失败
+#   不污染 images.json、已生成 mp4 幂等复用、批量严格串行与 fail-fast 保留成果、
+#   路径越界拦截与 --dry-run/--resume-id）。判据落在真实 images.json 与 mp4 产物上。
+# - test_gen_warnings.py +1 条：loop=True 时不再误报 short/long（实测成片循环生效），empty 仍拦。
+TOTAL_MAX_CASES = 2118
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

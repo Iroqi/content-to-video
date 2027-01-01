@@ -66,6 +66,7 @@ python scripts/capability.py run svg.check -- images/ --layout auto
 | `canvas.scaffold` | 3 | 可选 | 整页画布段要从结构清单起手 | `spec.json` → `svg`、`steps` | `scripts/canvas_kit.py` | `references/canvas.md` |
 | `extension.compile` | 3 | 可选 | 要用画风滤镜/转码素材/外部编排草稿 | `spec.json`、`svg` → `svg`、`steps`、`media` | `scripts/extension.py` | `references/extensions.md` |
 | `media.attach` | 3 | 可选 | 预渲染视频要接成合规 images.json 条目 | `images.json`、`media` → `images.json` | `scripts/attach_media.py` | `references/formats.md` |
+| `video.generate` | 3 | 可选 | 情景演绎/氛围镜头需要视频模型生成短片并挂进槽位（需 `AGNES_API_KEY`） | — → `media`、`images.json` | `scripts/gen_clip.py` | `references/formats.md` |
 | `html.build` | 4 | 必经 | 模板链直接基于 manifest 出 HTML（不走 run.py） | `timing_manifest.json`、`images.json` → `index.html` | `scripts/gen_hyperframes.py` | `references/look.md` |
 | `html.free` | 4 | 可选 | 自由创作档：从 manifest 出带零件底座的开放 HTML 骨架 | `timing_manifest.json` → `index.html` | `scripts/free_project.py` | `references/rendering.md` |
 | `html.parts` | 4 | 可选 | 无模板零件目录：查签名、参数与可复制片段 | — → — | `scripts/parts.py` | `references/parts.md` |

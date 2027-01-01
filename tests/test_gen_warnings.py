@@ -90,6 +90,11 @@ class VideoSpanVerdict(unittest.TestCase):
     def test_shorts_segment_is_only_a_warning(self):
         """短于段落不拦：渲染端停在末帧，是能用的画面，只是后一段不动。"""
         self.assertEqual(self._kind(8, 5, 0), "short")
+
+    def test_loop_skips_short_long_but_keeps_empty(self):
+        self.assertEqual(GH.video_span_verdict(8, 5, 0, loop=True)[0], "ok")
+        self.assertEqual(GH.video_span_verdict(8, 30, 0, loop=True)[0], "ok")
+        self.assertEqual(GH.video_span_verdict(8, 10, 10, loop=True)[0], "empty")
         self.assertEqual(self._kind(8, 10, 4), "short")
 
     def test_start_is_what_decides_not_whole_length(self):

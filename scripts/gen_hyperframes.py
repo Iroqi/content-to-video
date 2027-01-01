@@ -291,8 +291,11 @@ def entry_media_start(entry):
     return float(v) if isinstance(v, (int, float)) else 0.0
 
 
-def video_span_verdict(seg_dur, vdur, media_start):
+def video_span_verdict(seg_dur, vdur, media_start, loop=False):
     """视频从 media_start 起播，能不能盖住 seg_dur 这一段。
+
+    loop=True 时 <video> 带循环属性（已实测成片在源片末尾后跳回片头继续播），
+    既不存"停在末帧"也不存在"尾部截断"，跳过 short/long 提示；empty 仍拦。
 
     返回 (档位, 已经写全的人话)：
       ok    —— 够用，什么都不用说；
@@ -312,6 +315,8 @@ def video_span_verdict(seg_dur, vdur, media_start):
     if avail <= 0:
         return ("empty", f"media_start {media_start:.2f}s 已到视频末尾"
                          f"（片长 {vdur:.2f}s），这一段整段没有画面")
+    if loop:
+        return ("ok", "")
     if avail < seg_dur - _SPAN_TOLERANCE:
         return ("short", f"{head}只剩 {avail:.2f}s，不够段落的 {seg_dur:.2f}s"
                          f"——末帧会停在画面上 {seg_dur - avail:.2f}s。"
@@ -451,7 +456,8 @@ def _probe_one(sid, entry, out_dir, box, seg_dur, missing_imgs, corrupt_imgs,
                 corrupt_imgs.append((sid, media_path, f"视频解码失败: {reason}"))
             elif vdur is not None:
                 kind, head = video_span_verdict(seg_dur, vdur,
-                                                entry_media_start(entry))
+                                                entry_media_start(entry),
+                                                loop=bool(entry.get("loop", True)))
                 if kind == "empty":
                     corrupt_imgs.append((sid, media_path, head))
                 elif kind in ("short", "long"):

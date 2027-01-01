@@ -43,6 +43,7 @@ from build_from_structured import LONG_SENTENCE_CHARS, _collect_blocks  # noqa: 
 from _segments import FULL_BLEED_LAYOUTS, is_content_sid, seg_layout  # noqa: E402
 from _timeline import (DEFAULT_CHARS_PER_SEC, DEFAULT_GAP,  # noqa: E402
                        DEFAULT_SPEED, estimate_sentence_seconds)
+import _zhnum  # noqa: E402
 
 AUDIT_SCHEMA_VERSION = "1"
 
@@ -65,17 +66,9 @@ TITLE_MAX_CHARS = 22
 _HOOK_SIGNAL_RE = re.compile(
     r"[？?]|为什么|怎么|问题|答案|原来|其实|真相|秘密|别再|千万|竟然|"
     r"居然|没想到|反转|反直觉|错了|误区|凭什么|到底|不是.{0,12}而是")
-# 具体锚点：阿拉伯数字 + 中文数量词组（"三成""十倍""两层"）。
-_NUMBER_RE = re.compile(
-    r"\d+(?:\.\d+)?%?|"
-    r"[一二三四五六七八九十百千万亿]+(?:倍|成|年|天|个月|小时|分钟|秒|"
-    r"个|条|步|层|度)")
-
-# 事实回查（--reference）：抽带量纲或具体读数的阿拉伯数字，核对参考原文是否出现过。
-# 不带量纲的小计数（如「3 步」「第 1 名」）容易是文稿结构编号，默认不算硬事实锚点。
-_FACT_NUM_RE = re.compile(
-    r"(?<![\w.])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|％|元|块|万|亿|倍|人|次|天|年|个月|小时|分钟|秒)?")
-_REF_NUM_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
+# 具体锚点（"全篇有没有数字"）走 `_zhnum` 统一扫描：阿拉伯数字、带量纲中文读数
+# （「三百毫升」「六成」「二十多亿」）都算；不要再在这里维护第二套正则——
+# 两份单位表各写各的，中文稿的「毫克 / 升 / 成」永远缺一边。
 
 _GROUPS = (
     ("hook", "钩子", ("hook_long", "hook_weak", "cover_no_title",
@@ -90,21 +83,38 @@ _KIND_GROUP = {k: g for g, _name, kinds in _GROUPS for k in kinds}
 
 
 def _ref_number_values(reference_text):
-    vals = set()
-    for m in _REF_NUM_RE.finditer(reference_text or ""):
-        s = m.group(0).replace(",", "")
-        try:
-            v = float(s)
-        except ValueError:
-            continue
-        vals.add(round(v, 6))
-        # 千分位展开：原文写「3000万」、参考写「3000 万元」或「30,000,000」时的常见口径。
-    return vals
+    """资料里出现过的读数（规范值 + 原始尾数）。
+
+    规范值把中文数字、百分、成、倍率折到同一标量：六成 / 60% / 0.6 都是 0.6，
+    3000 万元 / 30,000,000 / 三千万 都是 3e7——资料换一种写法就不该判成「查无此数」。
+    """
+    canonical, raw = set(), set()
+    for q in _zhnum.find_quantities(reference_text or ""):
+        canonical.add(round(float(q["value"]), 6))
+        raw.add(round(float(q["num"]), 6))
+        raw.add(round(float(q["value"]), 6))
+        if q["percent"]:
+            canonical.add(round(float(q["num"]) / 100.0, 6))
+    return canonical, raw
+
+
+def _fact_quantity_eligible(q):
+    """这条读数要不要做事实回查（沿用「小计数不算硬事实锚点」口径）。"""
+    if q["approx"] or q["value"] == 0:
+        return False  # 近似读数（「二十多亿」）不按精确数字查出处
+    unit = q["unit"]
+    if not unit:
+        if q["num"] < 20:
+            return False  # 无单位的小数字多半是序号/结构计数
+    elif unit not in _zhnum.FACT_UNITS:
+        return False  # 杯/碗/个/条这类泛量词只进证据计数，不当外部事实锚点
+    if q["num"] in (1.0, 2.0) and unit in ("次", "步", "个", "层", "条"):
+        return False
+    return True
 
 
 def _ungrounded_number_verdicts(source, reference_text):
-    ref_vals = _ref_number_values(reference_text)
-    ref_norm = re.sub(r"[,\s]", "", reference_text or "")
+    ref_canonical, ref_raw = _ref_number_values(reference_text)
     out = []
     seen = set()
     candidates = []
@@ -122,24 +132,19 @@ def _ungrounded_number_verdicts(source, reference_text):
             if isinstance(turn, dict) and isinstance(turn.get("text"), str):
                 candidates.append((sid, turn["text"]))
     for sid, text in candidates:
-        for m in _FACT_NUM_RE.finditer(text):
-            digits = m.group(1)
-            unit = m.group(2) or ""
-            raw_val = digits.replace(",", "")
-            val = float(raw_val)
-            is_year_like = unit == "年" and 1900 <= val <= 2200
-            if not unit and val < 20 and not is_year_like:
-                continue  # 小序数/结构计数不作为外部事实锚点硬查
-            if val in (1.0, 2.0) and unit in ("次", "步", "个", "层", "条"):
+        for q in _zhnum.find_quantities(text):
+            if not _fact_quantity_eligible(q):
                 continue
+            val = round(float(q["value"]), 6)
+            num = round(float(q["num"]), 6)
             grounded = (
-                digits in ref_norm
-                or round(val, 6) in ref_vals
-                or (unit in ("%", "％") and round(val / 100.0, 6) in ref_vals)
+                val in ref_canonical
+                or num in ref_raw
+                or (q["percent"] and round(num / 100.0, 6) in ref_canonical)
             )
             if grounded:
                 continue
-            label = f"{digits}{unit}"
+            label = q["raw"] if q["kind"] == "zh" else f'{q["digits"]}{q["suffix"]}'
             key = (sid, label)
             if key in seen or len(out) >= 12:
                 continue
@@ -214,7 +219,7 @@ def analyze(source, manifest=None, reference_text=None):
     all_sentences = [s for b in blocks for s in b.sentences]
     long_sentences = [s for s in all_sentences if len(s) > LONG_SENTENCE_CHARS]
     content_text = "".join(s for b in content for s in b.sentences)
-    numeric_mentions = len(_NUMBER_RE.findall(content_text))
+    numeric_mentions = _zhnum.count_evidence_numbers(content_text)
     hook_text = "".join(first_block.sentences[:2])
     title = source.get("opening_title") or source.get("title") or ""
 

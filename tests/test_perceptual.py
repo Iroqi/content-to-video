@@ -579,6 +579,19 @@ class SwitchSkewIsAlive(unittest.TestCase):
         kinds = {i["kind"] for i in r["issues"]}
         self.assertIn("switch_skew", kinds, r["issues"])
 
+    def test_in_page_beats_are_not_misread_as_switch_skew(self):
+        """单句推演图段在段内点亮节点（整屏像素跳变）是页内节拍，不是换页读数。"""
+        segs = [{"id": "seg1", "layout": "diagram",
+                 "sentences": [{"start_time": 0.0, "duration": 8.0}]},
+                {"id": "seg2", "layout": None,
+                 "sentences": [{"start_time": 8.0, "duration": 4.0}]}]
+        r = self._analyze([self._before, self._after], [4.6, 5.0], segs)
+        self.assertNotIn("switch_skew", {i["kind"] for i in r["issues"]}, r["issues"])
+        # 对照：没有页内节拍声明的普通槽位段，同样的跳变仍按换页判
+        segs[0]["layout"] = None
+        r2 = self._analyze([self._before, self._after], [4.6, 5.0], segs)
+        self.assertIn("switch_skew", {i["kind"] for i in r2["issues"]}, r2["issues"])
+
     def test_switch_within_sampling_gap_is_not_flagged(self):
         """反向：换页读数只偏一个采样间隔时**不许**报（那是网格误差）。"""
         segs = [{"id": "seg1", "layout": None,

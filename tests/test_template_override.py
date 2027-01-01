@@ -88,6 +88,54 @@ class OverrideContract(unittest.TestCase):
         self.assertEqual(T.load_template()["animation"]["animate"]["duration"], 0.5)
 
 
+class TemplateCopyAndSharedView(unittest.TestCase):
+    """`load_template()` 的拷贝语义与只读共享视图的缓存契约。
+
+    `load_template()` 每次要给出**独立副本**（调用方可自由修改）；只读标量的
+    几何 getter 不走整份深拷贝，而是读按覆写层缓存的只读视图。两者共用同一份
+    解析结果：视图是缓存的，覆写层一变缓存键就得跟着变，否则 `--set` 改了模板
+    而 getter 还读旧值；`load_template()` 则必须把副本与视图隔开，改了返回值
+    不能把缓存（以及后续调用）一起改掉。
+    """
+
+    def tearDown(self):
+        T._OVERRIDES.clear()
+
+    def test_load_template_is_an_independent_copy(self):
+        canvas = T.get_canvas("portrait")
+        box = T.get_image_box("portrait")
+        tpl = T.load_template()
+        tpl["canvas"]["vertical"]["width"] = 1
+        tpl["layout"]["vertical"]["image"]["width"] = 1
+        self.assertEqual(T.load_template()["canvas"]["vertical"]["width"], canvas[0])
+        self.assertEqual(T.load_template()["layout"]["vertical"]["image"]["width"], box[0])
+        self.assertEqual(T.get_canvas("portrait"), canvas)
+        self.assertEqual(T.get_image_box("portrait"), box)
+        self.assertNotEqual(tpl, T.load_template())
+
+    def test_shared_view_is_cached_and_tracks_overrides(self):
+        base = T.readonly_template()
+        self.assertIs(T.readonly_template(), base)
+        with T.override_layer(["animation.animate.duration=0.77"]):
+            changed = T.readonly_template()
+            self.assertIsNot(changed, base)
+            self.assertEqual(changed["animation"]["animate"]["duration"], 0.77)
+            self.assertEqual(T.load_template()["animation"]["animate"]["duration"], 0.77)
+        after = T.readonly_template()
+        self.assertIs(after, base)
+        self.assertEqual(after["animation"]["animate"]["duration"], 0.5)
+
+    def test_scalar_getters_follow_the_override_layer(self):
+        """三个几何 getter 都读当前模板（共享视图的缓存键含覆写层）。"""
+        with T.override_layer(["canvas.vertical.width=999",
+                               "layout.vertical.image.width=640",
+                               'layout.vertical.segCard.padding="12px 34px 12px"']):
+            self.assertEqual(T.get_canvas("portrait"), (999, 1440))
+            self.assertEqual(T.get_image_box("portrait")[0], 640)
+            self.assertEqual(T.seg_card_pad_x(), 34.0)
+        self.assertEqual(T.get_canvas("portrait"), (1080, 1440))
+
+
 class ConsumersSeeTheOverride(unittest.TestCase):
     """覆写要对每个读模板的模块都生效，不能只有渲染端看得见。"""
 

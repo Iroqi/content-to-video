@@ -228,6 +228,20 @@ class ReferenceFactCheck(unittest.TestCase):
         rep = audit.analyze(src, reference_text="转化率 0.5，营收 3000 万元。")
         self.assertNotIn("ungrounded_number", kinds(rep))
 
+    def test_chinese_numerals_count_as_evidence_and_cross_match_reference(self):
+        """中文数字与阿拉伯数字同一口径：不再误报「全篇没有数字」，
+        400毫克 ↔ 四百毫克 / 三成 ↔ 30% 视为有出处，记错照样报。"""
+        src = clean_source()
+        src["segments"][0]["text"] = "健康成人每日不超过四百毫克，约三成人敏感。"
+        src["segments"][1]["text"] = "摩擦生热让水膜变厚，摩擦系数下降一半。"
+        rep = audit.analyze(src, reference_text="资料：每日 400 毫克，约 30% 的人敏感。")
+        self.assertNotIn("no_concrete_facts", kinds(rep))
+        self.assertNotIn("ungrounded_number", kinds(rep))
+        wrong = audit.analyze(src, reference_text="资料：每日 500 毫克，约 50% 的人敏感。")
+        flagged = [v["msg"] for v in wrong["verdicts"] if v["kind"] == "ungrounded_number"]
+        self.assertTrue(any("四百毫克" in m for m in flagged), flagged)
+        self.assertTrue(any("三成" in m for m in flagged), flagged)
+
     def test_cli_reference_and_strict_exit5_and_bad_path_exit2(self):
         src = clean_source()
         src["segments"][0]["text"] += " 营收达到 9800 万元。"

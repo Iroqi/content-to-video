@@ -26,6 +26,8 @@ import re
 import sys
 import wave
 
+import _zhnum as zh
+
 WAVE_BARS = 64  # 真实人声波形柱数（固定 64，宽度 640 viewBox 内每柱占 10px）
 WAVE_VIEW_W = 640
 WAVE_VIEW_H = 96
@@ -49,8 +51,6 @@ _REFRAME_PATTERNS = (
 
 _VS_PATTERN = re.compile(r"(?<![\w\u4e00-\u9fff])([\w\u4e00-\u9fff][\w\u4e00-\u9fff ·-]{0,15}?)\s+(?:vs|VS|Vs)\s+([\w\u4e00-\u9fff][\w\u4e00-\u9fff ·-]{0,15}?)(?=$|[，。；！？\s])")
 
-# 数字 + 明确量纲。裸数字只在句子里确实不像年份/序号时才考虑（且优先级最低）。
-_NUM_RE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(%|％|倍|万亿|亿|万|元|块|秒|分钟|小时|个月|月|次|人|天)?")
 
 _STEP_LEAD_RE = re.compile(
     r"^\s*(?:第[一二三四五六七八九十1-9](?:[步个][，,：:\s]*|[，,：:\s]+)"
@@ -106,33 +106,37 @@ def _find_explicit_vs(sentences):
 
 
 def _find_stat(sentences):
-    """返回 (digits, unit, full_sentence)。找不到带量纲的非年份读数返回 None。"""
+    """返回 (digits, suffix, full_sentence, raw)。找不到带量纲的非年份读数返回 None。
+
+    读数扫描走 `_zhnum`（阿拉伯数字与中文数字同一套）：口播稿里「三百毫升」
+    「一点五升」「六成」「37.5%」都是同一种东西——有量纲的读数。近似写法
+    （「二十多亿」「三百多毫升」）不拿来当精确 KPI 上墙，宁可不显示也不把
+    近似值印成精确数字。
+    """
     best = None
     best_score = -1
     for prio, s in enumerate(sentences[:3]):
         text = s["text"]
-        for m in _NUM_RE.finditer(text):
-            digits, unit = m.group(1), (m.group(2) or "")
-            if not unit:
-                continue  # 裸数字不配大数字仪表：无法区分年份、序号、编号
+        for q in zh.find_quantities(text):
+            if q["approx"] or not q["suffix"] or q["value"] == 0:
+                continue
+            if q["unit"] not in zh.STAT_UNITS:
+                continue
+            digits = q["digits"]
             if digits.startswith("0") and len(digits) > 1 and not digits.startswith("0."):
                 continue
             if len(digits) > 8:
                 continue
-            try:
-                val = float(digits)
-            except ValueError:
-                continue
-            # 排除「2026年」「第 3 次」这类时间/序号读数被当成 KPI。
-            prefix = text[:m.start()].rstrip()
+            # 排除「2026 年」「第 3 次」这类时间/序号读数被当成 KPI。
+            prefix = text[:q["start"]].rstrip()
             if prefix.endswith("第"):
                 continue
-            if unit in ("年", "月") and 1900 <= val <= 2200 and unit == "年":
+            if q["unit"] == "年" and 1900 <= q["value"] <= 2200:
                 continue
-            score = (20 - min(prio, 5)) + (30 if unit in ("%", "％", "倍") else 0)
+            score = (20 - min(prio, 5)) + (30 if q["strong"] else 0)
             if score > best_score:
                 best_score = score
-                best = (digits, unit, text)
+                best = (digits, q["suffix"], text, q["raw"])
     return best
 
 
@@ -203,13 +207,13 @@ def _spotlight_phrases(core):
     return []
 
 
-def _stat_subtitle(seg, src_sentence, digits, unit):
+def _stat_subtitle(seg, src_sentence, raw_span):
     sub = _clean(seg.get("title"))
     if sub and sub not in src_sentence and len(sub) <= 28:
         return sub
     for clause in _CLAUSE_SPLIT_RE.split(src_sentence or ""):
-        if digits in clause:
-            short = _clean(clause.replace(digits + unit, "").replace(digits, ""))
+        if raw_span and raw_span in clause:
+            short = _clean(clause.replace(raw_span, "", 1))
             if 4 <= len(short) <= 24:
                 return short
     return _MODE_LABELS["stat"]
@@ -353,7 +357,7 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
     stat = _find_stat(sentences)
     # 强量纲读数（%/倍）优先于 reframe：典型场景是第 1 句抛 KPI（65%）、第 2 句
     # 用「不是…而是…」解释原因——讲数据的页被后半句拐成观点对照，大数字就没了。
-    strong_stat = stat if (stat and stat[1] in ("%", "％", "倍")) else None
+    strong_stat = stat if (stat and stat[1] in ("%", "％", "倍")) else None  # 中文 成 已归一为 %
     reframe = None if strong_stat else _find_reframe(sentences)
     vs_pair = _find_explicit_vs(sentences) if not reframe else None
     item_texts = []
@@ -399,11 +403,11 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
         steps = [] if stat else _extract_steps(sentences)
         if stat:
             mode = "stat"
-            digits, unit, src_sentence = stat
+            digits, unit, src_sentence, raw_span = stat
             items = 1
             num_cls = "av-stat-val av-num-lg" if len(digits) <= 3 else "av-stat-val av-num-md"
             unit_html = f'<span class="av-stat-unit">{esc(unit)}</span>' if unit else ""
-            sub = _stat_subtitle(seg, src_sentence, digits, unit)
+            sub = _stat_subtitle(seg, src_sentence, raw_span)
             item_texts = [digits]
             body = (
                 '<div class="av-stat-block av-item" '
@@ -451,8 +455,14 @@ def build_auto_viz(seg, sid, aspect="vertical", peaks=None):
         wave_html = _waveform_svg(sid, peaks)
 
     label = _MODE_LABELS[mode]
+    # 跨页擦除时新旧两页的 Auto-Viz 同位置叠在一起，官方 layout 检查会把两页的卡头
+    # 判成不可读重叠。豁免挂在卡片根（卡片内的字都属于它，且不是场景根）——与句子流
+    # verse 同一处境、同一口径；Auto-Viz 内部版式由代码固定，不靠人工排版。
     root = (
-        f'<div class="auto-viz av-mode-{mode}" id="av-{esc(sid)}" data-av-mode="{mode}">'
+        f'<div class="auto-viz av-mode-{mode}" id="av-{esc(sid)}" data-av-mode="{mode}" '
+        f'data-layout-allow-overlap data-layout-allow-occlusion>'
+        f'<i class="av-sweep" aria-hidden="true" data-layout-allow-overflow>'
+        f'<b class="av-sweep-band"></b></i>'
         f'<div class="av-head"><span class="av-badge">{label}</span>'
         f'<span class="av-head-line" aria-hidden="true"></span></div>'
         f'{body}{wave_html}</div>')

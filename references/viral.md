@@ -106,7 +106,7 @@ python scripts/audit.py --source segments_source.json --reference ref.txt --json
 python scripts/audit.py --source segments_source.json --reference ref.txt --strict   # 有 ungrounded_number 退 5
 ```
 
-核对口径：扫描旁白、标题、`tagline`、`takeaway`、对话轮次与开/结尾文本，挑出带量纲（`%`、元、万、亿、倍、人、次、年、天、小时、分钟、秒等）或具体数值的阿拉伯数字；跳过无单位且小于 20 的小计数与「1 次 / 2 步」这类结构计数。命中任一即视为有出处：原始数字串（忽略逗号与空白）在资料中出现、数值在资料数字集合中出现，或百分比除以 100 等于资料里的小数（如资料写 `0.5`、稿写 `50%`）。同段同一数字只报一次，最多列 12 条。
+核对口径：扫描旁白、标题、`tagline`、`takeaway`、对话轮次与开/结尾文本，挑出带量纲（`%`、元、万、亿、倍、成、毫升、升、毫克、克、公里、岁、人、次、年、天、小时、分钟、秒等）或具体数值的读数——**阿拉伯数字与中文数字同一口径**（`三百毫升`、`六成`、`百分之三十五` 都照查）；跳过无单位且小于 20 的小计数与「1 次 / 2 步」这类结构计数，近似读数（`二十多亿`、`三百多`）不按精确数字查。命中任一即视为有出处：折成规范标量后与资料一致（资料写 `四百毫克`、稿写 `400 毫克` 一致；`30%` / `三成` / `0.3` 一致；`3000 万元` / `30,000,000` 一致）。同段同一数字只报一次，最多列 12 条。
 
 `run.py` 也支持隐藏参数 `--reference ref.txt`（见 `--help-all`），在 TTS 后体检时把判词一并写进 `production_report.json`，只报不拦。想在**写稿期直接拦住、不让带病稿件落盘**，用 `scripts/story.py --reference ref.txt --strict-facts`（见 `references/story.md`）。
 

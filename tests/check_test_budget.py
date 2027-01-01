@@ -242,7 +242,20 @@ TESTS = os.path.join(ROOT, "tests")
 #   不污染 images.json、已生成 mp4 幂等复用、批量严格串行与 fail-fast 保留成果、
 #   路径越界拦截与 --dry-run/--resume-id）。判据落在真实 images.json 与 mp4 产物上。
 # - test_gen_warnings.py +1 条：loop=True 时不再误报 short/long（实测成片循环生效），empty 仍拦。
-TOTAL_MAX_CASES = 2118
+# 2126：本轮补的是**中文数字读数**这一条横切面——新增真源 scripts/_zhnum.py
+# （中文/阿拉伯读数统一扫描：量纲、百分/成、倍率、近似标记），三处消费者接入同一份
+# 口径：scripts/_autoviz.py 的 _find_stat、scripts/audit.py 的证据计数与
+# --reference 事实回查；同一轮还有两处门禁假阳性修复（_autoviz 卡片根带官方
+# 重叠豁免标记以消跨页擦除的 content_overlap；perceptual 把推演图/画布 beats
+# 段落内的大跳变排出声画不同步读数）。新增 8 条用例：新契约文件
+# tests/test_zhnum.py（5 条：两种写法折算同标量、倍率显示拆分、成语/省略不命中、
+# 近似标记、证据计数），tests/test_autoviz.py +1（中文读数落 stat、近似不上墙、
+# 卡片根带豁免标记），tests/test_audit.py +1（中文证据计数与跨写法回查正反例），
+# tests/test_perceptual.py +1（页内节拍不误报，对照普通槽位段仍报）。判据全部
+# 产物级：读数取 find_quantities 返回的 value/digits/suffix，Auto-Viz 取
+# build_auto_viz 的 mode 与 DOM，audit 取 analyze() 判词，perceptual 取
+# analyze() 判词集合。
+TOTAL_MAX_CASES = 2126
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

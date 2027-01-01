@@ -76,7 +76,7 @@ python scripts/run.py --source SOURCE -o OUTPUT --perceptual    # 定稿出片 +
 
 参数唯一真源：`python scripts/run.py --help`（常用参数）与 `--help-all`（调参与逃生口）。默认 `--help` 之外要记的：
 
-- **Auto-Viz 诚实模式**（槽位缺图默认开）：优先级为强量纲 `stat`（含 `%/％/倍` 读数优先）→ `reframe`（显式「不是 X 而是 Y / 与其 X 不如 Y」，保留否定前缀，侧标只写原文前缀不编造标签）→ `compare`（只认带空格的显式 `vs`）→ `stat` → `steps`（支持句中序词切片成 2–4 条 2–40 字完整子句，超长整组放弃不硬截）→ `spotlight`（能拆成 2–4 个短分句时出短语卡组，否则完整核心句板兜底）。各模式条目优先按旁白词时间/子句序词时刻点亮；底部画**本段真实人声 WAV 波形**按句进度揭示，没有假表盘、假频谱。加 `--require-images` 恢复缺图 exit 2；加 `--slot-no-image` 改走纯句子流铺满。`layout:"canvas"` 满幅页缺图始终 exit 2。
+- **Auto-Viz 诚实模式**（槽位缺图默认开）：优先级为强量纲 `stat`（含 `%/％/倍` 读数优先，中文数字同口径；近似读数不上墙）→ `reframe`（显式「不是 X 而是 Y / 与其 X 不如 Y」，保留否定前缀，侧标只写原文前缀不编造标签）→ `compare`（只认带空格的显式 `vs`）→ `stat` → `steps`（支持句中序词切片成 2–4 条 2–40 字完整子句，超长整组放弃不硬截）→ `spotlight`（能拆成 2–4 个短分句时出短语卡组，否则完整核心句板兜底）。各模式条目优先按旁白词时间/子句序词时刻点亮；底部画**本段真实人声 WAV 波形**按句进度揭示，没有假表盘、假频谱。加 `--require-images` 恢复缺图 exit 2；加 `--slot-no-image` 改走纯句子流铺满。`layout:"canvas"` 满幅页缺图始终 exit 2。
 - **字幕轨契约与词级卡拉 OK**：句子流 `.verse` 与页底字幕 `.plate-caption` 带 `data-track-kind="captions"`。Edge TTS 收集 `WordBoundary` 存 `.words.json`，以盘上 WAV 实测 `(onset, voiced)` 首尾包络锚定后写入 manifest `words`，前端按词区间插值逐字点亮（无 `words` 回退 `onset/voiced` 句内插值）。diagram 页底字幕为 3 行槽；自动 cues 同句不合并，未出场图节点留幽灵轮廓。
 - **主题与画幅**：`--theme {dark,ember,paper}`，`--aspect portrait|landscape`。`--workers` 在 `run.py` 是抓帧并行度、在 `pipeline.py` 是 TTS 并发。
 - **交付闸（均 exit 4，非 `--allow-degraded`/`--draft` 才拦）**：成片时长与 `total_duration` 对账（容差 `max(1s, 2%)`，短了拦）；成片音轨经 ffmpeg `volumedetect` 实测为无音轨或全静音时拦下，写进 `production_report.json` 的 `video.audio`。音轨探测失败只记 warn，不把「没量到」当成「没声音」。

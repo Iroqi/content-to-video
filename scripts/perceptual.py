@@ -725,6 +725,15 @@ def analyze(frames, segments, aspect="portrait"):
     _multi = {sid for sid, sents in
               ((s["id"], s.get("sentences") or []) for s in segments)
               if len(sents) > 1}
+    # 自带页内演出的段：推演图自动 cues 点亮节点、整页画布/手写 beats 的分步推进，
+    # 一次整组变色实测能翻新 6%~12% 像素（> SWITCH_RATIO）。这些大变化发生在段内
+    # 是设计好的节拍、不是换页；不排除的话，单句段里 3~5 秒处来一次这样的跳变，会被
+    # 「单句段第一次大变化 = 换页」的规则读成声画不同步（实测一张干净的推演图页被
+    # 报 switch_skew）。判定同样按数据（manifest 的 layout / beats），不认画面长相。
+    _beats_seg = {
+        seg["id"] for seg in segments
+        if seg.get("layout") in ("diagram", "canvas") or seg.get("beats")
+    }
     _switched = set()
     for c in changes:
         if c["ratio"] <= SWITCH_RATIO:
@@ -740,6 +749,9 @@ def analyze(frames, segments, aspect="portrait"):
                      for sid, _lay, s0, s1 in spans)
         if inside:
             continue                      # 多句段内的页内演进，不是换页
+        if any(sid in _beats_seg and s0 <= c["t0"] and t <= s1
+               for sid, _lay, s0, s1 in spans):
+            continue                      # 推演图 / 画布 beats 的页内节拍，不是换页
         _near0 = min(spans, key=lambda s: abs(s[2] - t))
         if (_near0[0] in _switched and _near0[2] <= c["t0"] and t <= _near0[3]):
             # 这一段已经有过一次换页读数（哪怕在容差内）——之后仍落在本段里的

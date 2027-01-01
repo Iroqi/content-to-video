@@ -81,6 +81,30 @@ class AutoVizHonesty(unittest.TestCase):
         self.assertIn("73", html)
         self.assertIn('class="av-stat-sentence">段落标题<', html)  # 副标用段标题，不重复整句
 
+    def test_chinese_numerals_drive_honest_stat_and_approx_skipped(self):
+        """口播稿里的「三百毫升 / 六成」与 37.5% 同属带量纲读数：该上大数字卡；
+        近似写法（二十多亿）不按精确数字上墙；卡片根带官方重叠豁免标记。"""
+        html, meta = av.build_auto_viz(_with_sents("呼吸排水约三百毫升，排尿约一点五升。"), "zh1")
+        self.assertEqual(meta["mode"], "stat")
+        self.assertIn("300", html)
+        self.assertIn("毫升", html)
+        _h2, m2 = av.build_auto_viz(_with_sents("大约六成人对咖啡因敏感。"), "zh2")
+        self.assertEqual(m2["mode"], "stat")
+        html2, _ = av.build_auto_viz(_with_sents("大约六成人对咖啡因敏感。"), "zh2")
+        self.assertIn(">60<", html2)
+        self.assertIn("%", html2)
+        _h3, m3 = av.build_auto_viz(_with_sents("全球每天喝掉二十多亿杯咖啡。"), "zh3")
+        self.assertNotEqual(m3["mode"], "stat")   # 近似读数不上大数字卡
+        self.assertIn('data-layout-allow-overlap', html)
+        # 进度柔光带：DOM 与时间线成对出现（有限遍，不是 repeat:-1）
+        self.assertIn('class="av-sweep-band"', html)
+        full = AutoVizIntegration()._render(images={})
+        sweep_lines = [ln for ln in full.splitlines()
+                       if ".av-sweep-band" in ln and ln.lstrip().startswith("tl.")]
+        self.assertTrue(sweep_lines)
+        self.assertIn("repeat:", sweep_lines[0])
+        self.assertNotIn("repeat:-1", sweep_lines[0])
+
     def test_steps_keep_full_clauses_and_fallback_is_full_sentence(self):
         seg = _with_sents("第一步拆解语义单元。第二步匹配视觉版式。第三步绑定时间轴。第四步逐帧渲染出片。")
         html, meta = av.build_auto_viz(seg, "st")

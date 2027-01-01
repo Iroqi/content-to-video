@@ -3767,6 +3767,16 @@ def _auto_viz_lines(rc, card):
                 f'tl.fromTo("{item_bar}",{{scaleX:0.08}},'
                 f'{{scaleX:1,duration:{bar_d:.2f},ease:"none",immediateRender:true}},'
                 f'{at:.2f})')
+    # 整卡一条柔光带按 ~2.6s 一拍循环扫过：它是「正在讲这一段」的进行时读数
+    # （与波形揭示、进度条同一时钟），不是随机漂浮；循环次数按段长算成有限遍
+    # （不写 repeat:-1），线性可 seek，跨采样帧的变化量恒定——默认无图段不会
+    # 在 3 秒后读成静帧。
+    n_sw = max(1, int(round(dur / 2.6)))
+    sw_d = dur / n_sw
+    lines.append(
+        f'tl.fromTo("{root} .av-sweep-band",{{xPercent:-160}},'
+        f'{{xPercent:260,duration:{sw_d:.2f},ease:"none",repeat:{n_sw - 1},'
+        f'immediateRender:true}},{s0:.2f})')
     if meta.get("wave"):
         clip_rect = f"#av-{sid}-waveclip-rect"
         play_line = f"#av-{sid}-waveplay"

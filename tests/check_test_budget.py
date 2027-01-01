@@ -255,7 +255,17 @@ TESTS = os.path.join(ROOT, "tests")
 # 产物级：读数取 find_quantities 返回的 value/digits/suffix，Auto-Viz 取
 # build_auto_viz 的 mode 与 DOM，audit 取 analyze() 判词，perceptual 取
 # analyze() 判词集合。
-TOTAL_MAX_CASES = 2126
+# 2129：本轮只动一处真源 scripts/_template.py 的模板拷贝：`load_template()` 原先
+# 每次 `copy.deepcopy` 整份 875 节点 JSON 模板（实测 0.16ms/次），而生成一次 HTML
+# 会连带 `get_canvas` / `get_image_box` / `seg_card_pad_x` 调它 6 次，占掉
+# generate_html 一半时间（实测 2.27ms → 1.16ms）。改为按覆写层缓存解析结果
+# （`_resolved` / `readonly_template()`，覆写键变化即换缓存）＋ JSON 结构递归
+# 快速拷贝（0.06ms），三个几何 getter 改读只读共享视图。新增 3 条用例全部并进
+# 既有契约文件 tests/test_template_override.py（13 → 16）：副本隔离（改返回值
+# 不污染缓存与几何 getter）、共享视图复用且随覆写层进出切换、三个标量 getter
+# 读到的值跟着覆写变。判据是产物级：对象身份与几何数值以 `load_template()`
+# 与 getter 的真实输出为准。
+TOTAL_MAX_CASES = 2129
 
 # 单文件上限。现存量最大的是 animate_timeline.py（110 条），它管着净化 + schema
 # + 渲染 + 生成期门禁四件事；再往上就是"什么都往里塞"。120 条给一次正常增量。

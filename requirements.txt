@@ -5,3 +5,6 @@
 pillow>=9.0
 # 免费神经配音提供方（--tts-provider edge / 无 MiMo key 自动回退）；不装仍可用 MiMo 或 --no-tts。
 edge-tts>=7.0
+
+# 渲染编码兜底：系统 ffmpeg 缺 libx264 时自动切其自带二进制
+imageio-ffmpeg>=0.4

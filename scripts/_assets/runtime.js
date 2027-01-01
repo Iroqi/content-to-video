@@ -34,6 +34,18 @@ const vedBg = new Map();
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => { verseCache.clear(); verseEmCache.clear(); vedBg.clear(); });
 }
+// data-words 行级词表：[[字起, 字止, 绝对起秒, 绝对止秒], ...]（由 TTS WordBoundary
+// 锚定实测发声区间生成）。解析失败/缺失返回 null，退回按发声区间比例推进。
+const parseLineWords = (el) => {
+  const raw = el.getAttribute("data-words");
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw);
+    return (Array.isArray(v) && v.length) ? v : null;
+  } catch (_) {
+    return null;
+  }
+};
 // 懒测量：布局值（offsetTop/clientHeight/scrollHeight）不受 transform 与 seek
 // 顺序影响、字体就绪后恒定，首帧测一次即可。
 const verseCacheOf = (v) => {
@@ -54,6 +66,7 @@ const verseCacheOf = (v) => {
       em: ln.querySelector(".verse-em") !== null,
       // 覆盖层元素（生成期就位的空盒子，见 html_renderer._ved_layer）
       ved: ln.querySelector(".verse-ved"),
+      words: parseLineWords(ln),
       lastK: -1});
   }
   verseCache.set(v, c);
@@ -286,6 +299,32 @@ const verseHeadAt = (el, p) => {
 // alpha = 1 − f：f=0 时这一格仍整格压着（= verseVedDim），f=1 时整格让出（=
 // verseVedLit），中间的位置就是"笔锋正跋在这一格上"。三位小数精度足够了——一个
 // 40px 的字分成 1000 档是 0.04px，远低于栅格能分辨的量。
+// 词级读取头：词内按字序线性推进，词与词之间的停顿（含标点）从上一词末尾平滑插值到
+// 下一词开头——不会在一个字上僵住几百毫秒，也不会提前跳到还没念的词。
+const verseWordHeadAt = (L, t) => {
+  const ws = L.words;
+  if (!ws || !ws.length) return null;
+  const n = L.nchar || (L.ved ? (L.ved.getAttribute("data-text") || "").length : ws[ws.length - 1][1]) || 1;
+  if (t < ws[0][2]) return {k: Math.max(0, Math.min(n, ws[0][0])), f: 0};
+  for (let i = 0; i < ws.length; i++) {
+    const a = ws[i][0], b = ws[i][1], s = ws[i][2], e = ws[i][3];
+    if (t < s) {
+      if (i === 0) return {k: a, f: 0};
+      const pw = ws[i - 1], pb = pw[1], pe = pw[3];
+      const g = Math.max(0, Math.min(1, (t - pe) / Math.max(1e-3, s - pe)));
+      const pos = pb + (a - pb) * g;
+      const k = Math.floor(pos);
+      return {k: Math.min(n, k), f: pos - k};
+    }
+    if (t <= e) {
+      const p = Math.max(0, Math.min(1, (t - s) / Math.max(1e-3, e - s)));
+      const pos = a + (b - a) * p;
+      const k = Math.floor(pos);
+      return {k: Math.min(n, k), f: pos - k};
+    }
+  }
+  return {k: n, f: 1};
+};
 const verseEdgeSet = (L, k, f) => {
   const spans = L.vedSpans || [];
   if (!spans.length) return;
@@ -321,43 +360,42 @@ const verseEmClear = (L) => {
 // 上限夹在 t1：发声长度是量出来的，理论上不会越过下一句，但手改过的 manifest
 // 可能把 voiced 写大，那时宁可让进度提前走满，也别把高亮拖到下一句里。
 const verseEmEnd = (L) => (L.voiced > 0 ? Math.min(L.t1, L.t0 + L.voiced) : L.t1);
+const verseLineKaraoke = (L, on, t, allowSettle) => {
+  if (!L.em) return;
+  const el = L.el;
+  if (!on) { verseEmClear(L); return; }
+  const end = verseEmEnd(L);
+  const wasSettled = el.classList.contains("verse-ved-settled");
+  const settling = allowSettle && isFinite(t) && t >= end - 1e-6 && verseSettleMs() > 0;
+  if (!allowSettle && wasSettled) el.classList.remove("verse-ved-settled");
+  if (settling) {
+    el.classList.add("verse-ved-on");
+    verseVedOrigin(L);
+    verseVedGlyphs(L);
+  }
+  const settle = verseEmSettle(L);
+  const p = Math.max(0, Math.min(1, (t - L.t0) / Math.max(1e-3, end - L.t0)));
+  const h = verseWordHeadAt(L, t) || verseHeadAt(el, p);
+  const k = h.k;
+  let crossed = false;
+  if (k !== L.lastK) {
+    crossed = true;
+    L.lastK = k;
+  }
+  if (crossed || wasSettled) {
+    el.classList.add("verse-ved-on");
+    verseVedOrigin(L);
+    verseVedApply(L, k);
+  }
+  verseEdgeSet(L, k, h.f);
+  if (allowSettle) settle(t);
+};
 const verseEmUpdate = (c, si, t) => {
   for (const L of c.lines) {
-    if (!L.em) continue;
     const el = L.el;
     const on = parseInt(el.getAttribute("data-i"), 10) === si
       && isFinite(L.t0) && isFinite(L.t1) && L.t1 > L.t0;
-    if (!on) { verseEmClear(L); continue; }
-    const end = verseEmEnd(L);
-    const wasSettled = el.classList.contains("verse-ved-settled");
-    const settling = isFinite(t) && t >= end - 1e-6 && verseSettleMs() > 0;
-    // 直接 seek 到句尾时，跨格门可能还没把覆盖层建出来；收束必须先有逐字 span。
-    // 先上屏再量原点，顺序与下面的跨格刷新完全一致。
-    if (settling) {
-      el.classList.add("verse-ved-on");
-      verseVedOrigin(L);
-      verseVedGlyphs(L);
-    }
-    // 收束是 (L, t) 的纯函数：每次 tick 都重算，不记「演过没有」。函数在跨格门
-    // 之前取得，实际写入放在基础卡拉OK之后，避免被本帧的逐字进度覆盖。
-    const settle = verseEmSettle(L);
-    const p = Math.max(0, Math.min(1, (t - L.t0) / (end - L.t0)));
-    const h = verseHeadAt(el, p);
-    const k = h.k;
-    // 整数部分照旧"跨格才刷"：O(n) 的全量覆盖只发生在换格的那一帧。
-    // 从收束态往回 seek 时，即使 k 没变也必须用基础进度覆盖一次 0.62 的收束值。
-    let crossed = false;
-    if (k !== L.lastK) {
-      crossed = true;
-      L.lastK = k;
-    }
-    if (crossed || wasSettled) {
-      el.classList.add("verse-ved-on");
-      verseVedOrigin(L);
-      verseVedApply(L, k);
-    }
-    verseEdgeSet(L, k, h.f);
-    settle(t);
+    verseLineKaraoke(L, on, t, true);
   }
 };
 // ── 念完之后的收束（settle）：把整句的 accent 交还给"下一句" ──────────────
@@ -863,8 +901,14 @@ const plateSync = (t) => {
     if (!st) {
       st = [];
       for (const el of cap.querySelectorAll(".plate-line")) {
-        st.push({i: parseInt(el.getAttribute("data-i"), 10),
-                 t0: parseFloat(el.getAttribute("data-t0"))});
+        st.push({el: el, i: parseInt(el.getAttribute("data-i"), 10),
+                 t0: parseFloat(el.getAttribute("data-t0")),
+                 t1: parseFloat(el.getAttribute("data-t1")),
+                 voiced: parseFloat(el.getAttribute("data-voiced")),
+                 em: el.querySelector(".verse-em") !== null,
+                 ved: el.querySelector(".verse-ved"),
+                 words: parseLineWords(el),
+                 lastK: -1});
       }
       plateCache.set(cap, st);
     }
@@ -872,6 +916,12 @@ const plateSync = (t) => {
     // 末句之后一直停在它（句间 gap 与页尾留白里字幕不该空）；首句之前不显示
     for (const L of st) if (isFinite(L.t0) && t >= L.t0) cur = L.i;
     plateShow(cap, cur);
+    // 页底字幕同样做逐字卡拉OK（有词时间走词时间）：当前句已念部分吃 accent，
+    // 未念部分由 .verse-ved 覆盖层压暗；离开当前句立即复位，避免残留半透明字。
+    for (const L of st) {
+      const on = (L.i === cur && isFinite(L.t0) && isFinite(L.t1) && L.t1 > L.t0);
+      verseLineKaraoke(L, on, t, false);
+    }
   }
 };
 const verseSync = (t, t2) => {

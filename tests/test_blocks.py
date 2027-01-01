@@ -185,11 +185,15 @@ class BlockRender(unittest.TestCase):
         self.assertEqual(len(seg["sentences"]), 3)
         self.assertIn('#seg1 .block-item:nth-child(1)', html)
         self.assertIn('#seg1 .block-item:nth-child(2)', html)
-        # 第 1 块（index 1）映射到第 1 句区间：句子布局 3 句 / 2 块 →
-        # si = (1*3)//2 = 1，起点 = 第 2 句 start_time + 0.08 错峰
-        t1 = float(seg["sentences"][1]["start_time"]) + 0.08
-        self.assertIn(f'#seg1 .block-item:nth-child(2)",{{opacity:0.42,y:20,'
-                      f'duration:0.45,ease:"power3.out"}},{t1:.2f}', html)
+        # 第 1 块（index 1）落在第 1 句的发声区间附近（词/标签匹配或句开口兜底）
+        import re as _re
+        m_ts = _re.search(r'#seg1 \.block-item:nth-child\(2\)",\{opacity:0\.42,y:20,'
+                          r'duration:0\.45,ease:"power3\.out"\},([0-9.]+)', html)
+        self.assertIsNotNone(m_ts)
+        t_got = float(m_ts.group(1))
+        s1_t0 = float(seg["sentences"][1]["start_time"])
+        s2_t0 = float(seg["sentences"][2]["start_time"])
+        self.assertTrue(s1_t0 - 0.05 <= t_got < s2_t0, (t_got, s1_t0, s2_t0))
 
 
 if __name__ == "__main__":

@@ -10,8 +10,7 @@
   · 理论应有的位移是全句宽 ÷ 时长 ÷ 帧率 = 8.9px/帧，实测却是 0 与 40 交替。
 
 前沿歌词 UI（逐字模式、词级同步）的高亮边缘都是连续的：前者按词级
-时间戳、后者按词的发声区间推进，**两者都没有"取整到整字"这一步**。本仓库的 TTS 只有句级
-时间戳，"句内匀速"确实是唯一可用的假设——但匀速推不出取整，那层 floor 是自己加上去的。
+时间戳、后者按词的发声区间推进，**两者都没有"取整到整字"这一步**。词级时间戳存在时优先走 verseWordHeadAt（真词边界），缺失时退回"句内匀速"假设——但匀速推不出取整，那层 floor 是自己加上去的。
 
 改动后同一组帧的实测：Δedge 逐帧 8.4 / 8.6 / 8.8 / 8.9 / 9.0 / 9.1 / 9.1 / 9.1 / 9.0 /
 8.9（窄字略快、宽字略慢，正是"按实测字宽分配行程"该有的样子），正在念的那个字 alpha 按
@@ -43,7 +42,7 @@ def _fn(name):
 
 
 def _update_body():
-    return RUNTIME.split("const verseEmUpdate = ", 1)[1].split("\n};", 1)[0]
+    return RUNTIME.split("const verseLineKaraoke = ", 1)[1].split("\n};", 1)[0]
 
 
 def _render():
@@ -73,7 +72,7 @@ class SingleTruth(unittest.TestCase):
     def test_both_parts_are_used(self):
         """整数走跨格判据、零头走亚字写入，缺一个就退回改动前。"""
         body = _update_body()
-        self.assertIn("const h = verseHeadAt(el, p);", body)
+        self.assertIn("const h = verseWordHeadAt(L, t) || verseHeadAt(el, p);", body)
         self.assertIn("const k = h.k;", body)
         self.assertIn("verseEdgeSet(L, k, h.f)", body)
 

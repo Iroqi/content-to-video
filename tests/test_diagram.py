@@ -280,6 +280,13 @@ class DiagramPipelineAndLayout(unittest.TestCase):
         flat = [x for c in fc for x in c["show"]]
         self.assertEqual(len(flat), len(dg.diagram_element_ids(SAMPLES["formula"])))
         self.assertTrue(any("t1" in c["show"] and "t0" in c["show"] for c in fc))
+        # 自动 cues 同句不合并：单句 4 节点必须拆成多拍（全 on=0 且 show 不塌成一拍），
+        # 否则首帧全亮、后续整句零变化（dead_stretch）。
+        one = dg.normalize_cues(SAMPLES["flow"], 1)
+        self.assertGreater(len(one), 1)
+        self.assertTrue(all(c["on"] == 0 for c in one))
+        self.assertLess(max(len(c["show"]) for c in one),
+                        sum(len(c["show"]) for c in one))
 
     def test_explicit_cues_normalization_and_late_note_hidden(self):
         spec = dict(SAMPLES["bar"], cues=[

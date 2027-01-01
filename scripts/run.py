@@ -18,7 +18,9 @@ import datetime
 import math
 import os
 import re
+import shutil
 import sys
+import tempfile
 import time
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +44,7 @@ from _render_backend import (hyperframes_command,  # noqa: E402
                              DEFAULT_MAX_WAIT, render_wait,
                              probe_video_duration, probe_audio_integrity,
                              node_version_gate,
-                             ffmpeg_render_gate,
+                             ffmpeg_render_gate, ensure_h264_ffmpeg,
                              sample_snapshot_times, snapshot_frames)
 from _script_utils import (setup_stdio, write_json_atomic,  # noqa: E402  重定向 UTF-8 + 报告原子写
                            guard_not_in_skill_dir,  # noqa: E402  产物落技能目录的守卫（与 pipeline/gen 共用同一实现）
@@ -50,6 +52,7 @@ from _script_utils import (setup_stdio, write_json_atomic,  # noqa: E402  重定
 import perceptual  # noqa: E402  观感门禁（像素判据，见 --perceptual）
 import audit  # noqa: E402  爆款体检（钩子/节奏/收束/证据，只报不拦）
 import _beats as beats  # noqa: E402  台词板核对（句序是否落在最终时间轴上）
+import story as story_compiler  # noqa: E402  --story 一键直达：Story IR → segments_source
 import pipeline  # noqa: E402  进程内直调 TTS 步骤
 import gen_hyperframes  # noqa: E402  进程内直调 HTML 生成步骤
 
@@ -450,7 +453,7 @@ def read_html_duration(project):
 def _build_parser(show_all=False):
     parser = argparse.ArgumentParser(
         prog="run.py",
-        usage="run.py --source <segments_source.json> [选项]",
+        usage="run.py (--story <story.json> | --source <segments_source.json>) [选项]",
         description="信源转视频一键编排（薄组合层）。默认只列常用参数，"
                     "调参与逃生口用 --help-all。",
         epilog="配音二选一：设 MIMO_API_KEY（MiMo 音色），或 pip install edge-tts"
@@ -458,6 +461,9 @@ def _build_parser(show_all=False):
                "调参/逃生口参数见 run.py --help-all；"
                "TTS 细节见 references/tts_pipeline.md。")
     parser.add_argument("--source", default=None, help="segments_source.json 路径")
+    parser.add_argument("--story", default=None, metavar="STORY_JSON",
+                        help="Story IR 语义分镜 JSON（scenes/segments 数组）：自动编译成 "
+                             "segments_source.json 与配图目录后一路走到成片，无需先手动跑 story.py")
     parser.add_argument("--html-project", default=None, metavar="DIR",
                         help="已有 Hyperframes 项目（自带 index.html）：跳过写稿/TTS/生成，"
                              "直接过门禁并渲染。与 --source 二选一")
@@ -650,6 +656,11 @@ def _run_html_project(args, project):
         raise SystemExit(f"[run] {_ff_msg}")
     if _ff_verdict == "warn":
         print(f"[run][warn] {_ff_msg}", file=sys.stderr)
+    _h264_ok, _h264_msg = ensure_h264_ffmpeg()
+    if not _h264_ok:
+        raise SystemExit(f"[run] {_h264_msg}")
+    if _h264_msg:
+        print(f"[run] {_h264_msg}", flush=True)
 
     for sev, kind, msg in _official_gate(project, _HF_COMMAND):
         print(f"[run][{sev}] 官方门禁 {kind}: {msg}", file=sys.stderr)
@@ -724,12 +735,13 @@ def main():
     # --source 与 --html-project 二选一：前者走完整链，后者只渲染一个已有项目。
     # 两个都给时不做"谁优先"的猜测——静默忽略其中一个会让"我以为它渲染了新稿"
     # 这种错觉烧出一条旧片。
-    if not args.source and not args.html_project:
-        parser.error("要给 --source segments_source.json，或用 --html-project <已有项目目录> "
-                     "直接渲染（自带 index.html 的 Hyperframes 项目）")
-    if args.source and args.html_project:
-        parser.error("--source 与 --html-project 二选一：前者从稿件走完整链，"
-                     "后者直接渲染已有项目")
+    _given = sum(1 for x in (args.source, args.story, args.html_project) if x)
+    if not _given:
+        parser.error("三选一的入参只能给一个：--story story.json（一键直达）、--source segments_source.json，"
+                     "或用 --html-project <已有项目目录> 直接渲染（自带 index.html）")
+    if _given > 1:
+        parser.error("三选一的入参只能给一个：--story（从高层分镜一键编译并走完整链）、--source（从已定稿稿源"
+                     "走完整链）与 --html-project（直接渲染已有项目）不可同时给")
 
     # ── 入参校验：这两条看起来像 pipeline 的重复，其实都承重 ────────────
     # --speed 必定透传给 pipeline，两边文案也一致，但校验不能只留下游那份：
@@ -828,6 +840,30 @@ def main():
     if args.html_project:
         return _run_html_project(args, project)
 
+    # ── 第 1.5 步（可选）：--story 一键编译 Story IR → segments_source.json ──
+    # story.py 负责确定性映射、契约自校验、数字回查与配图复制进 <project>/images/；
+    # 编译完把 args.source 指到编译产物，后续 TTS/HTML/check/render 完全复用主链。
+    story_tmp_dir = None
+    if args.story:
+        if args.dry_run:
+            story_tmp_dir = tempfile.mkdtemp(prefix="ctv-story-dry-")
+            compiled_source = os.path.join(story_tmp_dir, "segments_source.json")
+            story_project = os.path.join(story_tmp_dir, "hf-project")
+        else:
+            compiled_source = os.path.join(out, "segments_source.json")
+            story_project = project
+        story_argv = ["--story", args.story, "--out", compiled_source,
+                      "--project", story_project]
+        if args.reference:
+            story_argv += ["--reference", args.reference]
+        _rc = story_compiler.main(story_argv)
+        if _rc != 0:
+            _write_report(_report_path())
+            raise SystemExit(f"[run] Story IR 编译失败（退出码 {_rc}）")
+        args.source = compiled_source
+        _REPORT["source"] = os.path.abspath(compiled_source)
+        _REPORT["story"] = os.path.abspath(args.story)
+
     # ── 第 2 步：TTS ──────────────────────────────────────────────
     # --resume 恒开（指纹缓存能证明一致才复用；要整重跑时直接调 pipeline.py，
     # 不加 --resume 即可）。
@@ -888,6 +924,9 @@ def main():
     manifest = os.path.join(out, MANIFEST_FILENAME)
     images_json = os.path.join(project, "images.json")
     has_images = os.path.isfile(images_json)
+
+    if story_tmp_dir:
+        shutil.rmtree(story_tmp_dir, ignore_errors=True)
 
     if args.dry_run or args.until == "tts":
         if args.until == "tts":
@@ -1148,6 +1187,11 @@ def main():
             raise SystemExit(f"[run] {_ff_msg}")
         if _ff_verdict == "warn":
             print(f"[run][warn] {_ff_msg}", file=sys.stderr)
+        _h264_ok, _h264_msg = ensure_h264_ffmpeg()
+        if not _h264_ok:
+            raise SystemExit(f"[run] {_h264_msg}")
+        if _h264_msg:
+            print(f"[run] {_h264_msg}", flush=True)
 
     # ── 第 4 步 a'：官方门禁 ─────────────────────────────────────
     # 与 --until html 同一类"迭代档"：只跑 check，不进渲染。

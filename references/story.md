@@ -68,3 +68,12 @@ python scripts/run.py --source segments_source.json -o audio_output \
 ```
 
 `run.py --reference`（隐藏调参项，见 `--help-all`）会把同一份参考资料交给 `audit.py` 做数字事实回查，判词写进 `production_report.json` 的体检报告里（只报不拦；要拦在编译期用 `story.py --strict-facts`）。
+
+若不想再手动落中间稿源，可让 `run.py` 直接吃 Story IR 一键走完编译、TTS、配图/HTML、门禁与渲染：
+
+```bash
+python scripts/run.py --story story.json -o audio_output \
+    --project hf-project --aspect portrait --reference ref.txt
+```
+
+`--story` 与 `--source` 二选一（同给报参数错误）。正常模式下先把编译出的稿源写到 `<out>/segments_source.json`、图片素材复制到 `--project`（默认 `hf-project`），随后主链完全复用 `--source` 路径；编译返回非零直接终止并写 `production_report.json`。`run.py` 只向编译器透传 `--reference`（不透传 `--strict-facts`），需要严格事实闸先用上面的 `story.py --strict-facts` 落盘稿源再传 `--source`。`--dry-run` 时编译产物放临时目录并在返回前自动清理。推演图场景不写 `cues` 时自动 cues 同句不合并，未出场节点保留幽灵轮廓，点亮时刻优先取标签在旁白中被念到的词时间（子句带序词时锚到序词）。

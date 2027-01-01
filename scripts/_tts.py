@@ -26,6 +26,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
@@ -326,20 +327,55 @@ def resolve_edge_voice(voice_id=None, model=None):
     return EDGE_VOICE_MAP.get(voice_id or "") or DEFAULT_EDGE_VOICE
 
 
+#: 词级边界按 worker 线程隔离（pipeline 用 ThreadPoolExecutor 共享同一个
+#: provider 实例并发合成，存在 self 上会串句）。时间单位统一为秒，相对于
+#: 本次返回的原始音频起点（未经过管线 ffmpeg atempo 变速）。
+_EDGE_LOCAL = threading.local()
+
+
+def pop_word_boundaries(client=None):
+    """取走并清空当前线程最近一次 edge 合成的词级时间戳；不支持时返回 None。
+
+    形状：[{"text": str, "start": float秒, "duration": float秒}, ...]。
+    通过 client 可选方法 pop_words 读取，第三方/Fake 客户端没有该方法时
+    安静返回 None，不破坏 `_tts.py` 的"synthesize 单方法即契约"。
+    """
+    fn = getattr(client, "pop_words", None)
+    if callable(fn):
+        return fn()
+    return None
+
+
 async def _collect_edge_mp3(text, voice, rate, pitch, timeout):
-    """流式收集一句 edge-tts 音频字节；超时抛 TimeoutError（可重试类）。"""
+    """流式收集一句 edge-tts 音频字节与词级时间戳；超时抛 TimeoutError。"""
     import edge_tts
-    comm = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
+    # 显式 WordBoundary：默认 SentenceBoundary 只回整句边界，等于没有词时间。
+    comm = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch,
+                                boundary="WordBoundary")
     chunks = bytearray()
+    words = []
+    _EDGE_LOCAL.words = None
 
     async def _consume():
         async for item in comm.stream():
-            if isinstance(item, dict) and item.get("type") == "audio":
+            if not isinstance(item, dict):
+                continue
+            kind = item.get("type")
+            if kind == "audio":
                 data = item.get("data")
                 if data:
                     chunks.extend(data)
+            elif kind == "WordBoundary":
+                wt = item.get("text") or ""
+                if wt:
+                    words.append({
+                        "text": wt,
+                        "start": round(float(item.get("offset", 0)) / 1e7, 4),
+                        "duration": round(float(item.get("duration", 0)) / 1e7, 4),
+                    })
 
     await asyncio.wait_for(_consume(), timeout=timeout)
+    _EDGE_LOCAL.words = words or None
     return bytes(chunks)
 
 
@@ -358,8 +394,15 @@ class EdgeTtsProvider(BaseTtsProvider):
         # 在构造时记录实际可用性，让 --dry-run / 探针阶段就能读到 label 与
         # needs_api_key；真正缺包在 synthesize 时按确定性失败报错并给安装命令。
         self.available = edge_tts_available()
+        self._local = threading.local()
+
+    def pop_words(self):
+        w = getattr(self._local, "words", None)
+        self._local.words = None
+        return w
 
     def synthesize(self, text, voice_id, voice_style, model, timeout):
+        self._local.words = None
         if not edge_tts_available():
             raise BadAudioResponseError(
                 "edge 提供方需要 edge-tts：请先执行 pip install edge-tts "
@@ -374,6 +417,9 @@ class EdgeTtsProvider(BaseTtsProvider):
         timeout_s = max(5.0, float(timeout or 30.0))
         try:
             mp3 = asyncio.run(_collect_edge_mp3(text, voice, rate, pitch, timeout_s))
+            # asyncio.run 内部是同一 OS 线程跑协程，_EDGE_LOCAL 值在本线程可取
+            self._local.words = getattr(_EDGE_LOCAL, "words", None)
+            _EDGE_LOCAL.words = None
         except TimeoutError:
             raise
         except Exception as e:

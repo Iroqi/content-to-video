@@ -111,7 +111,15 @@ manifest 由 pipeline 自动产出，手写少见；确需手写/裁剪时按此
 它们被谁读：
 
 - **字幕换句**：cue 起点 = `start_time + onset`，人在开口那一刻才换字幕（否则字幕比话早半拍，页末句在没人说话时还亮着）。
-- **词级强调（卡拉OK）**：进度分母 = `voiced`，念完那一刻正好 100%（`references/look.md`「动画：实现要点」）。
+- **词级强调（卡拉OK）**：有 `words` 时按词级时间戳插值读取头，词内按 `span` 字符区间线性推进、词间停顿与标点间隙在上一词末字与下一词首字间插值，念完 `voiced` 正好 100%；没有 `words` 时回退 `voiced` 分母的句内插值（`references/look.md`「动画：实现要点」）。页底字幕 `.plate-line` 与句子流 `.verse` 共用同一套读取头与压暗覆盖层。
+
+### 词级时间戳 `words`
+
+Edge 提供方合成时以 `WordBoundary` 收集原始词边界，在写句音 WAV 旁存 `<句>.words.json`（原始未变速秒数），再经变速与包络测量后映射为句内相对秒：
+
+- 契约结构：`[{"start": 0.16, "end": 0.46, "span": [0, 2]}, ...]`。`start`/`end` 相对**本句音频块起点**（绝对时刻 = `start_time + start`），`span` 是该词在句文本 `text` 里的半开字符下标 `[a, b)`（`0 ≤ a < b ≤ len(text)`）。`start` 单调不降、`start < end` 且 `end ≤ duration + 0.05`，越界或缺键契约层直接报错。
+- 时间锚定：优先用 `(onset, voiced)` 做首尾线性映射 `onset + (t − t_first) / raw_span × voiced`，同时消掉 MP3 解码延迟、起点抖动与 `atempo` WSOLA 的 ±3% 长度误差；量不到包络时退回 `t / _applied_speed_factor`（1/.spd）缩放。`.spd` 只缩放速度，词边界仍以盘上 WAV 为准。
+- 生成 HTML 时把 `words` 写成 `data-words`（全片绝对秒 `[a, b, absStart, absEnd]`），运行时无需再加 `onset`；图节点、积木块与 Auto-Viz 条目的点亮时刻也直接读 `words` 查标签被念到的时刻，并以子句序词（`先/再/然后/最后` 等）为序锚点。`synth_failed` 或非 Edge 提供方没有 `words` 属正常路径，不记 degraded。
 
 三条边界都是契约层直接报错（不是 warn）：只写一个、`onset + voiced > duration`、给 `synth_failed` 的静音兜底句写 `voiced`——读出来都是"说半句"，而产物看起来正常。
 
